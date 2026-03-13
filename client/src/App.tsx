@@ -1,0 +1,82 @@
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Toaster } from 'react-hot-toast';
+import { Hero } from '@/components/sections/hero';
+import { Offers } from '@/components/sections/offers';
+import { Menu } from '@/components/sections/menu';
+import { About } from '@/components/sections/about';
+import { Booking } from '@/components/sections/booking';
+import { RootLayout } from "./layouts/root-layout";
+import { UserProfile } from '@/pages/UserProfile';
+import { CheckoutPage } from '@/pages/CheckoutPage';
+import { OrderTracking } from '@/pages/OrderTracking';
+import { BookTablePage } from '@/pages/BookTablePage';
+import { ProductDetailPage } from '@/pages/ProductDetailPage';
+import { AboutPage } from '@/pages/AboutPage';
+import { ChefsPage } from '@/pages/ChefsPage';
+import { ChefDetailPage } from '@/pages/ChefDetailPage';
+import { AuthProvider } from '@/context/AuthContext';
+import { ProtectedRoute } from '@/routes/ProtectedRoute';
+import LoginPage from '@/pages/LoginPage';
+import SignupPage from '@/pages/SignupPage';
+import AccountPage from '@/pages/AccountPage';
+import VerifyEmailPage from '@/pages/VerifyEmailPage';
+import ForgotPasswordPage from '@/pages/ForgotPasswordPage';
+import ResetPasswordPage from '@/pages/ResetPasswordPage';
+
+const queryClient = new QueryClient();
+
+function Home() {
+  return (
+    <>
+      <Hero />
+      <Offers />
+      <Menu />
+      <About />
+      <Booking />
+    </>
+  );
+}
+
+function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <Router>
+          <Toaster position="top-center" reverseOrder={false} />
+          <Routes>
+            {/* Public Routes */}
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/signup" element={<SignupPage />} />
+            <Route path="/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+            {/* Main App Routes */}
+            <Route
+              path="/*"
+              element={
+                <RootLayout>
+                  <Routes>
+                    <Route path="/" element={<Home />} />
+                    <Route path="/about" element={<AboutPage />} />
+                    <Route path="/chefs" element={<ChefsPage />} />
+                    <Route path="/chefs/:id" element={<ChefDetailPage />} />
+                    <Route path="/profile" element={<UserProfile />} />
+                    <Route path="/checkout" element={<CheckoutPage />} />
+                    <Route path="/track/:id" element={<OrderTracking />} />
+                    <Route path="/book-table" element={<BookTablePage />} />
+                    <Route path="/product/:id" element={<ProductDetailPage />} />
+                    <Route path="/account" element={<AccountPage />} />
+                  </Routes>
+                </RootLayout>
+              }
+            />
+          </Routes>
+        </Router>
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+}
+
+export default App;

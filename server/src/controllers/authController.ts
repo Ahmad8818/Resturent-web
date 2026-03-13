@@ -1,0 +1,335 @@
+import { Request, Response, NextFunction } from 'express';
+import asyncHandler from '../utils/asyncHandler';
+import AppError from '../utils/AppError';
+import UserModel from '../models/User';
+import { generateAccessToken, generateRefreshToken, verifyToken } from '../utils/generateToken';
+import { sendEmail, verifyEmailTemplate, forgotPasswordTemplate } from '../utils/email';
+import cloudinary from '../config/cloudinary';
+import streamifier from 'streamifier';
+
+// ─── Cookie Options ────────────────────────────────────────────────────────────
+const cookieOptions = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'none' as const,
+};
+
+// ─── Helper: Upload buffer to Cloudinary ──────────────────────────────────────
+const uploadToCloudinary = (
+    buffer: Buffer,
+    folder: string,
+): Promise<string> =>
+    new Promise((resolve, reject) => {
+        const stream = cloudinary.uploader.upload_stream(
+            { folder, use_filename: true, unique_filename: true },
+            (err, result) => {
+                if (err || !result) return reject(err);
+                resolve(result.secure_url);
+            },
+        );
+        streamifier.createReadStream(buffer).pipe(stream);
+    });
+
+// ─── POST /api/auth/register ───────────────────────────────────────────────────
+export const register = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const { name, email, password } = req.body;
+
+    if (!name || !email || !password) {
+        return next(new AppError('Please provide name, email, and password.', 400));
+    }
+
+    const existing = await UserModel.findOne({ email });
+    if (existing) return next(new AppError('An account with this email already exists.', 409));
+
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+
+    const user = await UserModel.create({
+        name,
+        email,
+        password,
+        otp,
+        otpExpires: Date.now() + 10 * 60 * 1000, // 10 min
+    });
+
+    await sendEmail({
+        to: email,
+        subject: 'Verify your email – Restaurant App',
+        html: verifyEmailTemplate(name, otp),
+    });
+
+    const accessToken = generateAccessToken(user._id.toString());
+    const refreshToken = generateRefreshToken(user._id.toString());
+
+    await UserModel.findByIdAndUpdate(user._id, { refresh_token: refreshToken });
+
+    res.cookie('accessToken', accessToken, cookieOptions);
+    res.cookie('refreshToken', refreshToken, cookieOptions);
+
+    res.status(201).json({
+        success: true,
+        message: 'Registered successfully! Please check your email to verify your account.',
+        data: {
+            user: {
+                _id: user._id,
+                name: user.name,
+                email: user.email,
+                role: user.role,
+            },
+            accessToken,
+        },
+    });
+});
+
+// ─── POST /api/auth/verify-email ──────────────────────────────────────────────
+export const verifyEmail = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const { email, otp } = req.body;
+    const user = await UserModel.findOne({ email });
+    if (!user) return next(new AppError('User not found.', 404));
+
+    if (user.otp !== otp) return next(new AppError('Invalid OTP.', 400));
+    if (!user.otpExpires || user.otpExpires < new Date())
+        return next(new AppError('OTP has expired. Please request a new one.', 400));
+
+    user.verify_email = true;
+    user.otp = null;
+    user.otpExpires = null;
+    await user.save({ validateBeforeSave: false });
+
+    res.status(200).json({
+        success: true,
+        message: 'Email verified successfully.',
+        data: null,
+    });
+});
+
+// ─── POST /api/auth/login ─────────────────────────────────────────────────────
+export const login = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+        return next(new AppError('Please provide email and password.', 400));
+    }
+
+    const user = await UserModel.findOne({ email }).select('+password');
+    if (!user) return next(new AppError('Invalid email or password.', 401));
+
+    if (!user.verify_email)
+        return next(new AppError('Please verify your email before logging in.', 401));
+
+    const isPasswordCorrect = await user.comparePassword(password);
+    if (!isPasswordCorrect) return next(new AppError('Invalid email or password.', 401));
+
+    const accessToken = generateAccessToken(user._id.toString());
+    const refreshToken = generateRefreshToken(user._id.toString());
+
+    await UserModel.findByIdAndUpdate(user._id, {
+        last_login_date: new Date(),
+        refresh_token: refreshToken,
+    });
+
+    res.cookie('accessToken', accessToken, cookieOptions);
+    res.cookie('refreshToken', refreshToken, cookieOptions);
+
+    res.status(200).json({
+        success: true,
+        message: 'Logged in successfully.',
+        data: {
+            user: {
+                _id: user._id,
+                name: user.name,
+                email: user.email,
+                role: user.role,
+                avatar: user.avatar,
+            },
+            accessToken,
+        },
+    });
+});
+
+// ─── POST /api/auth/logout ────────────────────────────────────────────────────
+export const logout = asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.user?._id;
+    if (userId) {
+        await UserModel.findByIdAndUpdate(userId, { refresh_token: '' });
+    }
+
+    res.clearCookie('accessToken', cookieOptions);
+    res.clearCookie('refreshToken', cookieOptions);
+
+    res.status(200).json({
+        success: true,
+        message: 'Logged out successfully.',
+        data: null,
+    });
+});
+
+// ─── POST /api/auth/forgot-password ───────────────────────────────────────────
+export const forgotPassword = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const { email } = req.body;
+    const user = await UserModel.findOne({ email });
+    // Always respond with 200 to prevent email enumeration
+    if (!user) {
+        return res.status(200).json({
+            success: true,
+            message: 'If an account exists for this email, you will receive a reset OTP.',
+            data: null,
+        });
+    }
+
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    user.otp = otp;
+    user.otpExpires = new Date(Date.now() + 10 * 60 * 1000);
+    await user.save({ validateBeforeSave: false });
+
+    await sendEmail({
+        to: email,
+        subject: 'Password Reset OTP – Restaurant App',
+        html: forgotPasswordTemplate(user.name, otp),
+    });
+
+    res.status(200).json({
+        success: true,
+        message: 'If an account exists for this email, you will receive a reset OTP.',
+        data: null,
+    });
+});
+
+// ─── POST /api/auth/reset-password ────────────────────────────────────────────
+export const resetPassword = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const { email, otp, newPassword } = req.body;
+
+    const user = await UserModel.findOne({ email }).select('+password');
+    if (!user) return next(new AppError('User not found.', 404));
+    if (user.otp !== otp) return next(new AppError('Invalid OTP.', 400));
+    if (!user.otpExpires || user.otpExpires < new Date())
+        return next(new AppError('OTP has expired. Please request a new one.', 400));
+
+    user.password = newPassword;
+    user.otp = null;
+    user.otpExpires = null;
+    await user.save();
+
+    res.status(200).json({
+        success: true,
+        message: 'Password reset successfully. Please log in.',
+        data: null,
+    });
+});
+
+// ─── GET /api/auth/me ─────────────────────────────────────────────────────────
+export const getMe = asyncHandler(async (req: Request, res: Response) => {
+    const user = await UserModel.findById(req.user?._id).select('-password -otp -otpExpires -refresh_token');
+    res.status(200).json({
+        success: true,
+        message: 'Profile fetched successfully.',
+        data: user,
+    });
+});
+
+// ─── PATCH /api/auth/update-profile ───────────────────────────────────────────
+export const updateProfile = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const { name, phone, address } = req.body;
+
+    // Disallow password changes via this route
+    if (req.body.password) {
+        return next(new AppError('This route is not for password updates. Use /reset-password.', 400));
+    }
+
+    const updated = await UserModel.findByIdAndUpdate(
+        req.user?._id,
+        { name, phone, address },
+        { new: true, runValidators: true },
+    ).select('-password -otp -otpExpires -refresh_token');
+
+    res.status(200).json({
+        success: true,
+        message: 'Profile updated successfully.',
+        data: updated,
+    });
+});
+
+// ─── PATCH /api/auth/update-avatar ────────────────────────────────────────────
+export const updateAvatar = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    if (!req.file) return next(new AppError('Please upload an image file.', 400));
+
+    const user = await UserModel.findById(req.user?._id);
+    if (!user) return next(new AppError('User not found.', 404));
+
+    // Delete old avatar from Cloudinary
+    if (user.avatar) {
+        const parts = user.avatar.split('/');
+        const file = parts[parts.length - 1];
+        const folder = parts[parts.length - 2];
+        const publicId = `${folder}/${file.split('.')[0]}`;
+        await cloudinary.uploader.destroy(publicId);
+    }
+
+    const avatarUrl = await uploadToCloudinary(req.file.buffer, 'restaurant/avatars');
+    user.avatar = avatarUrl;
+    await user.save({ validateBeforeSave: false });
+
+    res.status(200).json({
+        success: true,
+        message: 'Avatar updated successfully.',
+        data: { avatar: avatarUrl },
+    });
+});
+
+// ─── POST /api/auth/google ─────────────────────────────────────────────────────
+export const googleAuth = asyncHandler(async (req: Request, res: Response) => {
+    const { name, email, avatar } = req.body;
+
+    let user = await UserModel.findOne({ email });
+
+    if (!user) {
+        user = await UserModel.create({
+            name,
+            email,
+            password: `google_${Date.now()}`,
+            avatar,
+            signUpWithGoogle: true,
+            verify_email: true,
+            role: 'user',
+        });
+    }
+
+    const accessToken = generateAccessToken(user._id.toString());
+    const refreshToken = generateRefreshToken(user._id.toString());
+
+    await UserModel.findByIdAndUpdate(user._id, {
+        last_login_date: new Date(),
+        refresh_token: refreshToken,
+    });
+
+    res.cookie('accessToken', accessToken, cookieOptions);
+    res.cookie('refreshToken', refreshToken, cookieOptions);
+
+    res.status(200).json({
+        success: true,
+        message: 'Logged in with Google successfully.',
+        data: {
+            user: { _id: user._id, name: user.name, email: user.email, role: user.role, avatar: user.avatar },
+            accessToken,
+        },
+    });
+});
+
+// ─── POST /api/auth/refresh-token ─────────────────────────────────────────────
+export const refreshToken = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const token = req.cookies?.refreshToken || req.body?.refreshToken;
+    if (!token) return next(new AppError('No refresh token provided.', 401));
+
+    const decoded = verifyToken(token);
+    const user = await UserModel.findById(decoded.id);
+    if (!user || user.refresh_token !== token)
+        return next(new AppError('Invalid refresh token. Please log in again.', 401));
+
+    const newAccessToken = generateAccessToken(user._id.toString());
+
+    res.cookie('accessToken', newAccessToken, cookieOptions);
+    res.status(200).json({
+        success: true,
+        message: 'Token refreshed successfully.',
+        data: { accessToken: newAccessToken },
+    });
+});

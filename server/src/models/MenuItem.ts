@@ -1,0 +1,133 @@
+import mongoose, { Schema, Document, Types, Model } from 'mongoose';
+
+export interface IMenuItem extends Document {
+    _id: Types.ObjectId;
+    name: string;
+    description: string;
+    price: number;
+    category: Types.ObjectId;
+    image: string;
+    ingredients: string[];
+    isVegetarian: boolean;
+    averageRating: number;
+    ratingsQuantity: number;
+    isAvailable: boolean;
+    featured: boolean;
+    preparationTime?: number;
+    tags: string[];
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+interface IMenuItemModel extends Model<IMenuItem> {
+    calcAverageRatings(menuItemId: Types.ObjectId): Promise<void>;
+}
+
+const menuItemSchema = new Schema<IMenuItem, IMenuItemModel>(
+    {
+        name: {
+            type: String,
+            required: [true, 'Menu item name is required'],
+            trim: true,
+            maxlength: [100, 'Name cannot exceed 100 characters'],
+        },
+        description: {
+            type: String,
+            required: [true, 'Description is required'],
+            maxlength: [500, 'Description cannot exceed 500 characters'],
+        },
+        price: {
+            type: Number,
+            required: [true, 'Price is required'],
+            min: [0, 'Price cannot be negative'],
+        },
+        category: {
+            type: Schema.Types.ObjectId,
+            ref: 'Category',
+            required: [true, 'Category is required'],
+        },
+        image: {
+            type: String,
+            required: [true, 'Image is required'],
+            default: '',
+        },
+        ingredients: {
+            type: [String],
+            default: [],
+        },
+        isVegetarian: {
+            type: Boolean,
+            default: false,
+        },
+        averageRating: {
+            type: Number,
+            default: 0,
+            min: [0, 'Rating cannot be below 0'],
+            max: [5, 'Rating cannot be above 5'],
+            set: (val: number) => Math.round(val * 10) / 10,
+        },
+        ratingsQuantity: {
+            type: Number,
+            default: 0,
+        },
+        isAvailable: {
+            type: Boolean,
+            default: true,
+        },
+        featured: {
+            type: Boolean,
+            default: false,
+        },
+        preparationTime: {
+            type: Number,    // in minutes
+            min: [0, 'Preparation time cannot be negative'],
+        },
+        tags: {
+            type: [String],
+            default: [],
+        },
+    },
+    {
+        timestamps: true,
+        toJSON: { virtuals: true },
+        toObject: { virtuals: true },
+    },
+);
+
+// ─── Indexes ─────────────────────────────────────────────────────────────────
+menuItemSchema.index({ name: 'text', description: 'text' });
+menuItemSchema.index({ category: 1 });
+menuItemSchema.index({ averageRating: -1 });
+menuItemSchema.index({ price: 1 });
+
+// ─── Static: recalculate average rating ──────────────────────────────────────
+menuItemSchema.statics.calcAverageRatings = async function (
+    menuItemId: Types.ObjectId,
+): Promise<void> {
+    const ReviewModel = mongoose.model('Review');
+    const stats = await ReviewModel.aggregate([
+        { $match: { menuItem: menuItemId } },
+        {
+            $group: {
+                _id: '$menuItem',
+                nRating: { $sum: 1 },
+                avgRating: { $avg: '$rating' },
+            },
+        },
+    ]);
+
+    if (stats.length > 0) {
+        await (this as IMenuItemModel).findByIdAndUpdate(menuItemId, {
+            ratingsQuantity: stats[0].nRating,
+            averageRating: stats[0].avgRating,
+        });
+    } else {
+        await (this as IMenuItemModel).findByIdAndUpdate(menuItemId, {
+            ratingsQuantity: 0,
+            averageRating: 0,
+        });
+    }
+};
+
+const MenuItemModel = mongoose.model<IMenuItem, IMenuItemModel>('MenuItem', menuItemSchema);
+export default MenuItemModel;

@@ -1,0 +1,356 @@
+import { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Calendar, Users, ChevronRight, ChevronLeft, Table as TableIcon, CreditCard, CheckCircle, Info } from 'lucide-react';
+import { useReservationStore, Table } from '@/stores/useReservationStore';
+import { CATEGORIES, getSuggestedCategory, getReservationFee } from '@/utils/reservationFeeLogic';
+import { CategoryCard } from '@/components/TableCategory/CategoryCard';
+import { TableGrid } from '@/components/TableLayout/TableGrid';
+import { ReservationForm } from '@/components/Reservation/ReservationForm';
+import { PaymentSection } from '@/components/Reservation/PaymentSection';
+import { Button } from '@/components/ui/button';
+import toast from 'react-hot-toast';
+import { v4 as uuidv4 } from 'uuid';
+import { useNavigate } from 'react-router-dom';
+
+const MOCK_TABLES: Table[] = [
+    { id: 1, category: 'couple', seats: 2, status: 'available' },
+    { id: 2, category: 'couple', seats: 2, status: 'reserved' },
+    { id: 3, category: 'couple', seats: 2, status: 'available' },
+    { id: 4, category: 'friends', seats: 4, status: 'available' },
+    { id: 5, category: 'friends', seats: 4, status: 'occupied' },
+    { id: 6, category: 'friends', seats: 4, status: 'available' },
+    { id: 7, category: 'family', seats: 6, status: 'available' },
+    { id: 8, category: 'family', seats: 8, status: 'reserved' },
+    { id: 9, category: 'family', seats: 6, status: 'available' },
+    { id: 10, category: 'couple', seats: 2, status: 'available' },
+];
+
+export function BookTablePage() {
+    const navigate = useNavigate();
+    const {
+        selectedCategory, selectedTable, guestCount, reservationDate, reservationTime,
+        setCategory, setTable, setGuestCount, setDateTime, setReservationData,
+        setReservationFee, reset, reservationFee, paymentMethod
+    } = useReservationStore();
+
+    const [step, setStep] = useState(1);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const suggestedCategory = getSuggestedCategory(guestCount);
+
+
+    const handleCategorySelect = (id: any) => {
+        setCategory(id);
+        const fee = getReservationFee(id);
+        setReservationFee(fee);
+        setTable(null as any); // Reset table selection on category change
+    };
+
+    const handleConfirmBooking = async () => {
+        setIsSubmitting(true);
+
+        // Final Payload Builder
+        const reservationPayload = {
+            reservationId: `RES-${uuidv4().substring(0, 8).toUpperCase()}`,
+            tableNumber: selectedTable?.id,
+            category: selectedCategory,
+            guests: guestCount,
+            reservationFee: reservationFee,
+            paymentStatus: paymentMethod === 'cod' ? 'pending' : 'paid',
+            paymentMethod: paymentMethod,
+            date: reservationDate,
+            time: reservationTime,
+            name: useReservationStore.getState().reservationData?.customerName,
+            phone: useReservationStore.getState().reservationData?.phoneNumber,
+            specialRequest: useReservationStore.getState().reservationData?.specialRequest,
+            status: 'confirmed',
+            createdAt: new Date().toISOString()
+        };
+
+        console.log('--- FINAL RESERVATION PAYLOAD ---');
+        console.log(JSON.stringify(reservationPayload, null, 2));
+
+        // Simulate API call
+        await new Promise(resolve => setTimeout(resolve, 2000));
+
+        toast.success('Reservation Confirmed! See console for details.');
+        setIsSubmitting(false);
+        reset();
+        navigate('/');
+    };
+
+    const nextStep = () => {
+        if (step === 1) {
+            if (!reservationDate || !reservationTime) {
+                toast.error('Please select a date and time');
+                return;
+            }
+        }
+        if (step === 2 && !selectedTable) {
+            toast.error('Please select a table');
+            return;
+        }
+        setStep(s => s + 1);
+    };
+
+    const prevStep = () => setStep(s => s - 1);
+
+    return (
+        <div className="pt-32 pb-20 bg-gray-50 min-h-screen">
+            <div className="container mx-auto px-6 max-w-5xl">
+                {/* Header */}
+                <div className="text-center mb-12">
+                    <motion.div
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="inline-block bg-primary/10 text-primary px-4 py-2 rounded-full text-xs font-bold uppercase tracking-widest mb-4"
+                    >
+                        Reservation System
+                    </motion.div>
+                    <h1 className="text-5xl font-heading text-secondary mb-4">Book Your Table</h1>
+                    <p className="text-gray-500 max-w-xl mx-auto">
+                        Experience exceptional dining with our seamless reservation system. Select your preferred spot and time.
+                    </p>
+                </div>
+
+                {/* Progress Tracker */}
+                <div className="flex items-center justify-between max-w-3xl mx-auto mb-16 relative">
+                    <div className="absolute top-1/2 left-0 w-full h-1 bg-gray-200 -z-10 -translate-y-1/2" />
+                    {[1, 2, 3, 4].map((i) => (
+                        <div key={i} className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm transition-all duration-500 ${step >= i ? 'bg-primary text-secondary scale-110 shadow-lg shadow-primary/20' : 'bg-white border-2 border-gray-200 text-gray-400'}`}>
+                            {i}
+                        </div>
+                    ))}
+                    <div
+                        className="absolute top-1/2 left-0 h-1 bg-primary transition-all duration-500 -z-10 -translate-y-1/2"
+                        style={{ width: `${((step - 1) / 3) * 100}%` }}
+                    />
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
+                    {/* Main Content */}
+                    <div className="lg:col-span-2">
+                        <AnimatePresence mode="wait">
+                            {step === 1 && (
+                                <motion.div
+                                    key="step1"
+                                    initial={{ opacity: 0, x: 20 }}
+                                    animate={{ opacity: 1, x: 0 }}
+                                    exit={{ opacity: 0, x: -20 }}
+                                    className="space-y-8"
+                                >
+                                    <div className="bg-white p-8 rounded-3xl shadow-lg border border-gray-100">
+                                        <h3 className="text-xl font-bold text-secondary mb-6 flex items-center gap-2">
+                                            <Calendar className="text-primary" /> Select Date & Time
+                                        </h3>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                            <div className="space-y-2">
+                                                <label className="text-sm font-bold text-gray-500">Reservation Date</label>
+                                                <input
+                                                    type="date"
+                                                    value={reservationDate}
+                                                    onChange={(e) => setDateTime(e.target.value, reservationTime)}
+                                                    className="w-full p-4 text-gray-500 bg-gray-50 border border-gray-100 rounded-xl focus:border-primary focus:outline-none"
+                                                />
+                                            </div>
+                                            <div className="space-y-2">
+                                                <label className="text-sm font-bold text-gray-500">Reservation Time</label>
+                                                <select
+                                                    value={reservationTime}
+                                                    onChange={(e) => setDateTime(reservationDate, e.target.value)}
+                                                    className="w-full p-4 text-gray-500 bg-gray-50 border border-gray-100 rounded-xl focus:border-primary focus:outline-none bg-white font-medium"
+                                                >
+                                                    <option value="">Select Time</option>
+                                                    <option value="6:00 PM">6:00 PM</option>
+                                                    <option value="6:30 PM">6:30 PM</option>
+                                                    <option value="7:00 PM">7:00 PM</option>
+                                                    <option value="7:30 PM">7:30 PM</option>
+                                                    <option value="8:00 PM">8:00 PM</option>
+                                                    <option value="8:30 PM">8:30 PM</option>
+                                                    <option value="9:00 PM">9:00 PM</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="bg-white p-8 rounded-3xl shadow-lg border border-gray-100">
+                                        <h3 className="text-xl font-bold text-secondary mb-6 flex items-center gap-2">
+                                            <Users className="text-primary" /> Guest Count & Category
+                                        </h3>
+
+                                        <div className="mb-8">
+                                            <label className="text-sm font-bold text-gray-500 mb-2 block">How many guests?</label>
+                                            <div className="flex items-center gap-4">
+                                                {[1, 2, 3, 4, 5, 6, 7, 8].map(n => (
+                                                    <button
+                                                        key={n}
+                                                        onClick={() => setGuestCount(n)}
+                                                        className={`w-10 h-10 rounded-full border-2 transition-all font-bold ${guestCount === n ? 'bg-primary border-primary text-secondary' : 'border-gray-100 text-gray-400 hover:border-primary/50'}`}
+                                                    >
+                                                        {n}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                            <p className="text-[10px] text-gray-400 mt-2 italic flex items-center gap-1">
+                                                <Info size={12} /> Minimum 1 guest, Maximum 8 guests per reservation.
+                                            </p>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                            {CATEGORIES.map((cat) => (
+                                                <CategoryCard
+                                                    key={cat.id}
+                                                    category={cat}
+                                                    isSelected={selectedCategory === cat.id}
+                                                    isSuggested={suggestedCategory === cat.id}
+                                                    onSelect={handleCategorySelect}
+                                                />
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <Button onClick={nextStep} className="w-full py-6 text-lg rounded-2xl flex items-center justify-center gap-2">
+                                        Select Table <ChevronRight size={20} />
+                                    </Button>
+                                </motion.div>
+                            )}
+
+                            {step === 2 && (
+                                <motion.div
+                                    key="step2"
+                                    initial={{ opacity: 0, x: 20 }}
+                                    animate={{ opacity: 1, x: 0 }}
+                                    exit={{ opacity: 0, x: -20 }}
+                                    className="space-y-8"
+                                >
+                                    <div className="bg-white p-8 rounded-3xl shadow-lg border border-gray-100">
+                                        <TableGrid
+                                            tables={MOCK_TABLES}
+                                            selectedTableId={selectedTable?.id ?? null}
+                                            selectedCategory={selectedCategory}
+                                            onTableSelect={setTable}
+                                        />
+                                    </div>
+                                    <div className="flex gap-4">
+                                        <Button variant="outline" onClick={prevStep} className="flex-1 py-6 rounded-2xl">
+                                            <ChevronLeft size={20} /> Back
+                                        </Button>
+                                        <Button onClick={nextStep} className="flex-[2] py-6 rounded-2xl flex items-center justify-center gap-2">
+                                            Customer Details <ChevronRight size={20} />
+                                        </Button>
+                                    </div>
+                                </motion.div>
+                            )}
+
+                            {step === 3 && (
+                                <motion.div
+                                    key="step3"
+                                    initial={{ opacity: 0, x: 20 }}
+                                    animate={{ opacity: 1, x: 0 }}
+                                    exit={{ opacity: 0, x: -20 }}
+                                    className="space-y-8"
+                                >
+                                    <div className="bg-white p-8 rounded-3xl shadow-lg border border-gray-100">
+                                        <h3 className="text-xl font-bold text-secondary mb-6 flex items-center gap-2">
+                                            <TableIcon className="text-primary" /> Provide Your Details
+                                        </h3>
+                                        <ReservationForm onSubmit={(data) => {
+                                            setReservationData(data);
+                                            nextStep();
+                                        }} />
+                                    </div>
+                                    <div className="flex gap-4">
+                                        <Button variant="outline" onClick={prevStep} className="flex-1 py-6 rounded-2xl">
+                                            <ChevronLeft size={20} /> Back
+                                        </Button>
+                                        <Button form="reservation-form" className="flex-[2] py-6 rounded-2xl flex items-center justify-center gap-2">
+                                            Proceed to Payment <ChevronRight size={20} />
+                                        </Button>
+                                    </div>
+                                </motion.div>
+                            )}
+
+                            {step === 4 && (
+                                <motion.div
+                                    key="step4"
+                                    initial={{ opacity: 0, x: 20 }}
+                                    animate={{ opacity: 1, x: 0 }}
+                                    exit={{ opacity: 0, x: -20 }}
+                                    className="space-y-8"
+                                >
+                                    <PaymentSection
+                                        isSubmitting={isSubmitting}
+                                        onConfirm={handleConfirmBooking}
+                                    />
+                                    <Button variant="outline" onClick={prevStep} className="w-full py-4 text-gray-400 border-none hover:bg-transparent">
+                                        <ChevronLeft size={16} /> Edit Details
+                                    </Button>
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
+                    </div>
+
+                    {/* Sidebar Summary */}
+                    <div className="lg:col-span-1">
+                        <div className="bg-white p-8 rounded-3xl shadow-xl border border-gray-100 sticky top-32">
+                            <h4 className="text-lg font-bold text-secondary mb-8 pb-4 border-b border-gray-50">Booking Overview</h4>
+
+                            <div className="space-y-6">
+                                <div className="flex items-start gap-4">
+                                    <div className="w-10 h-10 bg-gray-100 rounded-xl flex items-center justify-center shrink-0">
+                                        <Calendar size={18} className="text-gray-400" />
+                                    </div>
+                                    <div>
+                                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Date & Time</p>
+                                        <p className="font-bold text-secondary">{reservationDate || 'Not selected'} {reservationTime && `@ ${reservationTime}`}</p>
+                                    </div>
+                                </div>
+
+                                <div className="flex items-start gap-4">
+                                    <div className="w-10 h-10 bg-gray-100 rounded-xl flex items-center justify-center shrink-0">
+                                        <Users size={18} className="text-gray-400" />
+                                    </div>
+                                    <div>
+                                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Guests</p>
+                                        <p className="font-bold text-secondary">{guestCount} {guestCount === 1 ? 'Person' : 'People'}</p>
+                                    </div>
+                                </div>
+
+                                <div className="flex items-start gap-4">
+                                    <div className="w-10 h-10 bg-gray-100 rounded-xl flex items-center justify-center shrink-0">
+                                        <TableIcon size={18} className="text-gray-400" />
+                                    </div>
+                                    <div>
+                                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Table Details</p>
+                                        <p className="font-bold text-secondary">
+                                            {selectedTable ? `Table #${selectedTable.id} (${selectedTable.seats} Seats)` : 'Selection Required'}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                {reservationFee > 0 && (
+                                    <div className="flex items-start gap-4 pt-4 border-t border-gray-50">
+                                        <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center shrink-0">
+                                            <CreditCard size={18} className="text-primary" />
+                                        </div>
+                                        <div>
+                                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Deposit Fee</p>
+                                            <p className="text-2xl font-heading text-primary">${reservationFee.toFixed(2)}</p>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            {step < 4 && (
+                                <div className="mt-12 flex items-center gap-2 p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                                    <CheckCircle size={16} className="text-green-500" />
+                                    <p className="text-[10px] text-gray-500 leading-tight">Prices include all applicable taxes and fees.</p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}

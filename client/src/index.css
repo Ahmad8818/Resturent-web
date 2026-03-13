@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #ffbe33;
+  --color-secondary: #222831;
+  --color-accent: #ff6b6b;
+  --color-dark: #101217;
+  --color-light: #ffffff;
+  
+  --font-heading: "Dancing Script", cursive;
+  --font-body: "Open Sans", sans-serif;
+}
+
+:root {
+  --foreground: #ffffff;
+  --background: #222831;
+}
+
+@layer base {
+  body {
+    @apply bg-secondary text-white font-body antialiased;
+  }
+  
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-heading;
+  }
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  @apply bg-secondary;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply bg-primary rounded-full;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-orange-500;
+}
