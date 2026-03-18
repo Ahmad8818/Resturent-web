@@ -205,6 +205,8 @@ export const createBookingSchema = z.object({
     tableType: z
         .string()
         .optional(),
+    tableId: mongoIdSchema.optional(),
+    duration: z.coerce.number().int().positive().default(60).optional(),
     specialRequest: z
         .string()
         .max(500, 'Special request must be less than 500 characters')

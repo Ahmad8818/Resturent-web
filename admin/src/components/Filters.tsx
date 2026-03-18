@@ -55,9 +55,9 @@ export const FilterSelect: React.FC<FilterSelectProps> = ({ label, value, onChan
         onChange={(e) => onChange(e.target.value)}
         className="px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/30 transition-all"
       >
-        <option value="">All</option>
+        <option className='text-[#161B28] font-semibold ' value="">All</option>
         {options.map((opt) => (
-          <option key={opt.value} value={opt.value}>
+          <option className='text-[#161B28] font-semibold ' key={opt.value} value={opt.value}>
             {opt.label}
           </option>
         ))}

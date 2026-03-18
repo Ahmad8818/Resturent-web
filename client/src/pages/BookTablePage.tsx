@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Calendar, Users, ChevronRight, ChevronLeft, Table as TableIcon, CreditCard, CheckCircle, Info } from 'lucide-react';
+import { Calendar, Users, ChevronRight, ChevronLeft, Table as TableIcon, CreditCard, CheckCircle, Info, Loader2, AlertCircle } from 'lucide-react';
 import { useReservationStore, Table } from '@/stores/useReservationStore';
 import { CATEGORIES, getSuggestedCategory, getReservationFee } from '@/utils/reservationFeeLogic';
 import { CategoryCard } from '@/components/TableCategory/CategoryCard';
@@ -9,74 +9,123 @@ import { ReservationForm } from '@/components/Reservation/ReservationForm';
 import { PaymentSection } from '@/components/Reservation/PaymentSection';
 import { Button } from '@/components/ui/button';
 import toast from 'react-hot-toast';
-import { v4 as uuidv4 } from 'uuid';
 import { useNavigate } from 'react-router-dom';
-
-const MOCK_TABLES: Table[] = [
-    { id: 1, category: 'couple', seats: 2, status: 'available' },
-    { id: 2, category: 'couple', seats: 2, status: 'reserved' },
-    { id: 3, category: 'couple', seats: 2, status: 'available' },
-    { id: 4, category: 'friends', seats: 4, status: 'available' },
-    { id: 5, category: 'friends', seats: 4, status: 'occupied' },
-    { id: 6, category: 'friends', seats: 4, status: 'available' },
-    { id: 7, category: 'family', seats: 6, status: 'available' },
-    { id: 8, category: 'family', seats: 8, status: 'reserved' },
-    { id: 9, category: 'family', seats: 6, status: 'available' },
-    { id: 10, category: 'couple', seats: 2, status: 'available' },
-];
+import { getAvailableTables, createBooking } from '@/config/api';
 
 export function BookTablePage() {
     const navigate = useNavigate();
     const {
         selectedCategory, selectedTable, guestCount, reservationDate, reservationTime,
         setCategory, setTable, setGuestCount, setDateTime, setReservationData,
-        setReservationFee, reset, reservationFee, paymentMethod
+        setReservationFee, reset, reservationFee, paymentMethod,
+        availableTables, setAvailableTables, isLoading, setLoading, error, setError
     } = useReservationStore();
 
     const [step, setStep] = useState(1);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [duration] = useState(60); // Default 60 mins
+    const refreshInterval = useRef<NodeJS.Timeout | null>(null);
 
     const suggestedCategory = getSuggestedCategory(guestCount);
+
+    const fetchTables = useCallback(async (showLoading = true) => {
+        if (!reservationDate) return;
+
+        if (showLoading) setLoading(true);
+        try {
+            const response = await getAvailableTables({
+                date: reservationDate,
+                startTime: reservationTime || undefined,
+                duration
+            });
+            setAvailableTables(response.data.data);
+            setError(null);
+        } catch (err: any) {
+            setError(err.response?.data?.message || 'Failed to fetch table availability');
+            toast.error('Could not load tables. Please try again.');
+        } finally {
+            if (showLoading) setLoading(false);
+        }
+    }, [reservationDate, reservationTime, duration, setLoading, setAvailableTables, setError]);
+
+    // Initial fetch and real-time refresh (5 mins)
+    useEffect(() => {
+        fetchTables();
+
+        refreshInterval.current = setInterval(() => {
+            fetchTables(false);
+        }, 5 * 60 * 1000);
+
+        return () => {
+            if (refreshInterval.current) clearInterval(refreshInterval.current);
+        };
+    }, [fetchTables]);
 
 
     const handleCategorySelect = (id: any) => {
         setCategory(id);
         const fee = getReservationFee(id);
         setReservationFee(fee);
-        setTable(null as any); // Reset table selection on category change
+        setTable(null); // Reset table selection on category change
     };
 
     const handleConfirmBooking = async () => {
         setIsSubmitting(true);
 
-        // Final Payload Builder
-        const reservationPayload = {
-            reservationId: `RES-${uuidv4().substring(0, 8).toUpperCase()}`,
-            tableNumber: selectedTable?.id,
-            category: selectedCategory,
-            guests: guestCount,
-            reservationFee: reservationFee,
-            paymentStatus: paymentMethod === 'cod' ? 'pending' : 'paid',
-            paymentMethod: paymentMethod,
-            date: reservationDate,
-            time: reservationTime,
-            name: useReservationStore.getState().reservationData?.customerName,
-            phone: useReservationStore.getState().reservationData?.phoneNumber,
-            specialRequest: useReservationStore.getState().reservationData?.specialRequest,
-            status: 'confirmed',
-            createdAt: new Date().toISOString()
-        };
+        try {
+            // 7. RECHECK AVAILABILITY BEFORE BOOKING
+            const response = await getAvailableTables({
+                date: reservationDate,
+                startTime: reservationTime,
+                duration
+            });
 
-        console.log('--- FINAL RESERVATION PAYLOAD ---');
-        console.log(JSON.stringify(reservationPayload, null, 2));
+            const currentTables: Table[] = response.data.data;
+            const currentTable = currentTables.find(t => t._id === selectedTable?._id);
 
-        // Simulate API call
-        await new Promise(resolve => setTimeout(resolve, 2000));
+            if (!currentTable || currentTable.status !== 'available') {
+                toast.error('This table was just booked. Please select another.');
+                setAvailableTables(currentTables);
+                setTable(null);
+                setStep(2);
+                setIsSubmitting(false);
+                return;
+            }
 
-        toast.success('Reservation Confirmed! See console for details.');
-        setIsSubmitting(false);
-        reset();
-        navigate('/');
+            const reservationData = useReservationStore.getState().reservationData;
+
+            // Clean phone number (keep only digits)
+            const cleanPhone = reservationData?.phoneNumber.replace(/\D/g, '') || '';
+
+            // Final Payload Builder
+            const reservationPayload = {
+                tableId: selectedTable?._id,
+                tableType: selectedCategory,
+                guests: guestCount,
+                date: reservationDate,
+                time: reservationTime,
+                name: reservationData?.customerName,
+                email: reservationData?.email,
+                phone: cleanPhone,
+                specialRequest: reservationData?.specialRequest,
+                duration,
+                status: paymentMethod === 'cod' ? 'pending' : 'confirmed',
+                paymentMethod: paymentMethod,
+                paymentStatus: paymentMethod === 'cod' ? 'pending' : 'paid'
+            };
+
+            const bookingRes = await createBooking(reservationPayload);
+
+            if (bookingRes.data.success) {
+                toast.success('Table booked successfully!');
+                reset();
+                navigate('/');
+            }
+        } catch (err: any) {
+            toast.error(err.response?.data?.message || 'Booking failed. Please try again.');
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     const nextStep = () => {
@@ -85,6 +134,7 @@ export function BookTablePage() {
                 toast.error('Please select a date and time');
                 return;
             }
+            fetchTables();
         }
         if (step === 2 && !selectedTable) {
             toast.error('Please select a table');
@@ -94,6 +144,8 @@ export function BookTablePage() {
     };
 
     const prevStep = () => setStep(s => s - 1);
+
+    const today = new Date().toISOString().split('T')[0];
 
     return (
         <div className="pt-32 pb-20 bg-gray-50 min-h-screen">
@@ -149,6 +201,7 @@ export function BookTablePage() {
                                                 <input
                                                     type="date"
                                                     value={reservationDate}
+                                                    min={today}
                                                     onChange={(e) => setDateTime(e.target.value, reservationTime)}
                                                     className="w-full p-4 text-gray-500 bg-gray-50 border border-gray-100 rounded-xl focus:border-primary focus:outline-none"
                                                 />
@@ -161,13 +214,13 @@ export function BookTablePage() {
                                                     className="w-full p-4 text-gray-500 bg-gray-50 border border-gray-100 rounded-xl focus:border-primary focus:outline-none bg-white font-medium"
                                                 >
                                                     <option value="">Select Time</option>
-                                                    <option value="6:00 PM">6:00 PM</option>
-                                                    <option value="6:30 PM">6:30 PM</option>
-                                                    <option value="7:00 PM">7:00 PM</option>
-                                                    <option value="7:30 PM">7:30 PM</option>
-                                                    <option value="8:00 PM">8:00 PM</option>
-                                                    <option value="8:30 PM">8:30 PM</option>
-                                                    <option value="9:00 PM">9:00 PM</option>
+                                                    <option value="18:00">6:00 PM</option>
+                                                    <option value="18:30">6:30 PM</option>
+                                                    <option value="19:00">7:00 PM</option>
+                                                    <option value="19:30">7:30 PM</option>
+                                                    <option value="20:00">8:00 PM</option>
+                                                    <option value="20:30">8:30 PM</option>
+                                                    <option value="21:00">9:00 PM</option>
                                                 </select>
                                             </div>
                                         </div>
@@ -209,8 +262,12 @@ export function BookTablePage() {
                                         </div>
                                     </div>
 
-                                    <Button onClick={nextStep} className="w-full py-6 text-lg rounded-2xl flex items-center justify-center gap-2">
-                                        Select Table <ChevronRight size={20} />
+                                    <Button
+                                        onClick={nextStep}
+                                        disabled={isLoading}
+                                        className="w-full py-6 text-lg rounded-2xl flex items-center justify-center gap-2"
+                                    >
+                                        {isLoading ? <Loader2 className="animate-spin" /> : 'Select Table'} <ChevronRight size={20} />
                                     </Button>
                                 </motion.div>
                             )}
@@ -223,13 +280,33 @@ export function BookTablePage() {
                                     exit={{ opacity: 0, x: -20 }}
                                     className="space-y-8"
                                 >
-                                    <div className="bg-white p-8 rounded-3xl shadow-lg border border-gray-100">
-                                        <TableGrid
-                                            tables={MOCK_TABLES}
-                                            selectedTableId={selectedTable?.id ?? null}
-                                            selectedCategory={selectedCategory}
-                                            onTableSelect={setTable}
-                                        />
+                                    <div className="bg-white p-8 rounded-3xl shadow-lg border border-gray-100 relative">
+                                        {isLoading && (
+                                            <div className="absolute inset-0 bg-white/50 backdrop-blur-sm z-50 flex items-center justify-center rounded-3xl">
+                                                <Loader2 className="w-10 h-10 text-primary animate-spin" />
+                                            </div>
+                                        )}
+                                        {error ? (
+                                            <div className="flex flex-col items-center justify-center py-12 text-center">
+                                                <AlertCircle className="w-12 h-12 text-red-500 mb-4" />
+                                                <h4 className="text-lg font-bold text-secondary mb-2">Unavailable</h4>
+                                                <p className="text-gray-500 max-w-xs">{error}</p>
+                                                <Button variant="outline" onClick={() => fetchTables()} className="mt-6">Try Again</Button>
+                                            </div>
+                                        ) : availableTables.length === 0 && !isLoading ? (
+                                            <div className="flex flex-col items-center justify-center py-12 text-center">
+                                                <TableIcon className="w-12 h-12 text-gray-300 mb-4" />
+                                                <h4 className="text-lg font-bold text-secondary mb-2">No Tables Found</h4>
+                                                <p className="text-gray-500 max-w-xs">We couldn't find any tables for your selection. Try a different time or guest count.</p>
+                                            </div>
+                                        ) : (
+                                            <TableGrid
+                                                tables={availableTables}
+                                                selectedTableId={selectedTable?._id ?? null}
+                                                selectedCategory={selectedCategory}
+                                                onTableSelect={setTable}
+                                            />
+                                        )}
                                     </div>
                                     <div className="flex gap-4">
                                         <Button variant="outline" onClick={prevStep} className="flex-1 py-6 rounded-2xl">
@@ -263,7 +340,11 @@ export function BookTablePage() {
                                         <Button variant="outline" onClick={prevStep} className="flex-1 py-6 rounded-2xl">
                                             <ChevronLeft size={20} /> Back
                                         </Button>
-                                        <Button form="reservation-form" className="flex-[2] py-6 rounded-2xl flex items-center justify-center gap-2">
+                                        <Button
+                                            form="reservation-form"
+                                            disabled={isSubmitting}
+                                            className="flex-[2] py-6 rounded-2xl flex items-center justify-center gap-2"
+                                        >
                                             Proceed to Payment <ChevronRight size={20} />
                                         </Button>
                                     </div>
@@ -323,7 +404,7 @@ export function BookTablePage() {
                                     <div>
                                         <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Table Details</p>
                                         <p className="font-bold text-secondary">
-                                            {selectedTable ? `Table #${selectedTable.id} (${selectedTable.seats} Seats)` : 'Selection Required'}
+                                            {selectedTable ? `Table #${(selectedTable as any).tableNumber} (${(selectedTable as any).capacity} Seats)` : 'Selection Required'}
                                         </p>
                                     </div>
                                 </div>

@@ -190,11 +190,10 @@ export const ChefsView = () => {
       label: 'Status',
       render: (value) => (
         <span
-          className={`px-3 py-1 rounded-full text-xs font-medium border ${
-            value
+          className={`px-3 py-1 rounded-full text-xs font-medium border ${value
               ? 'bg-green-500/10 text-green-400 border-green-500/20'
               : 'bg-red-500/10 text-red-400 border-red-500/20'
-          }`}
+            }`}
         >
           {value ? 'Active' : 'Inactive'}
         </span>

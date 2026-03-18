@@ -3,7 +3,7 @@ import { TableCard } from './TableCard';
 
 interface TableGridProps {
     tables: Table[];
-    selectedTableId: number | null;
+    selectedTableId: string | null;
     selectedCategory: TableCategory | null;
     onTableSelect: (table: Table) => void;
 }
@@ -11,7 +11,7 @@ interface TableGridProps {
 export function TableGrid({ tables, selectedTableId, selectedCategory, onTableSelect }: TableGridProps) {
     // Filter tables by category if selected
     const filteredTables = selectedCategory
-        ? tables.filter(t => t.category === selectedCategory)
+        ? tables.filter(t => t.type === selectedCategory)
         : tables;
 
     return (
@@ -36,9 +36,9 @@ export function TableGrid({ tables, selectedTableId, selectedCategory, onTableSe
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6 p-8 bg-gray-50 rounded-3xl border-2 border-dashed border-gray-200">
                 {filteredTables.map((table) => (
                     <TableCard
-                        key={table.id}
+                        key={table._id}
                         table={table}
-                        isSelected={selectedTableId === table.id}
+                        isSelected={selectedTableId === table._id}
                         onSelect={onTableSelect}
                     />
                 ))}

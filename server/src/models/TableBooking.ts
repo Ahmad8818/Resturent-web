@@ -14,6 +14,7 @@ export interface ITableBooking extends Document {
     time: string;                // e.g., "19:30"
     guests: number;
     tableType: TableType;
+    duration: number;             // duration in minutes, defaults to 60
     specialRequest?: string;
     status: BookingStatus;
     createdAt: Date;
@@ -66,6 +67,10 @@ const tableBookingSchema = new Schema<ITableBooking>(
             type: String,
             enum: ['couple', 'friends', 'family', 'business'],
             required: [true, 'Table type is required'],
+        },
+        duration: {
+            type: Number,
+            default: 60,
         },
         specialRequest: {
             type: String,

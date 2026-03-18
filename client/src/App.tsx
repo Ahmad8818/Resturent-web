@@ -16,7 +16,7 @@ import { AboutPage } from '@/pages/AboutPage';
 import { ChefsPage } from '@/pages/ChefsPage';
 import { ChefDetailPage } from '@/pages/ChefDetailPage';
 import { AuthProvider } from '@/context/AuthContext';
-import { ProtectedRoute } from '@/routes/ProtectedRoute';
+
 import LoginPage from '@/pages/LoginPage';
 import SignupPage from '@/pages/SignupPage';
 import AccountPage from '@/pages/AccountPage';

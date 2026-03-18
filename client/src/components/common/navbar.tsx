@@ -27,7 +27,7 @@ export function Navbar() {
     const [isScrolled, setIsScrolled] = useState(false);
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const { items, toggleCart, isCartOpen } = useCartStore();
-    const { user, login } = useAuthStore();
+    const { user } = useAuthStore();
     const cartCount = items.length;
     const navigate = useNavigate();
     const location = useLocation();

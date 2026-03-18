@@ -6,9 +6,10 @@ import { User, Phone, Users, MessageSquare } from 'lucide-react';
 
 const reservationSchema = z.object({
     customerName: z.string().min(2, 'Name is required'),
+    email: z.string().email('Valid email is required'),
     phoneNumber: z.string().min(10, 'Valid phone number is required'),
     numberOfGuests: z.number().min(1).max(8, 'Maximum 8 guests allowed'),
-    specialRequest: z.string()
+    specialRequest: z.string().optional()
 });
 
 interface ReservationFormProps {
@@ -21,6 +22,9 @@ export function ReservationForm({ onSubmit }: ReservationFormProps) {
     const { register, handleSubmit, formState: { errors } } = useForm<ReservationData>({
         resolver: zodResolver(reservationSchema),
         defaultValues: {
+            customerName: '',
+            email: '',
+            phoneNumber: '',
             numberOfGuests: guestCount,
             specialRequest: ''
         }
@@ -51,6 +55,19 @@ export function ReservationForm({ onSubmit }: ReservationFormProps) {
                         placeholder="+92 300 1234567"
                     />
                     {errors.phoneNumber && <p className="text-red-500 text-xs mt-1">{errors.phoneNumber.message}</p>}
+                </div>
+
+                <div className="space-y-2">
+                    <label className="text-sm font-bold text-gray-500 flex items-center gap-2">
+                        <MessageSquare size={14} className="text-primary" /> Email Address
+                    </label>
+                    <input
+                        type="email"
+                        {...register('email')}
+                        className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl focus:border-primary focus:outline-none focus:bg-white transition-all shadow-sm text-gray-700 placeholder:text-gray-400"
+                        placeholder="john@example.com"
+                    />
+                    {errors.email && <p className="text-red-500 text-xs mt-1">{errors.email.message}</p>}
                 </div>
 
                 <div className="space-y-2">

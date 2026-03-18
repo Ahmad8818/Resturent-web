@@ -9,8 +9,7 @@ interface TableCardProps {
 
 const statusColors: Record<TableStatus, string> = {
     available: 'bg-green-500',
-    reserved: 'bg-red-500',
-    occupied: 'bg-yellow-500'
+    booked: 'bg-red-500'
 };
 
 export function TableCard({ table, isSelected, onSelect }: TableCardProps) {
@@ -30,7 +29,7 @@ export function TableCard({ table, isSelected, onSelect }: TableCardProps) {
         >
             <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-2 font-bold text-lg ${isSelected ? 'text-secondary' : 'text-gray-600'
                 }`}>
-                T{table.id}
+                T{table.tableNumber}
             </div>
 
             <div className="flex items-center gap-1.5 mt-1">
@@ -41,7 +40,7 @@ export function TableCard({ table, isSelected, onSelect }: TableCardProps) {
             </div>
 
             <div className="absolute -top-2 -right-2 bg-secondary text-gray-300 text-[9px] font-bold px-1.5 py-0.5 rounded-md min-w-[20px] text-center">
-                {table.seats}S
+                {table.capacity}S
             </div>
         </motion.div>
     );

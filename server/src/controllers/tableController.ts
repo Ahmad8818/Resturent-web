@@ -61,27 +61,51 @@ export const deleteTable = asyncHandler(async (req: Request, res: Response, next
 // ─── GET /api/tables/status ─────────────────────────────────────────────────────
 // Returns tables with their status (Available, Booked) for a given date/time
 export const getTablesWithStatus = asyncHandler(async (req: Request, res: Response) => {
-    const { date } = req.query; // format: YYYY-MM-DD
+    const { date, startTime, duration } = req.query; // date format: YYYY-MM-DD, startTime: HH:mm, duration: minutes
     const targetDate = date ? new Date(date as string) : new Date();
     targetDate.setHours(0, 0, 0, 0);
 
     const tables = await TableModel.find({ isActive: true }).sort({ tableNumber: 1 });
     
-    // Fetch all confirmed bookings for this date
+    // Fetch all confirmed/pending bookings for this date
     const dayEnd = new Date(targetDate);
     dayEnd.setHours(23, 59, 59, 999);
 
     const bookings = await TableBookingModel.find({
         date: { $gte: targetDate, $lte: dayEnd },
         status: { $in: ['confirmed', 'pending'] }
-    }).populate('user', 'name email');
+    });
 
     const result = tables.map(table => {
         const tableBookings = bookings.filter(b => b.table?.toString() === table._id.toString());
+        
+        let status = 'available';
+
+        if (startTime) {
+            // If startTime is provided, check for overlapping bookings
+            const reqStart = new Date(`${date}T${startTime}`);
+            const reqDuration = parseInt(duration as string) || 60;
+            const reqEnd = new Date(reqStart.getTime() + reqDuration * 60000);
+
+            const isBooked = tableBookings.some(b => {
+                const bStart = new Date(`${date}T${b.time}`);
+                const bDuration = (b as any).duration || 60;
+                const bEnd = new Date(bStart.getTime() + bDuration * 60000);
+
+                // Overlap check: (start1 < end2) && (end1 > start2)
+                return (reqStart < bEnd) && (reqEnd > bStart);
+            });
+
+            status = isBooked ? 'booked' : 'available';
+        } else {
+            // Fallback to simple check if any booking exists on that day
+            status = tableBookings.length > 0 ? 'booked' : 'available';
+        }
+
         return {
             ...table.toObject(),
             bookings: tableBookings,
-            status: tableBookings.length > 0 ? 'booked' : 'available'
+            status
         };
     });
 

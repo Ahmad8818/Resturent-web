@@ -94,4 +94,11 @@ api.interceptors.response.use(
   }
 );
 
+export const getAvailableTables = (params: { date: string; startTime?: string; duration?: number }) => 
+  api.get('/api/tables/status', { params });
+
+export const createBooking = (data: any) => api.post('/api/bookings', data);
+export const getChefs = () => api.get('/api/chefs');
+export const getChefById = (id: string) => api.get(`/api/chefs/${id}`);
+
 export default api;
