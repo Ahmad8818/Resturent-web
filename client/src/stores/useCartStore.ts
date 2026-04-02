@@ -5,8 +5,8 @@ import { CartItem, PricingBreakdown } from '@/types/order';
 interface CartStore {
     items: CartItem[];
     addItem: (item: Omit<CartItem, 'quantity'>) => void;
-    removeItem: (id: number) => void;
-    updateQuantity: (id: number, delta: number) => void;
+    removeItem: (id: string) => void;
+    updateQuantity: (id: string, delta: number) => void;
     clearCart: () => void;
     calculatePricing: () => PricingBreakdown;
     isCartOpen: boolean;

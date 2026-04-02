@@ -2,9 +2,7 @@ import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import axios from 'axios';
 import { useCartStore } from '@/stores/useCartStore';
-import { useAuthStore } from '@/stores/useAuthStore';
 import { useLocationStore } from '@/stores/useLocationStore';
 import { OrderType } from '@/types/order';
 import { Button } from '@/components/ui/button';
@@ -12,6 +10,8 @@ import { Home, Utensils, CreditCard, Info } from 'lucide-react';
 import toast from 'react-hot-toast';
 import AnimatedContent from '@/components/common/animated-content';
 import { useNavigate } from 'react-router-dom';
+import api from '@/config/api';
+import { useAuth } from '@/hooks/useAuth';
 import { DeliveryMap } from '@/components/Map/DeliveryMap';
 import { OrderSummary } from '@/components/Checkout/OrderSummary';
 import { v4 as uuidv4 } from 'uuid';
@@ -53,7 +53,14 @@ export function CheckoutPage() {
         setValue('type', orderType);
     }, [orderType, setValue]);
 
+    const { isAuthenticated } = useAuth();
     const onSubmit = async (data: CheckoutFormData) => {
+        if (!isAuthenticated) {
+            toast.error('Please login to continue');
+            navigate('/login?redirect=/checkout');
+            return;
+        }
+
         if (orderType === 'delivery' && !selectedLocation) {
             toast.error('Please select a delivery location on the map');
             return;
@@ -61,26 +68,39 @@ export function CheckoutPage() {
 
         setIsSubmitting(true);
 
+        // 1. FRONTEND VALIDATION: Enforce strict MongoDB ObjectId formats
+        // This prevents the application from making invalid requests to the server
+        const isValidObjectId = (id: string) => /^[0-9a-fA-F]{24}$/.test(id);
+
+        for (const item of items) {
+            if (!isValidObjectId(String(item.id))) {
+                toast.error(`Invalid product ID format for "${item.name}". Only standard menu items can be ordered.`);
+                setIsSubmitting(false);
+                return;
+            }
+        }
+
         const orderId = `ORD-${uuidv4().substring(0, 8).toUpperCase()}`;
 
-        // Build the order payload for backend
+        // 2. Map frontend cart to strict backend payload schema
+        const orderItems: Array<{ menuItemId: string, quantity: number }> = items.map(item => ({
+            menuItemId: String(item.id),
+            quantity: item.quantity
+        }));
+
+        // Build the order payload for backend (matching createOrderSchema)
         const orderPayload = {
             orderCode: orderId,
-            items: items.map(item => ({
-                menuItemId: item.id,
-                quantity: item.quantity
-            })),
+            items: orderItems,
             deliveryAddress: {
-                street: orderType === 'delivery' ? address : `Table ${data.tableNumber}`,
-                city: '',
-                state: '',
-                zipCode: '',
-                country: '',
-                lat: selectedLocation?.lat || 0,
-                lng: selectedLocation?.lng || 0,
-                notes: data.addressNotes
+                street: orderType === 'delivery'
+                    ? `${address}${data.addressNotes ? `, ${data.addressNotes}` : ''}`
+                    : `Table ${data.tableNumber}${data.numberOfGuests ? ` (${data.numberOfGuests} guests)` : ''}`,
+                city: 'N/A',
+                state: 'N/A',
+                zipCode: '00000'
             },
-            paymentMethod: data.paymentMethod === 'cod' ? 'cash_on_delivery' : data.paymentMethod,
+            paymentMethod: data.paymentMethod === 'cod' ? 'cash_on_delivery' : 'card',
             specialInstructions: `Customer: ${data.receiverName}, Phone: ${data.phoneNumber}${distanceKm ? `, Distance: ${distanceKm}km` : ''}`,
         };
 
@@ -88,18 +108,13 @@ export function CheckoutPage() {
         console.log('[Checkout] Order payload:', orderPayload);
 
         try {
-            const { token } = useAuthStore.getState();
-            const authToken = token || localStorage.getItem('authToken') || sessionStorage.getItem('authToken');
-            const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
-            
-            const response = await axios.post(
-                `${import.meta.env.VITE_API_URL || 'http://localhost:3000'}/api/orders`,
-                orderPayload,
-                { headers }
-            );
-            
+            // Optimistic success toast
+            toast.success('Processing your order...', { id: 'order_status' });
+
+            const response = await api.post('/api/orders', orderPayload);
+
             console.log('[Checkout] Order created successfully:', response.data);
-            toast.success('Order placed successfully!');
+            toast.success('Order placed successfully!', { id: 'order_status' });
 
             clearCart();
             resetLocation();
@@ -108,10 +123,11 @@ export function CheckoutPage() {
         } catch (error: any) {
             console.error('[Checkout] Order creation failed:', error);
             const errorMessage = error?.response?.data?.message || 'Failed to place order';
-            toast.error(errorMessage);
+            toast.error(errorMessage, { id: 'order_status' });
             setIsSubmitting(false);
         }
     };
+    // payment api 
 
     if (items.length === 0) {
         return (

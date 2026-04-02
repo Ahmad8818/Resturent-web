@@ -2,21 +2,9 @@ import { Request, Response, NextFunction } from 'express';
 import asyncHandler from '../utils/asyncHandler';
 import AppError from '../utils/AppError';
 import CategoryModel from '../models/Category';
-import cloudinary from '../config/cloudinary';
-import streamifier from 'streamifier';
+import { uploadImage, deleteImage } from '../services/cloudinaryService';
 
-// ─── Helper: upload buffer to Cloudinary ─────────────────────────────────────
-const uploadToCloudinary = (buffer: Buffer, folder: string): Promise<string> =>
-    new Promise((resolve, reject) => {
-        const stream = cloudinary.uploader.upload_stream(
-            { folder, use_filename: true, unique_filename: true },
-            (err, result) => {
-                if (err || !result) return reject(err);
-                resolve(result.secure_url);
-            },
-        );
-        streamifier.createReadStream(buffer).pipe(stream);
-    });
+// Removed local uploadToCloudinary helper
 
 // ─── GET /api/categories ───────────────────────────────────────────────────────
 export const getAllCategories = asyncHandler(async (_req: Request, res: Response) => {
@@ -49,12 +37,11 @@ export const createCategory = asyncHandler(async (req: Request, res: Response, n
     const { name } = req.body;
     if (!name) return next(new AppError('Category name is required.', 400));
 
-    let imageUrl = '';
     if (req.file) {
-        imageUrl = await uploadToCloudinary(req.file.buffer, 'restaurant/categories');
+        req.body.image = await uploadImage(req.file.buffer, 'restaurant/categories');
     }
 
-    const category = await CategoryModel.create({ ...req.body, image: imageUrl });
+    const category = await CategoryModel.create(req.body);
     res.status(201).json({
         success: true,
         message: 'Category created successfully.',
@@ -68,14 +55,11 @@ export const updateCategory = asyncHandler(async (req: Request, res: Response, n
     if (!category) return next(new AppError('Category not found.', 404));
 
     if (req.file) {
-        // Delete old image from Cloudinary
-        if (category.image) {
-            const parts = category.image.split('/');
-            const file = parts[parts.length - 1];
-            const folder = parts[parts.length - 2];
-            await cloudinary.uploader.destroy(`${folder}/${file.split('.')[0]}`);
+        // Delete old image from Cloudinary safely
+        if (category.image?.public_id) {
+            await deleteImage(category.image.public_id);
         }
-        req.body.image = await uploadToCloudinary(req.file.buffer, 'restaurant/categories');
+        req.body.image = await uploadImage(req.file.buffer, 'restaurant/categories');
     }
 
     const updated = await CategoryModel.findByIdAndUpdate(req.params.id, req.body, {
@@ -89,17 +73,27 @@ export const updateCategory = asyncHandler(async (req: Request, res: Response, n
     });
 });
 
-// ─── DELETE /api/categories/:id (soft) ────────────────────────────────────────
+// ─── DELETE /api/categories/:id (hard delete) ────────────────────────────────
 export const deleteCategory = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const category = await CategoryModel.findById(req.params.id);
     if (!category) return next(new AppError('Category not found.', 404));
 
-    category.isActive = false;
-    await category.save();
+    try {
+        // 1. Delete image from Cloudinary if it exists
+        if (category.image?.public_id) {
+            await deleteImage(category.image.public_id);
+        }
 
-    res.status(200).json({
-        success: true,
-        message: 'Category deleted successfully.',
-        data: null,
-    });
+        // 2. Permanently delete from database
+        await CategoryModel.findByIdAndDelete(req.params.id);
+
+        res.status(200).json({
+            success: true,
+            message: 'Category and associated image deleted permanently.',
+            data: null,
+        });
+    } catch (error) {
+        console.error('Delete Error:', error);
+        return next(new AppError('Failed to delete category and associated media.', 500));
+    }
 });

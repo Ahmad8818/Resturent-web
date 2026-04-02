@@ -3,13 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { User, Mail, Phone, MapPin, Calendar, Camera, Edit2, Save, X, AlertCircle, CheckCircle } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { ProtectedRoute } from '../routes/ProtectedRoute';
+import { UserData, IAddress } from '../types';
 
 const AccountPage: React.FC = () => {
     const navigate = useNavigate();
     const { user, updateProfile, updateAvatar, isLoading, error, clearError } = useAuth();
 
     const [isEditing, setIsEditing] = useState(false);
-    const [formData, setFormData] = useState({
+    const [formData, setFormData] = useState<{ name: string; phone: string; address: Required<IAddress> }>({
         name: '',
         phone: '',
         address: {
@@ -38,7 +39,7 @@ const AccountPage: React.FC = () => {
                     zipCode: user.address?.zipCode || '',
                 },
             });
-            setAvatarPreview(user.avatar || '');
+            setAvatarPreview(user.avatar?.url || '');
         }
     }, [user]);
 
@@ -100,18 +101,17 @@ const AccountPage: React.FC = () => {
             }
 
             // Update profile
-            const updateData: any = {
+            const updateData: Partial<UserData> = {
                 name: formData.name,
                 phone: formData.phone,
             };
-
-            // Only include address if at least one field has a value
+            
             if (formData.address.street || formData.address.city || formData.address.state || formData.address.zipCode) {
                 updateData.address = {
-                    street: formData.address.street || '',
-                    city: formData.address.city || '',
-                    state: formData.address.state || '',
-                    zipCode: formData.address.zipCode || '',
+                    street: formData.address.street,
+                    city: formData.address.city,
+                    state: formData.address.state,
+                    zipCode: formData.address.zipCode,
                 };
             }
 
@@ -143,7 +143,7 @@ const AccountPage: React.FC = () => {
                 zipCode: user.address?.zipCode || '',
     },
 });
-            setAvatarPreview(user.avatar || '');
+            setAvatarPreview(user.avatar?.url || '');
         }
     };
 

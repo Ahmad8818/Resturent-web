@@ -3,20 +3,9 @@ import asyncHandler from '../utils/asyncHandler';
 import AppError from '../utils/AppError';
 import MenuItemModel from '../models/MenuItem';
 import ApiFeatures from '../utils/apiFeatures';
-import cloudinary from '../config/cloudinary';
-import streamifier from 'streamifier';
+import { uploadImage, deleteImage } from '../services/cloudinaryService';
 
-const uploadToCloudinary = (buffer: Buffer, folder: string): Promise<string> =>
-    new Promise((resolve, reject) => {
-        const stream = cloudinary.uploader.upload_stream(
-            { folder, use_filename: true, unique_filename: true },
-            (err, result) => {
-                if (err || !result) return reject(err);
-                resolve(result.secure_url);
-            },
-        );
-        streamifier.createReadStream(buffer).pipe(stream);
-    });
+// Removed local uploadToCloudinary helper
 
 // ─── GET /api/menu ─────────────────────────────────────────────────────────────
 export const getAllMenuItems = asyncHandler(async (req: Request, res: Response) => {
@@ -76,7 +65,7 @@ export const getMenuItem = asyncHandler(async (req: Request, res: Response, next
 export const createMenuItem = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     if (!req.file) return next(new AppError('Item image is required.', 400));
 
-    const imageUrl = await uploadToCloudinary(req.file.buffer, 'restaurant/menu');
+    const uploadResult = await uploadImage(req.file.buffer, 'restaurant/menu');
 
     // Parse arrays sent as JSON strings from form-data
     if (typeof req.body.ingredients === 'string') {
@@ -86,7 +75,7 @@ export const createMenuItem = asyncHandler(async (req: Request, res: Response, n
         try { req.body.tags = JSON.parse(req.body.tags); } catch { req.body.tags = []; }
     }
 
-    const item = await MenuItemModel.create({ ...req.body, image: imageUrl });
+    const item = await MenuItemModel.create({ ...req.body, image: uploadResult });
     res.status(201).json({
         success: true,
         message: 'Menu item created successfully.',
@@ -100,14 +89,11 @@ export const updateMenuItem = asyncHandler(async (req: Request, res: Response, n
     if (!item) return next(new AppError('Menu item not found.', 404));
 
     if (req.file) {
-        // Remove old image from Cloudinary
-        if (item.image) {
-            const parts = item.image.split('/');
-            const file = parts[parts.length - 1];
-            const folder = parts[parts.length - 2];
-            await cloudinary.uploader.destroy(`${folder}/${file.split('.')[0]}`);
+        // Remove old image from Cloudinary safely
+        if (item.image?.public_id) {
+            await deleteImage(item.image.public_id);
         }
-        req.body.image = await uploadToCloudinary(req.file.buffer, 'restaurant/menu');
+        req.body.image = await uploadImage(req.file.buffer, 'restaurant/menu');
     }
 
     const updated = await MenuItemModel.findByIdAndUpdate(req.params.id, req.body, {
@@ -121,17 +107,27 @@ export const updateMenuItem = asyncHandler(async (req: Request, res: Response, n
     });
 });
 
-// ─── DELETE /api/menu/:id (soft delete) ───────────────────────────────────────
+// ─── DELETE /api/menu/:id (hard delete) ───────────────────────────────────────
 export const deleteMenuItem = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const item = await MenuItemModel.findById(req.params.id);
     if (!item) return next(new AppError('Menu item not found.', 404));
 
-    item.isAvailable = false;
-    await item.save();
+    try {
+        // 1. Delete associated image from Cloudinary
+        if (item.image?.public_id) {
+            await deleteImage(item.image.public_id);
+        }
 
-    res.status(200).json({
-        success: true,
-        message: 'Menu item deleted successfully.',
-        data: null,
-    });
+        // 2. Permanently delete from database
+        await MenuItemModel.findByIdAndDelete(req.params.id);
+
+        res.status(200).json({
+            success: true,
+            message: 'Menu item deleted successfully from both DB and Cloudinary.',
+            data: null,
+        });
+    } catch (error) {
+        console.error('Delete Error:', error);
+        return next(new AppError('Failed to delete menu item. Please try again.', 500));
+    }
 });

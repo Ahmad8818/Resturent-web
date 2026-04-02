@@ -96,9 +96,12 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                             <div key={item.id} className="flex gap-6 items-center group">
                                 <div className="w-24 h-24 bg-gray-50 rounded-2xl p-2 flex items-center justify-center overflow-hidden border border-gray-100">
                                     <img
-                                        src={foodImages[item.image || '']}
+                                        src={item.image?.startsWith('http') || item.image?.startsWith('data:') ? item.image : (foodImages[item.image || ''] || foodImages['f1.png'])}
                                         alt={item.name}
                                         className="w-full h-full object-contain"
+                                        onError={(e) => {
+                                            (e.target as HTMLImageElement).src = foodImages['f1.png'];
+                                        }}
                                     />
                                 </div>
                                 <div className="flex-1">

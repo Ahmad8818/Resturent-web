@@ -1,5 +1,6 @@
 import React, { createContext, useState, useCallback, useEffect } from 'react';
-import { authApiService, UserData } from '../services/authApi';
+import { authApiService } from '../services/authApi';
+import { UserData } from '../types';
 
 export interface AuthContextType {
     user: UserData | null;
@@ -14,7 +15,7 @@ export interface AuthContextType {
     resetPassword: (email: string, otp: string, newPassword: string) => Promise<void>;
     googleLogin: (userData: { name: string; email: string; avatar?: string }) => Promise<UserData>;
     updateProfile: (updates: Partial<UserData>) => Promise<UserData>;
-    updateAvatar: (file: File) => Promise<string>;
+    updateAvatar: (file: File) => Promise<any>;
     fetchProfile: () => Promise<void>;
     clearError: () => void;
 }
@@ -81,8 +82,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                     return response.data.user;
                 }
                 throw new Error('No user data returned');
-            } catch (err: any) {
-                const errorMsg = err.response?.data?.message || 'Login failed';
+            } catch (err) {
+                const errorMsg = (err as Error & { response?: { data?: { message?: string } } })?.response?.data?.message || 'Login failed';
                 setError(errorMsg);
                 throw err;
             } finally {
@@ -106,8 +107,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                     return response.data.user;
                 }
                 throw new Error('No user data returned');
-            } catch (err: any) {
-                const errorMsg = err.response?.data?.message || 'Signup failed';
+            } catch (err) {
+                const errorMsg = (err as Error & { response?: { data?: { message?: string } } })?.response?.data?.message || 'Signup failed';
                 setError(errorMsg);
                 throw err;
             } finally {
@@ -123,8 +124,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                 setError(null);
                 setIsLoading(true);
                 await authApiService.verifyEmail({ email, otp });
-            } catch (err: any) {
-                const errorMsg = err.response?.data?.message || 'Email verification failed';
+            } catch (err) {
+                const errorMsg = (err as Error & { response?: { data?: { message?: string } } })?.response?.data?.message || 'Email verification failed';
                 setError(errorMsg);
                 throw err;
             } finally {
@@ -140,8 +141,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             await authApiService.logout();
             setUser(null);
             setIsAuthenticated(false);
-        } catch (err: any) {
-            const errorMsg = err.message || 'Logout failed';
+        } catch (err) {
+            const errorMsg = (err as Error).message || 'Logout failed';
             setError(errorMsg);
             throw err;
         }
@@ -153,8 +154,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                 setError(null);
                 setIsLoading(true);
                 await authApiService.forgotPassword(email);
-            } catch (err: any) {
-                const errorMsg = err.response?.data?.message || 'Request failed';
+            } catch (err) {
+                const errorMsg = (err as Error & { response?: { data?: { message?: string } } })?.response?.data?.message || 'Request failed';
                 setError(errorMsg);
                 throw err;
             } finally {
@@ -170,8 +171,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                 setError(null);
                 setIsLoading(true);
                 await authApiService.resetPassword({ email, otp, newPassword });
-            } catch (err: any) {
-                const errorMsg = err.response?.data?.message || 'Password reset failed';
+            } catch (err) {
+                const errorMsg = (err as Error & { response?: { data?: { message?: string } } })?.response?.data?.message || 'Password reset failed';
                 setError(errorMsg);
                 throw err;
             } finally {
@@ -195,8 +196,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                     return response.data.user;
                 }
                 throw new Error('No user data returned');
-            } catch (err: any) {
-                const errorMsg = err.response?.data?.message || 'Google login failed';
+            } catch (err) {
+                const errorMsg = (err as Error & { response?: { data?: { message?: string } } })?.response?.data?.message || 'Google login failed';
                 setError(errorMsg);
                 throw err;
             } finally {
@@ -219,8 +220,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                     return response.data.user;
                 }
                 throw new Error('No user data returned');
-            } catch (err: any) {
-                const errorMsg = err.response?.data?.message || 'Update failed';
+            } catch (err) {
+                const errorMsg = (err as Error & { response?: { data?: { message?: string } } })?.response?.data?.message || 'Update failed';
                 setError(errorMsg);
                 throw err;
             } finally {
@@ -231,7 +232,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     );
 
     const updateAvatar = useCallback(
-        async (file: File): Promise<string> => {
+        async (file: File): Promise<any> => {
             try {
                 setError(null);
                 setIsLoading(true);
@@ -245,8 +246,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                     return avatarUrl;
                 }
                 throw new Error('Avatar update failed');
-            } catch (err: any) {
-                const errorMsg = err.response?.data?.message || 'Avatar upload failed';
+            } catch (err) {
+                const errorMsg = (err as Error & { response?: { data?: { message?: string } } })?.response?.data?.message || 'Avatar upload failed';
                 setError(errorMsg);
                 throw err;
             } finally {

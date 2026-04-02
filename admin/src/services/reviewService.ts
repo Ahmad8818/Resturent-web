@@ -1,56 +1,36 @@
 import api from '../config/api';
-
-export interface IReviewDetail {
-  _id: string;
-  name: string;
-  avatar?: string;
-}
-
-export interface IMenuItem {
-  _id: string;
-  name: string;
-  image?: string;
-}
-
-export interface IReview {
-  _id?: string;
-  review: string;
-  rating: number;
-  user: IReviewDetail;
-  menuItem: IMenuItem;
-  createdAt?: string;
-  updatedAt?: string;
-}
+import { ApiResponse, IReview } from '../types';
 
 const REVIEW_API = '/reviews';
 
 export const reviewService = {
   // Get reviews for a menu item
-  getMenuItemReviews: async (menuId: string) => {
-    const response = await api.get<any>(`${REVIEW_API}/menu/${menuId}`);
+  getMenuItemReviews: async (menuId: string): Promise<IReview[]> => {
+    const response = await api.get<ApiResponse<{ reviews: IReview[] }>>(`${REVIEW_API}/menu/${menuId}`);
     return response.data.data.reviews || [];
   },
 
   // Create review
-  createReview: async (reviewData: Omit<IReview, '_id' | 'user' | 'createdAt' | 'updatedAt'>) => {
-    const response = await api.post<any>(REVIEW_API, reviewData);
-    return response.data.data;
+  createReview: async (reviewData: Omit<IReview, '_id' | 'user' | 'menuItem' | 'createdAt' | 'updatedAt'> & { menuItem: string }): Promise<ApiResponse<IReview>> => {
+    const response = await api.post<ApiResponse<IReview>>(REVIEW_API, reviewData);
+    return response.data;
   },
 
-  // Update review (own review only)
-  updateReview: async (id: string, reviewData: { review: string; rating: number }) => {
-    const response = await api.patch<any>(`${REVIEW_API}/${id}`, reviewData);
-    return response.data.data;
+  // Update review (admin moderation)
+  updateReview: async (id: string, reviewData: { review: string; rating: number }): Promise<ApiResponse<IReview>> => {
+    const response = await api.patch<ApiResponse<IReview>>(`${REVIEW_API}/${id}`, reviewData);
+    return response.data;
   },
 
-  // Delete review (own review or admin)
-  deleteReview: async (id: string) => {
-    await api.delete(`${REVIEW_API}/${id}`);
+  // Delete review (admin moderation)
+  deleteReview: async (id: string): Promise<ApiResponse<null>> => {
+    const response = await api.delete<ApiResponse<null>>(`${REVIEW_API}/${id}`);
+    return response.data;
   },
 
   // Get all reviews (for admin moderation)
-  getAllReviews: async () => {
-    const response = await api.get<any>(REVIEW_API);
+  getAllReviews: async (): Promise<IReview[]> => {
+    const response = await api.get<ApiResponse<{ reviews: IReview[] }>>(REVIEW_API);
     return response.data.data.reviews || [];
   },
 };

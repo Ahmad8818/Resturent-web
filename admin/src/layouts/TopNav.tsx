@@ -40,7 +40,7 @@ export const TopNav = () => {
 
   const displayName = user?.name || 'Admin User';
   const displayRole = user?.role === 'admin' ? '👑 Admin' : '👤 User';
-  const displayAvatar = user?.avatar || `https://avatar.vercel.sh/${user?.email || 'admin'}`;
+  const displayAvatar = typeof user?.avatar === 'string' ? user.avatar : user?.avatar?.url || `https://avatar.vercel.sh/${user?.email || 'admin'}`;
 
   return (
     <header className="h-20 sticky top-0 z-30 bg-[#0B0F19]/80 backdrop-blur-md border-b border-white/5 flex items-center justify-between px-4 lg:px-8">

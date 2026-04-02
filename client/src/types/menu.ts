@@ -1,0 +1,44 @@
+export interface IMenuImage {
+  url: string;
+  public_id: string;
+}
+
+export interface IMenuItem {
+  _id: string;
+  name: string;
+  description: string;
+  price: number;
+  category: string; // ObjectId mapped to string
+  image: IMenuImage;
+  ingredients: string[];
+  isVegetarian: boolean;
+  averageRating: number;
+  ratingsQuantity: number;
+  isAvailable: boolean;
+  featured: boolean;
+  preparationTime?: number;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ICategory {
+  _id: string;
+  name: string;
+  description: string;
+  image: IMenuImage;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MenuFilters {
+  category?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  search?: string;
+  isAvailable?: boolean;
+  isVegetarian?: boolean;
+  sort?: string;
+  page?: number;
+  limit?: number;
+}

@@ -1,34 +1,138 @@
 
 // Type definitions for the admin dashboard
 
+export interface ApiResponse<T> {
+  success: boolean;
+  message: string;
+  data: T;
+}
+
+export interface ApiError {
+  success: false;
+  message: string;
+  errors?: Record<string, string>;
+  stack?: string;
+}
+
 export type ViewState = 'dashboard' | 'orders' | 'products' | 'categories' | 'bookings' | 'booking-management' | 'chefs' | 'customers' | 'reviews' | 'analytics' | 'settings';
 
-export interface Order {
-  id: string;
-  customer: string;
-  items: number;
-  total: number;
-  status: 'Pending' | 'Preparing' | 'Ready' | 'Delivered';
-  date: string;
-}
+export type OrderStatus = 'pending' | 'accepted' | 'preparing' | 'ready' | 'out_for_delivery' | 'delivered' | 'cancelled';
+export type PaymentStatus = 'pending' | 'completed' | 'failed';
+export type TableType = 'couple' | 'friends' | 'family' | 'business';
+export type TableStatus = 'available' | 'booked' | 'upcoming';
+export type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled';
 
-export interface Product {
-  id: string;
+export interface OrderItem {
+  menuItem: string | IMenuItem;
   name: string;
+  image: string;
+  quantity: number;
   price: number;
-  category: string;
-  rating: number;
-  status: 'Available' | 'Out of Stock';
-  image: string;
+  spiceLevel?: string;
+  addons?: string[];
 }
 
-export interface Chef {
-  id: string;
+export interface Order {
+  _id: string;
+  orderCode: string;
+  user?: {
+    name: string;
+    email: string;
+    phone?: string;
+  };
+  items: OrderItem[];
+  deliveryAddress: {
+    street: string;
+    city?: string;
+    state?: string;
+    zipCode?: string;
+  };
+  subTotal: number;
+  tax: number;
+  deliveryFee: number;
+  totalAmount: number;
+  paymentStatus: PaymentStatus;
+  orderStatus: OrderStatus;
+  specialInstructions?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OrderStats {
+  totalOrders: number;
+  totalRevenue: number;
+  revenueAnalytics: RevenueDataPoint[];
+}
+
+export interface DashboardStats {
+  orderStats: OrderStats;
+  userCount: number;
+  menuCount: number;
+}
+
+export interface ICategory {
+  _id: string;
   name: string;
-  position: string;
-  specialty: string;
-  experience: string;
-  image: string;
+  image?: {
+    url: string;
+    public_id: string;
+  };
+  isActive?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface IMenuItem {
+  _id: string;
+  name: string;
+  description: string;
+  price: number;
+  category: ICategory | string;
+  image: {
+    url: string;
+    public_id: string;
+  };
+  isAvailable?: boolean;
+  featured?: boolean;
+  spicy?: 'low' | 'medium' | 'high' | '';
+  isVegetarian?: boolean;
+  preparationTime?: number;
+  averageRating?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface IChef {
+  _id: string;
+  name: string;
+  role: string;
+  specialty?: string;
+  experienceYears?: number;
+  bio?: string;
+  quote?: string;
+  image?: {
+    url: string;
+    public_id: string;
+  };
+  isActive?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface IReviewDetail {
+  _id: string;
+  name: string;
+  avatar?: string;
+}
+
+export interface IReview {
+  _id: string;
+  review: string;
+  rating: number;
+  user: IReviewDetail;
+  menuItem: string | IMenuItem;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface AppContextType {
@@ -45,6 +149,34 @@ export interface RevenueDataPoint {
   orders: number;
 }
 
+export interface ITable {
+  _id: string;
+  tableNumber: number;
+  capacity: number;
+  type: TableType;
+  isActive: boolean;
+  status?: TableStatus;
+  bookings?: Array<{ time: string; name: string }>;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ITableBooking {
+  _id?: string;
+  user?: string;
+  name: string;
+  email: string;
+  phone: string;
+  date: string;
+  time: string;
+  guests: number;
+  tableType: TableType;
+  specialRequest?: string;
+  status: BookingStatus;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 // ==================== Auth Types ====================
 
 export interface IAddress {
@@ -59,7 +191,10 @@ export interface UserData {
   name: string;
   email: string;
   role: 'user' | 'admin';
-  avatar?: string;
+  avatar?: {
+    url: string;
+    public_id: string;
+  };
   phone?: string;
   address?: IAddress;
   status: 'Active' | 'Inactive' | 'Suspended';
@@ -80,11 +215,11 @@ export interface SignupCredentials {
   phone?: string;
 }
 
-export interface AuthResponse {
-  status: 'success' | 'error';
-  message: string;
-  accessToken?: string;
-  refreshToken?: string;
-  data?: UserData;
+export interface AuthResponseData {
+  user: UserData;
+  accessToken: string;
+  refreshToken: string;
 }
+
+export type AuthResponse = ApiResponse<AuthResponseData>;
 

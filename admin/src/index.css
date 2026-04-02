@@ -7,3 +7,14 @@ body {
   margin: 0;
   font-family: sans-serif;
 }
+
+@media print {
+  .print\:hidden, aside, nav, header {
+    display: none !important;
+  }
+  
+  body, main {
+    background-color: white !important;
+    color: black !important;
+  }
+}

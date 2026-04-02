@@ -99,7 +99,7 @@ export function ChefsPage() {
                                             <div className="absolute inset-0 bg-gradient-to-t from-zinc-950/80 to-transparent z-10 xl:hidden" />
                                             <div className="absolute inset-0 bg-gradient-to-r from-zinc-950/80 to-transparent z-10 hidden xl:block" />
                                             <img
-                                                src={chef.image || 'https://images.unsplash.com/photo-1583394838336-acd977736f90?q=80&w=1000&auto=format&fit=crop'}
+                                                src={(typeof chef.image === 'object' ? chef.image.url : chef.image) || 'https://images.unsplash.com/photo-1583394838336-acd977736f90?q=80&w=1000&auto=format&fit=crop'}
                                                 alt={chef.name}
                                                 loading="lazy"
                                                 className="w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-700"

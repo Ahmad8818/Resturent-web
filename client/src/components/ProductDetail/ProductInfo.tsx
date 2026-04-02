@@ -16,7 +16,7 @@ export const ProductInfo: React.FC<ProductInfoProps> = ({ product }) => {
     const handleAddToCart = () => {
         // Map Product to CartItem format expected by the global store
         addItem({
-            id: parseInt(product.id),
+            id: product.id,
             name: product.name,
             price: product.price,
             image: product.images[0]?.split('/').pop() || 'default.png', // Fallback or extract filename

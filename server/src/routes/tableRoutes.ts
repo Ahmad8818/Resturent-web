@@ -9,6 +9,8 @@ import {
 } from '../controllers/tableController';
 import protect from '../middleware/protect';
 import restrictTo from '../middleware/restrictTo';
+import validate, { ValidationSource } from '../middleware/validate';
+import { idParamSchema } from '../schemas/additionalSchemas';
 
 const router = Router();
 
@@ -22,7 +24,7 @@ router.use(restrictTo('admin'));
 
 router.post('/', createTable);
 router.post('/seed', seedTables);
-router.patch('/:id', updateTable);
-router.delete('/:id', deleteTable);
+router.patch('/:id', validate(idParamSchema, ValidationSource.PARAMS), updateTable);
+router.delete('/:id', validate(idParamSchema, ValidationSource.PARAMS), deleteTable);
 
 export default router;

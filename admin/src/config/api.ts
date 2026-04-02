@@ -3,8 +3,8 @@ import axios, { AxiosInstance, InternalAxiosRequestConfig, AxiosError, AxiosResp
 const baseURL = import.meta.env.VITE_BASE_URL || 'http://localhost:5000/api';
 
 const api: AxiosInstance = axios.create({
-    baseURL,
-    withCredentials: true
+  baseURL,
+  withCredentials: true
 });
 
 // Request interceptor: Add access token to headers
@@ -14,6 +14,20 @@ api.interceptors.request.use(
     if (accessToken) {
       config.headers.Authorization = `Bearer ${accessToken}`;
     }
+    
+    // Inject SaaS Tenant ID
+    const currentUserRaw = localStorage.getItem('currentUser');
+    if (currentUserRaw) {
+      try {
+        const user = JSON.parse(currentUserRaw);
+        if (user?.restaurantId) {
+          config.headers['x-restaurant-id'] = user.restaurantId;
+        }
+      } catch (e) {
+        console.error('Failed to parse currentUser for interceptor', e);
+      }
+    }
+    
     return config;
   },
   (error: AxiosError) => {
@@ -95,3 +109,6 @@ api.interceptors.response.use(
 );
 
 export default api;
+
+
+

@@ -1,19 +1,13 @@
 import { Request, Response, NextFunction } from 'express';
 import asyncHandler from '../utils/asyncHandler';
 import AppError from '../utils/AppError';
-import OrderModel, { IOrder } from '../models/Order';
-import MenuItemModel from '../models/MenuItem';
-import UserModel from '../models/User';
-import stripe from '../config/stripe';
+import OrderModel from '../models/Order';
+import OrderService from '../services/orderService';
+import IdempotencyModel from '../models/Idempotency';
 
 // ─── POST /api/orders ──────────────────────────────────────────────────────────
-/**
- * Server-side price validation: we look up each item's real price from the DB.
- * The client sends the menuItem IDs and quantities only.
- * This prevents cart-total tampering.
- */
 export const createOrder = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const { items, deliveryAddress, paymentMethod, specialInstructions, orderCode } = req.body;
+    const { items, deliveryAddress, paymentMethod, specialInstructions, orderCode, restaurantId } = req.body;
 
     if (!items || !Array.isArray(items) || items.length === 0) {
         return next(new AppError('Order must contain at least one item.', 400));
@@ -23,171 +17,42 @@ export const createOrder = asyncHandler(async (req: Request, res: Response, next
         return next(new AppError('Order code is required.', 400));
     }
 
-    // Build validated items with server-side prices
-    const validatedItems = await Promise.all(
-        items.map(async (item: { menuItemId: string; quantity: number }) => {
-            const menuItem = await MenuItemModel.findById(item.menuItemId);
-            if (!menuItem || !menuItem.isAvailable) {
-                throw new AppError(`Menu item "${item.menuItemId}" is not available.`, 400);
-            }
-            return {
-                menuItem: menuItem._id,
-                name: menuItem.name,
-                image: menuItem.image,
-                quantity: item.quantity,
-                price: menuItem.price,
-            };
-        }),
-    );
+    // 1. Idempotency Extraction
+    const idempotencyKey = (req.headers['idempotency-key'] as string) || `order-${orderCode}`;
 
-    const subTotal = validatedItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
-    const tax = parseFloat((subTotal * 0.08).toFixed(2));     // 8% tax
-    const deliveryFee = subTotal >= 30 ? 0 : 3.99;             // Free delivery over $30
-    const totalAmount = parseFloat((subTotal + tax + deliveryFee).toFixed(2));
+    // 2. Exact-Match Idempotency Check
+    const existingReq = await IdempotencyModel.findOne({ key: idempotencyKey });
+    if (existingReq) {
+        return res.status(200).json({
+            success: true,
+            message: 'Order already processed (Idempotency Hit).',
+            data: existingReq.responsePayload,
+        });
+    }
 
-    const order = await OrderModel.create({
-        user: req.user?._id,
+    // 3. Delegate to Service Layer (ACID Transactions + Payment Strategy)
+    const paymentResponse = await OrderService.createBulletproofOrder({
+        userId: req.user?._id?.toString() as string,
         orderCode,
-        items: validatedItems,
+        items,
         deliveryAddress,
-        paymentMethod,
+        paymentMethod: paymentMethod as 'COD' | 'STRIPE' | 'BANK',
         specialInstructions,
-        subTotal,
-        tax,
-        deliveryFee,
-        totalAmount,
-        paymentStatus: paymentMethod === 'cash_on_delivery' ? 'pending' : 'pending',
-        orderStatus: 'pending',
+        receiptBuffer: req.file?.buffer // For Bank Transfer proof
     });
 
-    // Push to user order_history
-    await UserModel.findByIdAndUpdate(req.user?._id, {
-        $push: { order_history: order._id },
+    // 4. Save Idempotency Result
+    await IdempotencyModel.create({
+        key: idempotencyKey,
+        responsePayload: paymentResponse,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000)
     });
 
     res.status(201).json({
         success: true,
-        message: 'Order created successfully.',
-        data: order,
+        message: paymentResponse.message || 'Order created successfully.',
+        data: paymentResponse,
     });
-});
-
-// ─── POST /api/orders/stripe-checkout ─────────────────────────────────────────
-export const stripeCheckout = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const { items, deliveryAddress, specialInstructions } = req.body;
-
-    if (!items || !Array.isArray(items) || items.length === 0) {
-        return next(new AppError('Order must contain at least one item.', 400));
-    }
-
-    // Validate & fetch all items from DB
-    const validatedItems = await Promise.all(
-        items.map(async (item: { menuItemId: string; quantity: number }) => {
-            const menuItem = await MenuItemModel.findById(item.menuItemId);
-            if (!menuItem || !menuItem.isAvailable)
-                throw new AppError(`Menu item "${item.menuItemId}" is not available.`, 400);
-            return { menuItem, quantity: item.quantity };
-        }),
-    );
-
-    const lineItems = validatedItems.map(({ menuItem, quantity }) => ({
-        price_data: {
-            currency: 'usd',
-            product_data: {
-                name: menuItem.name,
-                images: menuItem.image ? [menuItem.image] : [],
-                description: menuItem.description,
-            },
-            unit_amount: Math.round(menuItem.price * 100), // Stripe uses cents
-        },
-        quantity,
-    }));
-
-    const session = await stripe.checkout.sessions.create({
-        payment_method_types: ['card'],
-        line_items: lineItems,
-        mode: 'payment',
-        success_url: `${process.env.FRONTEND_URL}/order-success?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${process.env.FRONTEND_URL}/checkout`,
-        metadata: {
-            userId: req.user?._id.toString() || '',
-            items: JSON.stringify(items),
-            deliveryAddress: JSON.stringify(deliveryAddress),
-            specialInstructions: specialInstructions || '',
-        },
-    });
-
-    res.status(200).json({
-        success: true,
-        message: 'Checkout session created successfully.',
-        data: { url: session.url },
-    });
-});
-
-// ─── POST /api/orders/stripe-webhook ──────────────────────────────────────────
-export const stripeWebhook = asyncHandler(async (req: Request, res: Response) => {
-    const sig = req.headers['stripe-signature'] as string;
-    let event;
-
-    try {
-        event = stripe.webhooks.constructEvent(
-            req.body,
-            sig,
-            process.env.STRIPE_WEBHOOK_SECRET!,
-        );
-    } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : 'Webhook error';
-        res.status(400).send(`Webhook Error: ${message}`);
-        return;
-    }
-
-    if (event.type === 'checkout.session.completed') {
-        const session = event.data.object as import('stripe').Stripe.Checkout.Session;
-        const meta = session.metadata!;
-
-        const rawItems: { menuItemId: string; quantity: number }[] = JSON.parse(meta.items);
-        const deliveryAddress = JSON.parse(meta.deliveryAddress);
-
-        const validatedItems = await Promise.all(
-            rawItems.map(async (item) => {
-                const menuItem = await MenuItemModel.findById(item.menuItemId);
-                if (!menuItem) throw new Error(`MenuItem ${item.menuItemId} not found`);
-                return {
-                    menuItem: menuItem._id,
-                    name: menuItem.name,
-                    image: menuItem.image,
-                    quantity: item.quantity,
-                    price: menuItem.price,
-                };
-            }),
-        );
-
-        const subTotal = validatedItems.reduce((s, i) => s + i.price * i.quantity, 0);
-        const tax = parseFloat((subTotal * 0.08).toFixed(2));
-        const deliveryFee = subTotal >= 30 ? 0 : 3.99;
-        const totalAmount = parseFloat((subTotal + tax + deliveryFee).toFixed(2));
-
-        const order = await OrderModel.create({
-            user: meta.userId,
-            items: validatedItems,
-            deliveryAddress,
-            paymentMethod: 'card',
-            paymentStatus: 'completed',
-            stripePaymentIntentId: session.payment_intent as string,
-            orderStatus: 'pending',
-            subTotal,
-            tax,
-            deliveryFee,
-            totalAmount,
-            specialInstructions: meta.specialInstructions || '',
-        });
-
-        await UserModel.findByIdAndUpdate(meta.userId, {
-            $push: { order_history: order._id },
-        });
-    }
-
-    res.json({ received: true });
 });
 
 // ─── GET /api/orders/my-orders ────────────────────────────────────────────────
@@ -216,12 +81,16 @@ export const getMyOrders = asyncHandler(async (req: Request, res: Response) => {
 
 // ─── GET /api/orders/:id ──────────────────────────────────────────────────────
 export const getOrder = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const order = await OrderModel.findById(req.params.id).populate('user', 'name email');
+    const order = await OrderModel.findById(req.params.id)
+        .populate('user', 'name email phone')
+        .populate('restaurant', 'name location contactNumber email')
+        .populate('items.menuItem');
+
     if (!order) return next(new AppError('Order not found.', 404));
 
-    // Users can only see their own order; admins can see any
+    // Security: Users can only see their own orders; Admins can see any.
     if (
-        order.user.toString() !== req.user?._id.toString() &&
+        order.user._id.toString() !== req.user?._id.toString() &&
         req.user?.role !== 'admin'
     ) {
         return next(new AppError('You do not have permission to view this order.', 403));
@@ -241,7 +110,7 @@ export const getAllOrders = asyncHandler(async (req: Request, res: Response) => 
     const search = (req.query.search as string) || '';
 
     const query = search
-        ? { $or: [{ orderStatus: { $regex: search, $options: 'i' } }] }
+        ? { $or: [{ orderCode: { $regex: search, $options: 'i' } }] }
         : {};
 
     const [total, orders] = await Promise.all([
@@ -267,17 +136,11 @@ export const getAllOrders = asyncHandler(async (req: Request, res: Response) => 
 });
 
 // ─── GET /api/orders/:id/status (polling endpoint) ──────────────────────────
-/**
- * Returns the current order status for polling from client.
- * This endpoint is public - allows unauthenticated access for order tracking.
- * Queries by orderCode (custom ID like 'ORD-9BAFFFB9') instead of MongoDB _id.
- */
 export const getOrderStatus = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    // Query by orderCode (custom order ID) for public tracking
     const order = await OrderModel.findOne({ orderCode: req.params.id })
-        .select('orderStatus updatedAt orderCode')
+        .select('orderStatus updatedAt orderCode paymentStatus isPaid')
         .lean();
-    
+
     if (!order) return next(new AppError('Order not found.', 404));
 
     res.status(200).json({
@@ -286,35 +149,66 @@ export const getOrderStatus = asyncHandler(async (req: Request, res: Response, n
         data: {
             orderId: order.orderCode,
             orderStatus: order.orderStatus,
+            paymentStatus: order.paymentStatus,
+            isPaid: order.isPaid,
             updatedAt: order.updatedAt,
         },
     });
 });
 
 // ─── PATCH /api/orders/:id/status (admin) ─────────────────────────────────────
-/**
- * Updates order status. No longer uses Socket.IO.
- * The frontend will poll for status changes using the /status endpoint.
- */
 export const updateOrderStatus = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const { orderStatus } = req.body;
-    const validStatuses = ['pending', 'preparing', 'ready', 'out_for_delivery', 'delivered', 'cancelled'];
+    let { restaurantId } = req.body;
 
-    if (!validStatuses.includes(orderStatus)) {
-        return next(new AppError(`Invalid status. Valid values: ${validStatuses.join(', ')}`, 400));
+    if (!orderStatus) {
+        return next(new AppError('Order status is required.', 400));
     }
 
-    const order = await OrderModel.findByIdAndUpdate(
-        req.params.id,
-        { orderStatus },
-        { new: true, runValidators: true },
+    // ROBUSTNESS: If restaurantId is missing from the body, fetch the order to find its correct tenant.
+    // This resolves the 404 'Access Denied' error in the Admin dashboard.
+    if (!restaurantId) {
+        const order = await OrderModel.findById(req.params.id);
+        if (!order) {
+           return next(new AppError('Order not found in DB.', 404));
+        }
+        restaurantId = order.restaurant.toString();
+    }
+    
+    const updatedOrder = await OrderService.updateOrderStatus(
+        req.params.id as string, 
+        restaurantId as string, 
+        orderStatus
     );
-    if (!order) return next(new AppError('Order not found.', 404));
 
     res.status(200).json({
         success: true,
-        message: 'Order status updated successfully.',
+        message: `Order status updated to '${orderStatus}' successfully.`,
+        data: updatedOrder,
+    });
+});
+
+// ─── PATCH /api/orders/:id/verify-bank (admin) ───────────────────────────────
+export const verifyBankTransfer = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const { isApproved, restaurantId } = req.body;
+
+    const order = await OrderService.verifyBankTransfer(req.params.id as string, restaurantId as string, isApproved);
+
+    res.status(200).json({
+        success: true,
+        message: `Bank transfer ${isApproved ? 'approved' : 'rejected'} successfully.`,
         data: order,
+    });
+});
+
+// ─── POST /api/orders/cleanup-expired (admin/cron) ──────────────────────────
+export const cleanupExpiredOrders = asyncHandler(async (req: Request, res: Response) => {
+    const count = await OrderService.cancelExpiredOrders();
+
+    res.status(200).json({
+        success: true,
+        message: `Successfully cancelled ${count} expired orders.`,
+        data: { cancelledCount: count },
     });
 });
 
@@ -337,7 +231,7 @@ export const getOrderStats = asyncHandler(async (_req: Request, res: Response) =
     ]);
 
     const totalRevenue = await OrderModel.aggregate([
-        { $match: { paymentStatus: 'completed' } },
+        { $match: { paymentStatus: 'paid' } },
         { $group: { _id: null, total: { $sum: '$totalAmount' } } },
     ]);
 

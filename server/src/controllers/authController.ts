@@ -4,8 +4,7 @@ import AppError from '../utils/AppError';
 import UserModel from '../models/User';
 import { generateAccessToken, generateRefreshToken, verifyToken } from '../utils/generateToken';
 import { sendEmail, verifyEmailTemplate, forgotPasswordTemplate } from '../utils/email';
-import cloudinary from '../config/cloudinary';
-import streamifier from 'streamifier';
+import { uploadImage, deleteImage } from '../services/cloudinaryService';
 
 // ─── Cookie Options ────────────────────────────────────────────────────────────
 const cookieOptions = {
@@ -13,22 +12,6 @@ const cookieOptions = {
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'none' as const,
 };
-
-// ─── Helper: Upload buffer to Cloudinary ──────────────────────────────────────
-const uploadToCloudinary = (
-    buffer: Buffer,
-    folder: string,
-): Promise<string> =>
-    new Promise((resolve, reject) => {
-        const stream = cloudinary.uploader.upload_stream(
-            { folder, use_filename: true, unique_filename: true },
-            (err, result) => {
-                if (err || !result) return reject(err);
-                resolve(result.secure_url);
-            },
-        );
-        streamifier.createReadStream(buffer).pipe(stream);
-    });
 
 // ─── POST /api/auth/register ───────────────────────────────────────────────────
 export const register = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
@@ -255,23 +238,19 @@ export const updateAvatar = asyncHandler(async (req: Request, res: Response, nex
     const user = await UserModel.findById(req.user?._id);
     if (!user) return next(new AppError('User not found.', 404));
 
-    // Delete old avatar from Cloudinary
-    if (user.avatar) {
-        const parts = user.avatar.split('/');
-        const file = parts[parts.length - 1];
-        const folder = parts[parts.length - 2];
-        const publicId = `${folder}/${file.split('.')[0]}`;
-        await cloudinary.uploader.destroy(publicId);
+    // Delete old avatar from Cloudinary if it exists
+    if (user.avatar?.public_id) {
+        await deleteImage(user.avatar.public_id);
     }
 
-    const avatarUrl = await uploadToCloudinary(req.file.buffer, 'restaurant/avatars');
-    user.avatar = avatarUrl;
+    const uploadResult = await uploadImage(req.file.buffer, 'restaurant/avatars');
+    user.avatar = uploadResult;
     await user.save({ validateBeforeSave: false });
 
     res.status(200).json({
         success: true,
         message: 'Avatar updated successfully.',
-        data: { avatar: avatarUrl },
+        data: { avatar: uploadResult.url },
     });
 });
 
@@ -286,7 +265,7 @@ export const googleAuth = asyncHandler(async (req: Request, res: Response) => {
             name,
             email,
             password: `google_${Date.now()}`,
-            avatar,
+            avatar: { url: avatar, public_id: '' },
             signUpWithGoogle: true,
             verify_email: true,
             role: 'user',

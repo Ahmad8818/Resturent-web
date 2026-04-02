@@ -32,7 +32,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
             name: 'John Guest',
             email: 'guest@example.com',
             phone: '+1 234 567 890',
-            avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&h=100&q=80'
+            avatar: { url: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&h=100&q=80', public_id: '' }
         };
         const mockToken = 'mock_jwt_token_for_simulated_requests';
 

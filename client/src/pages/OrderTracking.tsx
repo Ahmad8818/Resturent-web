@@ -2,20 +2,21 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { orderStatusPoller } from '@/services/orderStatusPoller';
 import { OrderStatus } from '@/types/order';
-import { CheckCircle2, Package, Truck, Utensils, Clock, ChevronLeft } from 'lucide-react';
+import { CheckCircle2, Package, Truck, Utensils, Clock, ChevronLeft, RefreshCw } from 'lucide-react';
 import AnimatedContent from '@/components/common/animated-content';
 
 const statusSteps: { status: OrderStatus; label: string; icon: any }[] = [
-    { status: 'confirmed', label: 'Confirmed', icon: CheckCircle2 },
+    { status: 'accepted', label: 'Accepted', icon: CheckCircle2 },
     { status: 'preparing', label: 'Preparing', icon: Utensils },
     { status: 'ready', label: 'Ready', icon: Package },
-    { status: 'out-for-delivery', label: 'On the Way', icon: Truck },
+    { status: 'out_for_delivery', label: 'On the Way', icon: Truck },
     { status: 'delivered', label: 'Delivered', icon: CheckCircle2 },
 ];
 
 export function OrderTracking() {
     const { id } = useParams<{ id: string }>();
     const [status, setStatus] = useState<OrderStatus>('pending');
+    const [isRefreshing, setIsRefreshing] = useState(false);
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -33,6 +34,13 @@ export function OrderTracking() {
         };
     }, [id]);
 
+    const handleManualRefresh = async () => {
+        setIsRefreshing(true);
+        await orderStatusPoller.manualRefresh();
+        // Artificial delay for smooth UI feedback
+        setTimeout(() => setIsRefreshing(false), 800);
+    };
+
     const currentStep = statusSteps.findIndex((s) => s.status === status);
 
     return (
@@ -47,8 +55,20 @@ export function OrderTracking() {
 
                 <AnimatedContent direction="vertical" className="bg-white p-10 rounded-3xl shadow-xl border border-gray-100 text-center">
                     <Clock className="mx-auto text-primary mb-6" size={48} />
-                    <h1 className="text-3xl font-heading text-secondary mb-2">Track Your Order</h1>
-                    <p className="text-gray-500 mb-12 uppercase tracking-widest text-sm font-bold">Order ID: {id}</p>
+                    <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-12 border-b border-gray-100 pb-8">
+                        <div className="text-left">
+                            <h1 className="text-3xl font-heading text-secondary mb-1">Track Your Order</h1>
+                            <p className="text-gray-400 uppercase tracking-widest text-[10px] font-black">Order ID: #{id}</p>
+                        </div>
+                        <button
+                            onClick={handleManualRefresh}
+                            disabled={isRefreshing}
+                            className={`flex items-center gap-2 bg-primary/10 hover:bg-primary/20 text-secondary px-5 py-2.5 rounded-2xl text-xs font-bold transition-all ${isRefreshing ? 'opacity-50' : ''}`}
+                        >
+                            <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} />
+                            {isRefreshing ? 'Refreshing...' : 'Refresh Status'}
+                        </button>
+                    </div>
 
                     <div className="relative flex justify-between items-start max-w-2xl mx-auto">
                         {/* Progress Line */}
@@ -81,10 +101,10 @@ export function OrderTracking() {
                     <div className="mt-16 p-6 bg-primary/5 rounded-2xl border border-primary/10">
                         <p className="text-secondary font-medium">
                             {status === 'pending' && 'We are processing your order...'}
-                            {status === 'confirmed' && 'Your order has been confirmed!'}
+                            {status === 'accepted' && 'Your order has been confirmed!'}
                             {status === 'preparing' && 'Our chefs are working their magic...'}
                             {status === 'ready' && 'Your order is ready for pickup/delivery!'}
-                            {status === 'out-for-delivery' && 'Your food is on its way to you!'}
+                            {status === 'out_for_delivery' && 'Your food is on its way to you!'}
                             {status === 'delivered' && 'Enjoy your meal! Bonus points if you leave a review.'}
                             {status === 'cancelled' && 'This order has been cancelled.'}
                         </p>

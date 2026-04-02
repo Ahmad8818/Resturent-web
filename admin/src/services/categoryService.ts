@@ -1,44 +1,36 @@
 import api from '../config/api';
-
-export interface ICategory {
-  _id?: string;
-  name: string;
-  image?: string;
-  isActive?: boolean;
-  createdAt?: string;
-  updatedAt?: string;
-}
+import { ApiResponse, ICategory } from '../types';
 
 const CATEGORY_API = '/categories';
 
 export const categoryService = {
-  // Get all categories
-  getAllCategories: async () => {
-    const response = await api.get<any>(CATEGORY_API);
+  getAllCategories: async (): Promise<ICategory[]> => {
+    const response = await api.get<ApiResponse<{ categories: ICategory[]; total: number }>>(CATEGORY_API);
     const data = response.data.data;
-    return Array.isArray(data) ? data : (data.categories || []);
+    return Array.isArray(data) ? (data as unknown as ICategory[]) : (data.categories || []);
   },
 
   // Get single category
-  getCategory: async (id: string) => {
-    const response = await api.get<any>(`${CATEGORY_API}/${id}`);
+  getCategory: async (id: string): Promise<ICategory> => {
+    const response = await api.get<ApiResponse<ICategory>>(`${CATEGORY_API}/${id}`);
     return response.data.data;
   },
 
   // Create category
-  createCategory: async (categoryData: FormData) => {
-    const response = await api.post<any>(CATEGORY_API, categoryData);
-    return response.data.data;
+  createCategory: async (categoryData: FormData): Promise<ApiResponse<ICategory>> => {
+    const response = await api.post<ApiResponse<ICategory>>(CATEGORY_API, categoryData);
+    return response.data;
   },
 
   // Update category
-  updateCategory: async (id: string, categoryData: FormData) => {
-    const response = await api.patch<any>(`${CATEGORY_API}/${id}`, categoryData);
-    return response.data.data;
+  updateCategory: async (id: string, categoryData: FormData): Promise<ApiResponse<ICategory>> => {
+    const response = await api.patch<ApiResponse<ICategory>>(`${CATEGORY_API}/${id}`, categoryData);
+    return response.data;
   },
 
   // Delete category
-  deleteCategory: async (id: string) => {
-    await api.delete(`${CATEGORY_API}/${id}`);
+  deleteCategory: async (id: string): Promise<ApiResponse<null>> => {
+    const response = await api.delete<ApiResponse<null>>(`${CATEGORY_API}/${id}`);
+    return response.data;
   },
 };

@@ -19,7 +19,10 @@ export interface IChef extends Document {
     experienceYears?: number;
     bio?: string;
     quote?: string;
-    image?: string;
+    image?: {
+        url: string;
+        public_id: string;
+    };
     signatureDishes: ISignatureDish[];
     awards: string[];
     socialLinks: ISocialLinks;
@@ -75,8 +78,14 @@ const chefSchema = new Schema<IChef>(
             maxlength: [300, 'Quote cannot exceed 300 characters'],
         },
         image: {
-            type: String,
-            default: '',
+            url: {
+                type: String,
+                default: '',
+            },
+            public_id: {
+                type: String,
+                default: '',
+            },
         },
         signatureDishes: {
             type: [signatureDishSchema],

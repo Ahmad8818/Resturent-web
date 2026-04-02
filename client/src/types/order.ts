@@ -2,16 +2,30 @@ export type OrderType = 'dine-in' | 'delivery';
 
 export type PaymentMethod = 'cod' | 'stripe' | 'bank_transfer';
 
-export type OrderStatus = 'pending' | 'confirmed' | 'preparing' | 'ready' | 'out-for-delivery' | 'delivered' | 'cancelled';
+export type OrderStatus = 'pending' | 'accepted' | 'preparing' | 'ready' | 'out_for_delivery' | 'delivered' | 'cancelled';
 
 export type PaymentStatus = 'pending' | 'completed' | 'failed';
 
 export interface CartItem {
-    id: number;
+    id: string;
     name: string;
     price: number;
     quantity: number;
     image?: string;
+}
+
+export interface OrderItemPayload {
+    menuItemId: string;
+    quantity: number;
+}
+
+export interface CreateOrderPayload {
+    orderCode: string;
+    items: OrderItemPayload[];
+    deliveryAddress: string;
+    paymentMethod: string;
+    specialInstructions?: string;
+    restaurantId?: string;
 }
 
 export interface DineInDetails {
@@ -60,7 +74,10 @@ export interface User {
     name: string;
     email: string;
     phone?: string;
-    avatar?: string;
+    avatar?: {
+        url: string;
+        public_id: string;
+    };
 }
 
 export interface PricingBreakdown {

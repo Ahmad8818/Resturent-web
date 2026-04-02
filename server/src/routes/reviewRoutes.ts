@@ -19,7 +19,7 @@ router.get('/', protect, restrictTo('admin'), getAllReviews);
 
 // Protected: create / update / delete
 router.post('/', protect, validate(createReviewSchema), createReview);
-router.patch('/:id', protect, validate(idParamSchema, ValidationSource.PARAMS), validate(updateReviewSchema), updateReview);
-router.delete('/:id', protect, validate(idParamSchema, ValidationSource.PARAMS), deleteReview);
+router.patch('/:id', protect, restrictTo('admin'), validate(idParamSchema, ValidationSource.PARAMS), validate(updateReviewSchema), updateReview);
+router.delete('/:id', protect, restrictTo('admin'), validate(idParamSchema, ValidationSource.PARAMS), deleteReview);
 
 export default router;

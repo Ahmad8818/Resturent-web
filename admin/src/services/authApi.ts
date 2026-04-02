@@ -1,17 +1,12 @@
-import axios, { AxiosInstance, InternalAxiosRequestConfig, AxiosError } from 'axios';
-
-// Types
-export interface LoginCredentials {
-    email: string;
-    password: string;
-}
-
-export interface SignupCredentials {
-    name: string;
-    email: string;
-    password: string;
-    phone?: string;
-}
+import axios, { AxiosInstance, InternalAxiosRequestConfig, AxiosError, AxiosResponse } from 'axios';
+import { 
+    LoginCredentials, 
+    SignupCredentials, 
+    UserData, 
+    AuthResponse,
+    ApiResponse,
+    AuthResponseData
+} from '../types';
 
 export interface VerifyEmailPayload {
     email: string;
@@ -22,34 +17,6 @@ export interface ResetPasswordPayload {
     email: string;
     otp: string;
     newPassword: string;
-}
-
-export interface UserData {
-    _id: string;
-    name: string;
-    email: string;
-    role: 'user' | 'admin';
-    avatar?: string;
-    phone?: string;
-    address?: {
-        street?: string;
-        city?: string;
-        state?: string;
-        zipCode?: string;
-    };
-    status: 'Active' | 'Inactive' | 'Suspended';
-    verify_email: boolean;
-    createdAt: string;
-    updatedAt: string;
-}
-
-export interface AuthResponse {
-    success: boolean;
-    message: string;
-    data?: any;
-    accessToken?: string;
-    refreshToken?: string;
-    avatar?: string;
 }
 
 // Create axios instance
@@ -79,10 +46,14 @@ authApi.interceptors.request.use(
 );
 
 // Response interceptor - Handle token refresh
+// Response interceptor - Handle token refresh
 let isRefreshing = false;
-let failedQueue: Array<{ resolve: (value: any) => void; reject: (value: any) => void }> = [];
+let failedQueue: Array<{ 
+    resolve: (token: string | null) => void; 
+    reject: (error: AxiosError | Error) => void 
+}> = [];
 
-const processQueue = (error: any, token: string | null = null) => {
+const processQueue = (error: AxiosError | Error | null, token: string | null = null) => {
     failedQueue.forEach((prom) => {
         if (error) {
             prom.reject(error);
@@ -130,9 +101,8 @@ authApi.interceptors.response.use(
                 window.location.href = '/login';
                 return Promise.reject(error);
             }
-
             try {
-                const response = await axios.post(`${API_BASE_URL}/auth/refresh-token`, {
+                const response = await axios.post<ApiResponse<AuthResponseData>>(`${API_BASE_URL}/auth/refresh-token`, {
                     refreshToken,
                 });
 
@@ -144,7 +114,7 @@ authApi.interceptors.response.use(
                 processQueue(null, newAccessToken);
                 return authApi(config);
             } catch (err) {
-                processQueue(err, null);
+                processQueue(err as Error, null);
                 localStorage.removeItem('accessToken');
                 localStorage.removeItem('refreshToken');
                 localStorage.removeItem('currentUser');
@@ -180,8 +150,8 @@ export const authApiService = {
     },
 
     // Verify email with OTP
-    verifyEmail: async (payload: VerifyEmailPayload): Promise<AuthResponse> => {
-        const response = await authApi.post('/auth/verify-email', payload);
+    verifyEmail: async (payload: VerifyEmailPayload): Promise<ApiResponse<null>> => {
+        const response = await authApi.post<ApiResponse<null>>('/auth/verify-email', payload);
         return response.data;
     },
 
@@ -200,9 +170,9 @@ export const authApiService = {
     },
 
     // Logout user
-    logout: async (): Promise<AuthResponse> => {
+    logout: async (): Promise<ApiResponse<null>> => {
         try {
-            const response = await authApi.post('/auth/logout');
+            const response = await authApi.post<ApiResponse<null>>('/auth/logout');
             tokens.access = '';
             tokens.refresh = '';
             localStorage.removeItem('accessToken');
@@ -221,14 +191,14 @@ export const authApiService = {
     },
 
     // Forgot password
-    forgotPassword: async (email: string): Promise<AuthResponse> => {
-        const response = await authApi.post('/auth/forgot-password', { email });
+    forgotPassword: async (email: string): Promise<ApiResponse<null>> => {
+        const response = await authApi.post<ApiResponse<null>>('/auth/forgot-password', { email });
         return response.data;
     },
 
     // Reset password
-    resetPassword: async (payload: ResetPasswordPayload): Promise<AuthResponse> => {
-        const response = await authApi.post('/auth/reset-password', payload);
+    resetPassword: async (payload: ResetPasswordPayload): Promise<ApiResponse<null>> => {
+        const response = await authApi.post<ApiResponse<null>>('/auth/reset-password', payload);
         return response.data;
     },
 
@@ -246,22 +216,22 @@ export const authApiService = {
     },
 
     // Get current user profile
-    getProfile: async (): Promise<AuthResponse> => {
-        const response = await authApi.get('/auth/me');
+    getProfile: async (): Promise<ApiResponse<{ user: UserData }>> => {
+        const response = await authApi.get<ApiResponse<{ user: UserData }>>('/auth/me');
         return response.data;
     },
 
     // Update profile
-    updateProfile: async (updates: Partial<UserData>): Promise<AuthResponse> => {
-        const response = await authApi.patch('/auth/update-profile', updates);
+    updateProfile: async (updates: Partial<UserData>): Promise<ApiResponse<{ user: UserData }>> => {
+        const response = await authApi.patch<ApiResponse<{ user: UserData }>>('/auth/update-profile', updates);
         return response.data;
     },
 
     // Update avatar
-    updateAvatar: async (file: File): Promise<AuthResponse> => {
+    updateAvatar: async (file: File): Promise<ApiResponse<{ user: UserData }>> => {
         const formData = new FormData();
         formData.append('avatar', file);
-        const response = await authApi.patch('/auth/update-avatar', formData, {
+        const response = await authApi.patch<ApiResponse<{ user: UserData }>>('/auth/update-avatar', formData, {
             headers: { 'Content-Type': 'multipart/form-data' },
         });
         return response.data;

@@ -66,5 +66,5 @@ reviewSchema.post(
     },
 );
 
-const ReviewModel = mongoose.model<IReview>('Review', reviewSchema);
+const ReviewModel = mongoose.model<IReview>('ResturentReview', reviewSchema);
 export default ReviewModel;

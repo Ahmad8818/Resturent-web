@@ -31,7 +31,8 @@ const safeJsonParse = (val: any) => {
  */
 const mongoIdSchema = z
     .string()
-    .regex(/^[0-9a-fA-F]{24}$/, 'Invalid MongoDB ID format');
+    .length(24, 'Invalid ID: Must be exactly 24 characters.')
+    .regex(/^[0-9a-fA-F]{24}$/, 'Invalid menu item ID. Please clear your cart and add valid products.');
 
 // ─── CATEGORY SCHEMAS ────────────────────────────────────────────────────
 /**
@@ -241,6 +242,19 @@ export type UpdateBookingStatusInput = z.infer<typeof updateBookingStatusSchema>
  *   "orderCode": "ORD-123456"
  * }
  */
+// ─── ORDER SCHEMAS ──────────────────────────────────────────────────────
+const normalizePaymentMethod = (method: string) => {
+    const map: Record<string, string> = {
+        cash_on_delivery: 'COD',
+        cod: 'COD',
+        stripe: 'STRIPE',
+        card: 'STRIPE',
+        bank_transfer: 'BANK',
+        bank: 'BANK',
+    };
+    return map[method?.toLowerCase()] || method;
+};
+
 export const orderItemSchema = z.object({
     menuItemId: mongoIdSchema,
     quantity: z
@@ -254,28 +268,28 @@ export const createOrderSchema = z.object({
     items: z
         .array(orderItemSchema)
         .min(1, 'Order must contain at least one item'),
-    deliveryAddress: z
-        .string()
-        .min(5, 'Delivery address must be at least 5 characters')
-        .max(500, 'Delivery address must be less than 500 characters'),
+    deliveryAddress: z.object({
+        street: z.string().min(1, 'Street is required'),
+        city: z.string().min(1, 'City is required'),
+        state: z.string().min(1, 'State is required'),
+        zipCode: z.string().min(1, 'Zip code is required'),
+    }),
     paymentMethod: z
-        .enum(['card', 'cash_on_delivery'])
-        .default('card'),
+        .string()
+        .transform(normalizePaymentMethod)
+        .refine((val) => ['COD', 'STRIPE', 'BANK'].includes(val), {
+            message: 'Invalid payment method. Expected COD, STRIPE, or BANK.',
+        }),
     specialInstructions: z
         .string()
         .max(500, 'Special instructions must be less than 500 characters')
         .trim()
         .optional(),
     orderCode: z.string().min(1, 'Order code is required'),
+    restaurantId: z.string().optional(), // Now optional as it's derived on backend
 });
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
-
-/**
- * Stripe checkout schema
- */
-export const stripeCheckoutSchema = createOrderSchema.omit({ orderCode: true, paymentMethod: true });
-export type StripeCheckoutInput = z.infer<typeof stripeCheckoutSchema>;
 
 /**
  * Updating order status

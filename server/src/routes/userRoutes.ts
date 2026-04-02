@@ -1,12 +1,14 @@
 import { Router } from 'express';
-import { 
-    getAllUsers, 
-    getUser, 
-    updateUserStatus, 
-    searchUsers 
+import {
+    getAllUsers,
+    getUser,
+    updateUserStatus,
+    searchUsers
 } from '../controllers/userController';
 import protect from '../middleware/protect';
 import restrictTo from '../middleware/restrictTo';
+import validate, { ValidationSource } from '../middleware/validate';
+import { idParamSchema } from '../schemas/additionalSchemas';
 
 const router = Router();
 
@@ -16,7 +18,7 @@ router.use(restrictTo('admin'));
 
 router.get('/', getAllUsers);
 router.get('/search', searchUsers);
-router.get('/:id', getUser);
-router.patch('/:id/status', updateUserStatus);
+router.get('/:id', validate(idParamSchema, ValidationSource.PARAMS), getUser);
+router.patch('/:id/status', validate(idParamSchema, ValidationSource.PARAMS), updateUserStatus);
 
 export default router;

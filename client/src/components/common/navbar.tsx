@@ -1,12 +1,15 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
-import { ShoppingCart, User, Search, Menu as MenuIcon, X, ChevronRight } from 'lucide-react';
+import {
+    ShoppingCart, Search, Menu as MenuIcon, X, ChevronRight,
+    User, Package, LogOut, ChevronDown,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import AnimatedContent from '@/components/common/animated-content';
 import { useCartStore } from '@/stores/useCartStore';
-import { useAuthStore } from '@/stores/useAuthStore';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useAuth } from '@/hooks/useAuth';
 
 const navLinks = [
     { name: 'Home', href: '/' },
@@ -26,39 +29,54 @@ const mobileNavLinks = [
 export function Navbar() {
     const [isScrolled, setIsScrolled] = useState(false);
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+    const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const { items, toggleCart, isCartOpen } = useCartStore();
-    const { user } = useAuthStore();
+    const { user, isAuthenticated, logout } = useAuth();
     const cartCount = items.length;
     const navigate = useNavigate();
     const location = useLocation();
+    const dropdownRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
-        const handleScroll = () => {
-            setIsScrolled(window.scrollY > 50);
-        };
+        const handleScroll = () => setIsScrolled(window.scrollY > 50);
         window.addEventListener('scroll', handleScroll);
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
-    // Prevent body scroll when mobile menu is open
     useEffect(() => {
-        if (isMobileMenuOpen) {
-            document.body.style.overflow = 'hidden';
-        } else {
-            document.body.style.overflow = 'unset';
-        }
+        document.body.style.overflow = isMobileMenuOpen ? 'hidden' : 'unset';
         return () => { document.body.style.overflow = 'unset'; };
     }, [isMobileMenuOpen]);
 
-    // Close menu on route change
     useEffect(() => {
         setIsMobileMenuOpen(false);
+        setIsDropdownOpen(false);
     }, [location.pathname]);
+
+    // Close dropdown on outside click
+    useEffect(() => {
+        const handleClickOutside = (e: MouseEvent) => {
+            if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+                setIsDropdownOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
 
     const handleMobileCartClick = () => {
         setIsMobileMenuOpen(false);
         if (!isCartOpen) toggleCart();
     };
+
+    const handleLogout = async () => {
+        setIsDropdownOpen(false);
+        setIsMobileMenuOpen(false);
+        await logout();
+        navigate('/');
+    };
+
+    const avatarSrc = user?.avatar?.url || `https://avatar.vercel.sh/${user?.email ?? 'user'}`;
 
     return (
         <nav
@@ -87,7 +105,7 @@ export function Navbar() {
                 </div>
 
                 {/* Action Icons (Desktop) */}
-                <div className="hidden lg:flex items-center space-x-6">
+                <div className="hidden lg:flex items-center space-x-5">
                     <button className="text-white hover:text-primary transition-colors">
                         <Search size={20} />
                     </button>
@@ -109,28 +127,87 @@ export function Navbar() {
                             )}
                         </AnimatePresence>
                     </button>
-                    {user ? (
-                        <button
-                            onClick={() => navigate('/profile')}
-                            className="text-white hover:text-primary transition-colors flex items-center gap-2 bg-white/10 px-3 py-1 rounded-full border border-white/20"
-                        >
-                            <User size={18} />
-                            <span className="text-xs font-bold uppercase">{user.name.split(' ')[0]}</span>
-                        </button>
+
+                    {/* Auth Section */}
+                    {isAuthenticated && user ? (
+                        <div className="relative" ref={dropdownRef}>
+                            <button
+                                onClick={() => setIsDropdownOpen((v) => !v)}
+                                className="flex items-center gap-2 bg-white/10 hover:bg-white/15 border border-white/20 px-3 py-1.5 rounded-full transition-all group"
+                            >
+                                <img
+                                    src={avatarSrc}
+                                    alt={user.name}
+                                    className="w-7 h-7 rounded-full object-cover border border-white/30"
+                                />
+                                <span className="text-xs font-bold text-white uppercase tracking-wide">
+                                    {(user.name ?? '').split(' ')[0] || 'User'}
+                                </span>
+                                <ChevronDown
+                                    size={14}
+                                    className={cn('text-gray-400 transition-transform', isDropdownOpen && 'rotate-180')}
+                                />
+                            </button>
+
+                            {/* Dropdown Menu */}
+                            <AnimatePresence>
+                                {isDropdownOpen && (
+                                    <motion.div
+                                        initial={{ opacity: 0, scale: 0.95, y: -8 }}
+                                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                                        exit={{ opacity: 0, scale: 0.95, y: -8 }}
+                                        transition={{ duration: 0.15, ease: 'easeOut' }}
+                                        className="absolute right-0 mt-3 w-52 bg-zinc-900 border border-white/10 rounded-2xl shadow-2xl shadow-black/50 overflow-hidden z-[80]"
+                                    >
+                                        {/* User info header */}
+                                        <div className="px-4 py-3 border-b border-white/10">
+                                            <p className="text-white font-semibold text-sm truncate">{user.name}</p>
+                                            <p className="text-gray-500 text-xs truncate">{user.email}</p>
+                                        </div>
+
+                                        <div className="p-1.5 space-y-0.5">
+                                            <button
+                                                onClick={() => { setIsDropdownOpen(false); navigate('/account'); }}
+                                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-gray-300 hover:text-white hover:bg-white/10 transition-all text-sm font-medium"
+                                            >
+                                                <User size={16} className="text-orange-400" />
+                                                My Account
+                                            </button>
+                                            <button
+                                                onClick={() => { setIsDropdownOpen(false); navigate('/order-status'); }}
+                                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-gray-300 hover:text-white hover:bg-white/10 transition-all text-sm font-medium"
+                                            >
+                                                <Package size={16} className="text-orange-400" />
+                                                Order Status
+                                            </button>
+                                            <div className="my-1 border-t border-white/10" />
+                                            <button
+                                                onClick={handleLogout}
+                                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-all text-sm font-medium"
+                                            >
+                                                <LogOut size={16} />
+                                                Logout
+                                            </button>
+                                        </div>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+                        </div>
                     ) : (
-                        <Button
-                            variant="primary"
-                            size="sm"
-                            onClick={() => navigate('/login')}
-                        >
-                            Login
-                        </Button>
+                        <div className="flex items-center gap-3">
+                            <Button variant="ghost" size="sm" onClick={() => navigate('/login')}
+                                className="text-white hover:text-primary text-sm font-semibold">
+                                Login
+                            </Button>
+                            <Button variant="primary" size="sm" onClick={() => navigate('/signup')}>
+                                Sign Up
+                            </Button>
+                        </div>
                     )}
                 </div>
 
                 {/* Mobile Right Section */}
                 <div className="flex lg:hidden items-center space-x-5 z-[70] relative">
-                    {/* Mobile Cart */}
                     <button
                         onClick={handleMobileCartClick}
                         className="text-white hover:text-primary transition-colors relative flex items-center justify-center active:scale-95"
@@ -150,7 +227,6 @@ export function Navbar() {
                         </AnimatePresence>
                     </button>
 
-                    {/* Mobile Menu Button */}
                     <button
                         className="text-white hover:text-primary transition-colors active:scale-95"
                         onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
@@ -166,7 +242,7 @@ export function Navbar() {
                 </div>
             </AnimatedContent>
 
-            {/* Mobile Menu Drawer Overlay */}
+            {/* Mobile Menu Drawer */}
             <AnimatePresence>
                 {isMobileMenuOpen && (
                     <motion.div
@@ -176,7 +252,6 @@ export function Navbar() {
                         transition={{ duration: 0.4, ease: [0.04, 0.62, 0.23, 0.98] }}
                         className="lg:hidden fixed top-0 left-0 w-full bg-zinc-950/98 backdrop-blur-3xl border-t border-white/5 shadow-2xl z-[50] overflow-hidden flex flex-col pt-20"
                     >
-                        {/* Close Button inside Drawer */}
                         <div className="flex justify-end px-6 mb-2">
                             <button
                                 onClick={() => setIsMobileMenuOpen(false)}
@@ -215,7 +290,7 @@ export function Navbar() {
                                             </a>
                                         )}
                                     </motion.div>
-                                )
+                                );
                             })}
 
                             <motion.div
@@ -226,43 +301,62 @@ export function Navbar() {
                             >
                                 <Button
                                     className="w-full h-14 text-lg font-bold bg-gradient-to-r from-primary to-orange-500 hover:from-primary/90 hover:to-orange-500/90 shadow-[0_0_20px_rgba(255,165,0,0.3)] rounded-xl border-0 text-white"
-                                    onClick={() => {
-                                        setIsMobileMenuOpen(false);
-                                        navigate('/book-table');
-                                    }}
+                                    onClick={() => { setIsMobileMenuOpen(false); navigate('/book-table'); }}
                                 >
                                     Book a Table
                                 </Button>
                             </motion.div>
 
-                            {/* Mobile User Profile Link */}
+                            {/* Mobile Auth Section */}
                             <motion.div
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 transition={{ delay: 0.7 }}
-                                className="mt-8 pb-8 pt-6 border-t border-white/5 flex justify-center"
+                                className="mt-4 pb-8 pt-6 border-t border-white/5"
                             >
-                                {user ? (
-                                    <button
-                                        onClick={() => { setIsMobileMenuOpen(false); navigate('/profile'); }}
-                                        className="flex items-center gap-3 text-gray-400 hover:text-white"
-                                    >
-                                        <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center border border-white/20">
-                                            <User size={24} />
+                                {isAuthenticated && user ? (
+                                    <div className="space-y-2">
+                                        <div className="flex items-center gap-3 px-4 py-3 bg-white/5 rounded-2xl border border-white/10 mb-4">
+                                            <img src={avatarSrc} alt={user.name} className="w-12 h-12 rounded-full object-cover border border-orange-400/50" />
+                                            <div>
+                                                <p className="text-white font-semibold">{user.name}</p>
+                                                <p className="text-xs text-orange-400 font-bold uppercase tracking-widest">Verified</p>
+                                            </div>
                                         </div>
-                                        <div className="flex flex-col items-start leading-tight">
-                                            <span className="text-xs text-primary font-bold tracking-widest uppercase">Verified</span>
-                                            <span className="font-medium text-lg text-white">{user.name}</span>
-                                        </div>
-                                    </button>
+                                        <button
+                                            onClick={() => { setIsMobileMenuOpen(false); navigate('/account'); }}
+                                            className="w-full flex items-center gap-3 px-4 py-3 text-gray-300 hover:text-white hover:bg-white/10 rounded-xl transition-all text-base font-medium"
+                                        >
+                                            <User size={18} className="text-orange-400" /> My Account
+                                        </button>
+                                        <button
+                                            onClick={() => { setIsMobileMenuOpen(false); navigate('/order-status'); }}
+                                            className="w-full flex items-center gap-3 px-4 py-3 text-gray-300 hover:text-white hover:bg-white/10 rounded-xl transition-all text-base font-medium"
+                                        >
+                                            <Package size={18} className="text-orange-400" /> Order Status
+                                        </button>
+                                        <button
+                                            onClick={handleLogout}
+                                            className="w-full flex items-center gap-3 px-4 py-3 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-xl transition-all text-base font-medium"
+                                        >
+                                            <LogOut size={18} /> Logout
+                                        </button>
+                                    </div>
                                 ) : (
-                                    <button
-                                        onClick={() => { setIsMobileMenuOpen(false); navigate('/login'); }}
-                                        className="flex items-center gap-3 text-primary hover:text-primary/80 bg-primary/10 px-8 py-3 rounded-full border border-primary/20"
-                                    >
-                                        <User size={20} />
-                                        <span className="font-bold text-lg">Sign In</span>
-                                    </button>
+                                    <div className="flex flex-col gap-3">
+                                        <button
+                                            onClick={() => { setIsMobileMenuOpen(false); navigate('/login'); }}
+                                            className="flex items-center justify-center gap-3 text-primary hover:text-primary/80 bg-primary/10 px-8 py-3 rounded-full border border-primary/20 font-bold text-lg"
+                                        >
+                                            <User size={20} /> Sign In
+                                        </button>
+                                        <button
+                                            onClick={() => { setIsMobileMenuOpen(false); navigate('/signup'); }}
+                                            className="flex items-center justify-center gap-3 text-white bg-primary hover:bg-primary/90 px-8 py-3 rounded-full font-bold text-lg"
+                                        >
+                                            Sign Up
+                                        </button>
+                                    </div>
                                 )}
                             </motion.div>
                         </div>

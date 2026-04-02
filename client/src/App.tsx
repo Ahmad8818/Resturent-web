@@ -23,8 +23,17 @@ import AccountPage from '@/pages/AccountPage';
 import VerifyEmailPage from '@/pages/VerifyEmailPage';
 import ForgotPasswordPage from '@/pages/ForgotPasswordPage';
 import ResetPasswordPage from '@/pages/ResetPasswordPage';
+import OrderStatusPage from '@/pages/OrderStatusPage';
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      refetchOnWindowFocus: false, // Prevent refetching when switching tabs
+      staleTime: 5 * 60 * 1000, // 5 minutes cache before considering stale
+      retry: 1, // Only retry failed requests once
+    },
+  },
+});
 
 function Home() {
   return (
@@ -68,6 +77,7 @@ function App() {
                     <Route path="/book-table" element={<BookTablePage />} />
                     <Route path="/product/:id" element={<ProductDetailPage />} />
                     <Route path="/account" element={<AccountPage />} />
+                    <Route path="/order-status" element={<OrderStatusPage />} />
                   </Routes>
                 </RootLayout>
               }

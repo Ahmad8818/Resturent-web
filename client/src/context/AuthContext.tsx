@@ -6,7 +6,10 @@ export interface IUser {
   name: string;
   email: string;
   phone?: string;
-  avatar?: string;
+  avatar?: {
+    url: string;
+    public_id: string;
+  };
   role: 'user' | 'admin';
   status: 'Active' | 'Inactive' | 'Suspended';
   verify_email: boolean;
@@ -88,11 +91,23 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // Load tokens from localStorage on mount
   useEffect(() => {
     const storedAccessToken = localStorage.getItem('accessToken');
-    const storedRefreshToken = localStorage.getItem('refreshToken');
+    const storedUser = localStorage.getItem('currentUser');
 
-    if (storedAccessToken && storedRefreshToken) {
+    // refreshToken is an httpOnly cookie — never stored in localStorage.
+    // Only check for accessToken to decide whether to re-hydrate the session.
+    if (storedAccessToken) {
       setAccessToken(storedAccessToken);
-      setRefreshToken(storedRefreshToken);
+      setIsAuthenticated(true); // Optimistic: assume the token is valid for now
+
+      if (storedUser) {
+        try {
+          setUser(JSON.parse(storedUser));
+        } catch (error) {
+          console.error("Failed to parse stored user", error);
+        }
+      }
+      
+      // Still fetch the actual user data to verify the token and sync state
       fetchUserData(storedAccessToken);
     } else {
       setIsLoading(false);
@@ -119,26 +134,24 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const login = async (email: string, password: string) => {
     const response = await api.post('/api/auth/login', { email, password });
-    const { accessToken: newAccessToken, refreshToken: newRefreshToken, data } = response.data;
+    // Backend shape: { success, data: { user, accessToken } }
+    const { user: userData, accessToken: newAccessToken } = response.data.data;
 
     localStorage.setItem('accessToken', newAccessToken);
-    localStorage.setItem('refreshToken', newRefreshToken);
-    localStorage.setItem('currentUser', JSON.stringify(data));
+    localStorage.setItem('currentUser', JSON.stringify(userData));
     setAccessToken(newAccessToken);
-    setRefreshToken(newRefreshToken);
-    setUser(data);
+    setUser(userData);
     setIsAuthenticated(true);
   };
 
   const signup = async (data: SignupData) => {
     const response = await api.post('/api/auth/register', data);
-    const { accessToken: newAccessToken, refreshToken: newRefreshToken, data: userData } = response.data;
+    // Backend shape: { success, data: { user, accessToken } }
+    const { user: userData, accessToken: newAccessToken } = response.data.data;
 
     localStorage.setItem('accessToken', newAccessToken);
-    localStorage.setItem('refreshToken', newRefreshToken);
     localStorage.setItem('currentUser', JSON.stringify(userData));
     setAccessToken(newAccessToken);
-    setRefreshToken(newRefreshToken);
     setUser(userData);
     setIsAuthenticated(true);
   };
@@ -163,24 +176,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const googleLogin = async (name: string, email: string, avatar?: string) => {
     const response = await api.post('/api/auth/google', { name, email, avatar });
-    const { accessToken: newAccessToken, refreshToken: newRefreshToken, data } = response.data;
+    // Backend shape: { success, data: { user, accessToken } }
+    const { user: userData, accessToken: newAccessToken } = response.data.data;
 
     localStorage.setItem('accessToken', newAccessToken);
-    localStorage.setItem('refreshToken', newRefreshToken);
-    localStorage.setItem('currentUser', JSON.stringify(data));
+    localStorage.setItem('currentUser', JSON.stringify(userData));
     setAccessToken(newAccessToken);
-    setRefreshToken(newRefreshToken);
-    setUser(data);
+    setUser(userData);
     setIsAuthenticated(true);
   };
 
   const refreshAccessToken = async () => {
-    if (!refreshToken) {
-      throw new Error('No refresh token available');
-    }
-
-    const response = await api.post('/api/auth/refresh-token', { refreshToken });
-    const { accessToken: newAccessToken } = response.data;
+    // refreshToken is httpOnly cookie — backend reads it automatically
+    const response = await api.post('/api/auth/refresh-token', {});
+    const { accessToken: newAccessToken } = response.data.data;
 
     localStorage.setItem('accessToken', newAccessToken);
     setAccessToken(newAccessToken);

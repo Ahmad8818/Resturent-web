@@ -1,25 +1,5 @@
 import api from '../config/api';
-
-export interface IAddress {
-  street?: string;
-  city?: string;
-  state?: string;
-  zipCode?: string;
-}
-
-export interface ICustomer {
-  _id: string;
-  name: string;
-  email: string;
-  phone?: string;
-  avatar?: string;
-  address?: IAddress;
-  status: 'Active' | 'Inactive' | 'Suspended';
-  order_history: string[];
-  createdAt: string;
-  updatedAt: string;
-  role: 'user' | 'admin';
-}
+import { ApiResponse, UserData as ICustomer, IAddress } from '../types';
 
 export interface ICustomerStats {
   totalOrders?: number;
@@ -30,33 +10,39 @@ export interface ICustomerStats {
 const USER_API = '/users';
 
 export const customerService = {
-  // Get all customers
-  getAllCustomers: async () => {
-    const response = await api.get<any>(USER_API);
+  // Get all users
+  getAllCustomers: async (params?: Record<string, string | number>): Promise<ApiResponse<{ users: ICustomer[]; total: number }>> => {
+    const response = await api.get<ApiResponse<{ users: ICustomer[]; total: number }>>(USER_API, { params });
+    return response.data;
+  },
+
+  // Get single user
+  getCustomer: async (id: string): Promise<ICustomer> => {
+    const response = await api.get<ApiResponse<ICustomer>>(`${USER_API}/${id}`);
     return response.data.data;
   },
 
-  // Get single customer
-  getCustomer: async (id: string) => {
-    const response = await api.get<any>(`${USER_API}/${id}`);
-    return response.data.data;
+  // Update user status
+  updateCustomerStatus: async (id: string, status: 'Active' | 'Inactive' | 'Suspended'): Promise<ApiResponse<ICustomer>> => {
+    const response = await api.patch<ApiResponse<ICustomer>>(`${USER_API}/${id}/status`, { status });
+    return response.data;
   },
 
-  // Get customer order history
-  getCustomerOrderHistory: async (id: string) => {
-    const response = await api.get<any>(`${USER_API}/${id}/orders`);
-    return response.data.data;
+  // Update user role
+  updateUserRole: async (id: string, role: 'user' | 'admin'): Promise<ApiResponse<ICustomer>> => {
+    const response = await api.patch<ApiResponse<ICustomer>>(`${USER_API}/${id}/role`, { role });
+    return response.data;
   },
 
-  // Update customer status
-  updateCustomerStatus: async (id: string, status: 'Active' | 'Inactive' | 'Suspended') => {
-    const response = await api.patch<any>(`${USER_API}/${id}/status`, { status });
-    return response.data.data;
+  // Delete user
+  deleteUser: async (id: string): Promise<ApiResponse<null>> => {
+    const response = await api.delete<ApiResponse<null>>(`${USER_API}/${id}`);
+    return response.data;
   },
 
-  // Search customers by name/email
-  searchCustomers: async (query: string) => {
-    const response = await api.get<any>(`${USER_API}/search`, {
+  // Search users
+  searchCustomers: async (query: string): Promise<ICustomer[]> => {
+    const response = await api.get<ApiResponse<ICustomer[]>>(`${USER_API}/search`, {
       params: { q: query },
     });
     return response.data.data;

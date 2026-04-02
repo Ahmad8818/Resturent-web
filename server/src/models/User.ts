@@ -14,7 +14,10 @@ export interface IUser extends Document {
     password: string;
     role: 'user' | 'admin';
     phone?: string;
-    avatar?: string;
+    avatar?: {
+        url: string;
+        public_id: string;
+    };
     address?: IAddress;
     verify_email: boolean;
     otp?: string | null;
@@ -72,8 +75,8 @@ const userSchema = new Schema<IUser>(
             trim: true,
         },
         avatar: {
-            type: String,
-            default: '',
+            url: { type: String, default: '' },
+            public_id: { type: String, default: '' },
         },
         address: {
             type: addressSchema,
@@ -133,5 +136,5 @@ userSchema.methods.comparePassword = async function (
     return bcrypt.compare(candidatePassword, this.password);
 };
 
-const UserModel = mongoose.model<IUser>('User', userSchema);
+const UserModel = mongoose.model<IUser>('ResturentUser', userSchema);
 export default UserModel;

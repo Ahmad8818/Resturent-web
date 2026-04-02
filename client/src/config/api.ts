@@ -58,20 +58,9 @@ api.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        const refreshToken = localStorage.getItem('refreshToken');
-        if (!refreshToken) {
-          // No refresh token, redirect to login
-          localStorage.removeItem('accessToken');
-          localStorage.removeItem('refreshToken');
-          window.location.href = '/login';
-          return Promise.reject(error);
-        }
+        const response = await axios.post(`${baseURL}/api/auth/refresh-token`, {}, { withCredentials: true });
+        const { accessToken } = response.data.data;
 
-        const response = await axios.post(`${baseURL}/api/auth/refresh-token`, {
-          refreshToken,
-        });
-
-        const { accessToken } = response.data;
         localStorage.setItem('accessToken', accessToken);
 
         api.defaults.headers.common.Authorization = `Bearer ${accessToken}`;
@@ -94,7 +83,7 @@ api.interceptors.response.use(
   }
 );
 
-export const getAvailableTables = (params: { date: string; startTime?: string; duration?: number }) => 
+export const getAvailableTables = (params: { date: string; startTime?: string; duration?: number }) =>
   api.get('/api/tables/status', { params });
 
 export const createBooking = (data: any) => api.post('/api/bookings', data);
@@ -102,3 +91,11 @@ export const getChefs = () => api.get('/api/chefs');
 export const getChefById = (id: string) => api.get(`/api/chefs/${id}`);
 
 export default api;
+
+// import axios from 'axios'
+
+// const api = axios.create({
+//   baseURL: import.meta.env.VITE_BASE_URL || 'http://localhost:3000',
+//   withCredentials: true
+// })
+// export default api;

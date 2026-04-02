@@ -1,12 +1,8 @@
-import axios, { AxiosInstance } from 'axios';
+import api from '@/config/api';
 import { OrderStatus } from '@/types/order';
 
-const API_BASE_URL = 
-// process.env.REACT_APP_API_URL || 
-'http://localhost:3000/api';
-
 interface OrderStatusResponse {
-    status: 'success' | 'error';
+    success: boolean;
     data?: {
         orderId: string;
         orderStatus: OrderStatus;
@@ -18,44 +14,17 @@ interface OrderStatusResponse {
 /**
  * OrderStatusPoller - REST API polling for order status updates
  * Replaces Socket.IO with setInterval-based polling
- *
- * Usage:
- * const poller = new OrderStatusPoller();
- * poller.startPolling(orderId, (status) => {
- *   console.log('Order status:', status);
- * });
- *
- * // Stop when done
- * poller.stopPolling();
  */
 class OrderStatusPoller {
     private pollingInterval: NodeJS.Timeout | null = null;
     private currentOrderId: string | null = null;
     private onStatusChange: ((status: OrderStatus) => void) | null = null;
-    private axiosInstance: AxiosInstance;
     private lastStatus: OrderStatus | null = null;
     private pollCount: number = 0;
-    private readonly POLL_INTERVAL = 5000; // 5 seconds
-    private readonly MAX_POLLS = 288; // 24 hours at 5-second intervals
+    private readonly POLL_INTERVAL = 120000; // 2 minutes (optimized)
+    private readonly MAX_POLLS = 720; // 24 hours at 2-minute intervals
 
-    constructor() {
-        this.axiosInstance = axios.create({
-            baseURL: API_BASE_URL,
-            timeout: 10000,
-            headers: {
-                'Content-Type': 'application/json',
-            },
-        });
-
-        // Add auth token to requests if available
-        this.axiosInstance.interceptors.request.use((config) => {
-            const token = localStorage.getItem('authToken') || sessionStorage.getItem('authToken');
-            if (token) {
-                config.headers.Authorization = `Bearer ${token}`;
-            }
-            return config;
-        });
-    }
+    constructor() { }
 
     /**
      * Start polling for order status updates
@@ -89,11 +58,11 @@ class OrderStatusPoller {
 
         try {
             this.pollCount++;
-            const response = await this.axiosInstance.get<OrderStatusResponse>(
-                `/orders/${this.currentOrderId}/status`
+            const response = await api.get<OrderStatusResponse>(
+                `/api/orders/${this.currentOrderId}/status`
             );
 
-            if (response.data.status === 'success' && response.data.data) {
+            if (response.data.success && response.data.data) {
                 const { orderStatus } = response.data.data;
 
                 // Only trigger callback if status has changed
@@ -118,19 +87,7 @@ class OrderStatusPoller {
                 }
             }
         } catch (error) {
-            if (axios.isAxiosError(error)) {
-                if (error.response?.status === 404) {
-                    console.error(`[OrderPoller] Order not found (${this.currentOrderId})`);
-                    this.stopPolling();
-                } else if (error.response?.status === 403) {
-                    console.error(`[OrderPoller] Permission denied to view order (${this.currentOrderId})`);
-                    this.stopPolling();
-                } else {
-                    console.warn(`[OrderPoller] Poll attempt ${this.pollCount} failed:`, error.message);
-                }
-            } else {
-                console.warn(`[OrderPoller] Unexpected error during polling:`, error);
-            }
+            console.warn(`[OrderPoller] Poll attempt ${this.pollCount} failed:`, error);
         }
     }
 
@@ -154,6 +111,15 @@ class OrderStatusPoller {
      */
     isPolling(): boolean {
         return this.pollingInterval !== null;
+    }
+
+    /**
+     * Manually trigger a poll (useful for refresh buttons)
+     */
+    async manualRefresh() {
+        if (!this.currentOrderId) return;
+        console.log('[OrderPoller] Manual refresh triggered');
+        await this.poll();
     }
 
     /**

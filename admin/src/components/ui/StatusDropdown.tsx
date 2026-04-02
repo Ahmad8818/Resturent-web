@@ -6,6 +6,7 @@ interface StatusDropdownProps {
   orderId: string;
   onStatusChange: (newStatus: string) => Promise<void>;
   disabled?: boolean;
+  isLoading?: boolean;
 }
 
 export const StatusDropdown: React.FC<StatusDropdownProps> = ({
@@ -13,9 +14,12 @@ export const StatusDropdown: React.FC<StatusDropdownProps> = ({
   orderId,
   onStatusChange,
   disabled = false,
+  isLoading: externalLoading = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const [internalLoading, setInternalLoading] = useState(false);
+
+  const isLoading = externalLoading || internalLoading;
 
   const statuses = [
     { value: 'pending', label: 'Pending', color: 'text-yellow-500 bg-yellow-500/10 border-yellow-500/20' },
@@ -36,14 +40,14 @@ export const StatusDropdown: React.FC<StatusDropdownProps> = ({
       return;
     }
 
-    setIsLoading(true);
+    setInternalLoading(true);
     try {
       await onStatusChange(newStatus);
       setIsOpen(false);
     } catch (error) {
       console.error('Error updating status:', error);
     } finally {
-      setIsLoading(false);
+      setInternalLoading(false);
     }
   };
 

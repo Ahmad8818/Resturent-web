@@ -88,7 +88,7 @@ export function ChefDetailPage() {
                         <AnimatedContent direction="horizontal" distance={-40}>
                             <div className="relative rounded-[2rem] overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] border border-white/10 aspect-[4/5] group">
                                 <img
-                                    src={chef.image || 'https://images.unsplash.com/photo-1583394838336-acd977736f90?q=80&w=1500&auto=format&fit=crop'}
+                                    src={(typeof chef.image === 'object' ? chef.image.url : chef.image) || 'https://images.unsplash.com/photo-1583394838336-acd977736f90?q=80&w=1500&auto=format&fit=crop'}
                                     alt={chef.name}
                                     className="w-full h-full object-cover transform group-hover:scale-105 transition-transform duration-1000"
                                 />

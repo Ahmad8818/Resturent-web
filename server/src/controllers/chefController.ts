@@ -2,20 +2,9 @@ import { Request, Response, NextFunction } from 'express';
 import asyncHandler from '../utils/asyncHandler';
 import AppError from '../utils/AppError';
 import ChefModel from '../models/Chef';
-import cloudinary from '../config/cloudinary';
-import streamifier from 'streamifier';
+import { uploadImage, deleteImage } from '../services/cloudinaryService';
 
-const uploadToCloudinary = (buffer: Buffer, folder: string): Promise<string> =>
-    new Promise((resolve, reject) => {
-        const stream = cloudinary.uploader.upload_stream(
-            { folder, use_filename: true, unique_filename: true },
-            (err, result) => {
-                if (err || !result) return reject(err);
-                resolve(result.secure_url);
-            },
-        );
-        streamifier.createReadStream(buffer).pipe(stream);
-    });
+// Removed local uploadToCloudinary helper
 
 // ─── GET /api/chefs ────────────────────────────────────────────────────────────
 export const getAllChefs = asyncHandler(async (_req: Request, res: Response) => {
@@ -43,9 +32,8 @@ export const getChef = asyncHandler(async (req: Request, res: Response, next: Ne
 
 // ─── POST /api/chefs (admin) ──────────────────────────────────────────────────
 export const createChef = asyncHandler(async (req: Request, res: Response) => {
-    let imageUrl = '';
     if (req.file) {
-        imageUrl = await uploadToCloudinary(req.file.buffer, 'restaurant/chefs');
+        req.body.image = await uploadImage(req.file.buffer, 'restaurant/chefs');
     }
 
     // Parse embedded JSON fields if sent as form-data strings
@@ -59,7 +47,7 @@ export const createChef = asyncHandler(async (req: Request, res: Response) => {
         try { req.body.socialLinks = JSON.parse(req.body.socialLinks); } catch { req.body.socialLinks = {}; }
     }
 
-    const chef = await ChefModel.create({ ...req.body, image: imageUrl });
+    const chef = await ChefModel.create(req.body);
     res.status(201).json({
         success: true,
         message: 'Chef created successfully.',
@@ -73,13 +61,10 @@ export const updateChef = asyncHandler(async (req: Request, res: Response, next:
     if (!chef) return next(new AppError('Chef not found.', 404));
 
     if (req.file) {
-        if (chef.image) {
-            const parts = chef.image.split('/');
-            const file = parts[parts.length - 1];
-            const folder = parts[parts.length - 2];
-            await cloudinary.uploader.destroy(`${folder}/${file.split('.')[0]}`);
+        if (chef.image?.public_id) {
+            await deleteImage(chef.image.public_id);
         }
-        req.body.image = await uploadToCloudinary(req.file.buffer, 'restaurant/chefs');
+        req.body.image = await uploadImage(req.file.buffer, 'restaurant/chefs');
     }
 
     if (typeof req.body.signatureDishes === 'string') {
@@ -97,17 +82,27 @@ export const updateChef = asyncHandler(async (req: Request, res: Response, next:
     });
 });
 
-// ─── DELETE /api/chefs/:id (admin – soft delete) ─────────────────────────────
+// ─── DELETE /api/chefs/:id (admin – permanent delete) ─────────────────────────
 export const deleteChef = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const chef = await ChefModel.findById(req.params.id);
     if (!chef) return next(new AppError('Chef not found.', 404));
 
-    chef.isActive = false;
-    await chef.save();
+    try {
+        // 1. Delete image from Cloudinary if it exists
+        if (chef.image?.public_id) {
+            await deleteImage(chef.image.public_id);
+        }
 
-    res.status(200).json({
-        success: true,
-        message: 'Chef deleted successfully.',
-        data: null,
-    });
+        // 2. Permanently delete from database
+        await ChefModel.findByIdAndDelete(req.params.id);
+
+        res.status(200).json({
+            success: true,
+            message: 'Chef and associated image deleted permanently from both systems.',
+            data: null,
+        });
+    } catch (error) {
+        console.error('Delete Error:', error);
+        return next(new AppError('Failed to delete chef and associated media.', 500));
+    }
 });

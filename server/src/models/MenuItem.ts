@@ -6,7 +6,11 @@ export interface IMenuItem extends Document {
     description: string;
     price: number;
     category: Types.ObjectId;
-    image: string;
+    restaurant: Types.ObjectId; // Reference to Restaurant
+    image: {
+        url: string;
+        public_id: string;
+    };
     ingredients: string[];
     isVegetarian: boolean;
     averageRating: number;
@@ -46,10 +50,20 @@ const menuItemSchema = new Schema<IMenuItem, IMenuItemModel>(
             ref: 'Category',
             required: [true, 'Category is required'],
         },
+        restaurant: {
+            type: Schema.Types.ObjectId,
+            ref: 'Restaurant',
+            required: [true, 'Restaurant is required'],
+        },
         image: {
-            type: String,
-            required: [true, 'Image is required'],
-            default: '',
+            url: {
+                type: String,
+                required: [true, 'Image URL is required'],
+            },
+            public_id: {
+                type: String,
+                required: [true, 'Cloudinary public_id is required'],
+            },
         },
         ingredients: {
             type: [String],
@@ -97,6 +111,7 @@ const menuItemSchema = new Schema<IMenuItem, IMenuItemModel>(
 // ─── Indexes ─────────────────────────────────────────────────────────────────
 menuItemSchema.index({ name: 'text', description: 'text' });
 menuItemSchema.index({ category: 1 });
+menuItemSchema.index({ restaurant: 1 });
 menuItemSchema.index({ averageRating: -1 });
 menuItemSchema.index({ price: 1 });
 
