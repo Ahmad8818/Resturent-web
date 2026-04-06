@@ -1,14 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { ShoppingCart, Search } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { useSearchParams } from 'react-router-dom';
+import { Search } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import AnimatedContent from '@/components/common/animated-content';
-import { useCartStore } from '@/stores/useCartStore';
 import { useMenu, useCategories } from '@/hooks/useMenu';
 import { useDebounce } from '@/hooks/useDebounce';
-import { IMenuItem } from '@/types/menu';
+import { MenuCard } from '@/components/common/MenuCard';
 
 export function Menu() {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -19,8 +17,6 @@ export function Menu() {
 
     const [searchValue, setSearchValue] = useState(searchParam);
     const debouncedSearch = useDebounce(searchValue, 500);
-
-    const { addItem, setIsCartOpen } = useCartStore();
 
     // Data Fetching Hooks
     const { data: categoriesData, isLoading: categoriesLoading } = useCategories();
@@ -52,20 +48,6 @@ export function Menu() {
             else params.delete('category');
             return params;
         });
-    };
-
-    const handleAddToCart = (item: IMenuItem) => {
-        // Map backend schema to cart item
-        const cartItem = {
-            id: item._id,
-            name: item.name,
-            price: item.price,
-            quantity: 1,
-            image: item.image?.url || '',
-        };
-        addItem(cartItem);
-        toast.success(`${item.name} added to cart!`);
-        setIsCartOpen(false);
     };
 
     return (
@@ -145,65 +127,10 @@ export function Menu() {
                     </div>
                 )}
 
-                {/* Menu Grid */}
                 {!menuLoading && !isError && menuData && (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 text-left">
                         {menuData.data.items.map((item, index) => (
-                            <AnimatedContent
-                                key={item._id}
-                                distance={20}
-                                delay={(index % 3) * 0.1}
-                                className="bg-white rounded-3xl overflow-hidden group shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.12)] transition-all duration-300 relative border border-gray-100 flex flex-col"
-                            >
-                                <Link to={`/product/${item._id}`} className="block relative">
-                                    <div className="aspect-[4/3] bg-gray-50 relative overflow-hidden flex items-center justify-center p-8">
-                                        <img
-                                            src={item.image?.url}
-                                            alt={item.name}
-                                            className="w-full h-full object-contain drop-shadow-xl group-hover:scale-110 transition-transform duration-700 ease-out"
-                                        />
-
-                                        {/* Status Badges */}
-                                        <div className="absolute top-4 left-4 flex flex-col gap-2">
-                                            {item.isVegetarian && (
-                                                <span className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider shadow-sm flex items-center gap-1">
-                                                    <span className="w-2 h-2 rounded-full bg-green-500"></span>
-                                                    Veg
-                                                </span>
-                                            )}
-                                        </div>
-                                    </div>
-                                </Link>
-
-                                <div className="p-6 flex flex-col flex-grow">
-                                    <div className="flex justify-between items-start mb-2 gap-4">
-                                        <Link to={`/product/${item._id}`}>
-                                            <h4 className="text-xl font-bold font-heading text-secondary group-hover:text-primary transition-colors line-clamp-1">{item.name}</h4>
-                                        </Link>
-                                    </div>
-
-                                    <p className="text-gray-500 text-sm mb-6 line-clamp-2 leading-relaxed flex-grow">
-                                        {item.description}
-                                    </p>
-
-                                    <div className="flex items-center justify-between pt-4 border-t border-gray-100">
-                                        <div className="flex flex-col">
-                                            <span className="text-sm text-gray-400 font-medium">Price</span>
-                                            <span className="text-2xl font-bold text-secondary font-heading">${item.price.toFixed(2)}</span>
-                                        </div>
-                                        <button
-                                            onClick={(e) => {
-                                                e.preventDefault();
-                                                handleAddToCart(item);
-                                            }}
-                                            className="w-12 h-12 rounded-full bg-secondary text-white flex items-center justify-center hover:bg-primary transition-colors hover:shadow-lg hover:shadow-primary/30 active:scale-95"
-                                            aria-label="Add to cart"
-                                        >
-                                            <ShoppingCart size={20} className={item.isAvailable ? '' : 'opacity-50'} />
-                                        </button>
-                                    </div>
-                                </div>
-                            </AnimatedContent>
+                            <MenuCard key={item._id} item={item} index={index} />
                         ))}
                     </div>
                 )}

@@ -89,6 +89,7 @@ export const getAvailableTables = (params: { date: string; startTime?: string; d
 export const createBooking = (data: any) => api.post('/api/bookings', data);
 export const getChefs = () => api.get('/api/chefs');
 export const getChefById = (id: string) => api.get(`/api/chefs/${id}`);
+export const getOrderById = (id: string) => api.get(`/api/orders/${id}`);
 
 export default api;
 

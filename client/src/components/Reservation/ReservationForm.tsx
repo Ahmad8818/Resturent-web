@@ -9,6 +9,7 @@ const reservationSchema = z.object({
     email: z.string().email('Valid email is required'),
     phoneNumber: z.string().min(10, 'Valid phone number is required'),
     numberOfGuests: z.number().min(1).max(8, 'Maximum 8 guests allowed'),
+    groupType: z.enum(['custom', 'family', 'couple', 'friends']),
     specialRequest: z.string().optional()
 });
 
@@ -26,6 +27,7 @@ export function ReservationForm({ onSubmit }: ReservationFormProps) {
             email: '',
             phoneNumber: '',
             numberOfGuests: guestCount,
+            groupType: 'couple',
             specialRequest: ''
         }
     });
@@ -81,6 +83,27 @@ export function ReservationForm({ onSubmit }: ReservationFormProps) {
                         placeholder="1"
                     />
                     {errors.numberOfGuests && <p className="text-red-500 text-xs mt-1">{errors.numberOfGuests.message}</p>}
+                </div>
+
+                <div className="md:col-span-2 space-y-4">
+                    <label className="text-sm font-bold text-gray-500 flex items-center gap-2">
+                        <Users size={14} className="text-primary" /> Group Type
+                    </label>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        {['couple', 'family', 'friends', 'custom'].map((type) => (
+                            <label key={type} className="relative cursor-pointer">
+                                <input
+                                    type="radio"
+                                    value={type}
+                                    {...register('groupType')}
+                                    className="peer sr-only"
+                                />
+                                <div className="p-4 text-center bg-gray-50 border-2 border-gray-100 rounded-2xl peer-checked:border-primary peer-checked:bg-primary/5 transition-all">
+                                    <span className="text-xs font-bold uppercase text-gray-500 peer-checked:text-secondary">{type}</span>
+                                </div>
+                            </label>
+                        ))}
+                    </div>
                 </div>
 
                 <div className="md:col-span-2 space-y-2">

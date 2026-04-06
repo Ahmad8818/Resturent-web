@@ -16,6 +16,8 @@ export interface IMenuItem {
   ratingsQuantity: number;
   isAvailable: boolean;
   featured: boolean;
+  isDeal: boolean;
+  dealPrice?: number;
   preparationTime?: number;
   tags: string[];
   createdAt: string;

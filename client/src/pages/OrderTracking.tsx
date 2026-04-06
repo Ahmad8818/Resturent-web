@@ -2,8 +2,10 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { orderStatusPoller } from '@/services/orderStatusPoller';
 import { OrderStatus } from '@/types/order';
-import { CheckCircle2, Package, Truck, Utensils, Clock, ChevronLeft, RefreshCw } from 'lucide-react';
+import { CheckCircle2, Package, Truck, Utensils, Clock, ChevronLeft, RefreshCw, Receipt } from 'lucide-react';
 import AnimatedContent from '@/components/common/animated-content';
+import { ReceiptModal, ReceiptData } from '@/components/common/ReceiptModal';
+import { getOrderById } from '@/config/api';
 
 const statusSteps: { status: OrderStatus; label: string; icon: any }[] = [
     { status: 'accepted', label: 'Accepted', icon: CheckCircle2 },
@@ -17,6 +19,8 @@ export function OrderTracking() {
     const { id } = useParams<{ id: string }>();
     const [status, setStatus] = useState<OrderStatus>('pending');
     const [isRefreshing, setIsRefreshing] = useState(false);
+    const [showReceipt, setShowReceipt] = useState(false);
+    const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -26,6 +30,42 @@ export function OrderTracking() {
                 console.log('Order status updated:', newStatus);
                 setStatus(newStatus);
             });
+
+            // Fetch full order data for the receipt
+            const fetchOrderDetails = async () => {
+                try {
+                    const response = await getOrderById(id);
+                    if (response.data.success && response.data.data) {
+                        const order = response.data.data;
+                        
+                        // Map backend order to ReceiptData
+                        const mappedData: ReceiptData = {
+                            id: order.orderCode || id,
+                            date: new Date(order.createdAt).toLocaleString(),
+                            type: order.type,
+                            customerName: order.customerInfo?.name || 'Guest',
+                            customerPhone: order.customerInfo?.phone || 'N/A',
+                            customerEmail: order.customerInfo?.email,
+                            items: order.items?.map((item: any) => ({
+                                name: item.menuItemId?.name || 'Item',
+                                quantity: item.quantity,
+                                price: item.menuItemId?.price || 0
+                            })),
+                            subtotal: order.totalAmount / 1.15, // Simple reverse tax calculation
+                            tax: (order.totalAmount / 1.15) * 0.15,
+                            total: order.totalAmount,
+                            tableNumber: order.deliveryAddress?.street?.includes('Table') 
+                                ? order.deliveryAddress.street.replace('Table ', '') 
+                                : undefined
+                        };
+                        setReceiptData(mappedData);
+                    }
+                } catch (error) {
+                    console.error('[OrderTracking] Failed to fetch order details:', error);
+                }
+            };
+
+            fetchOrderDetails();
         }
 
         return () => {
@@ -33,6 +73,15 @@ export function OrderTracking() {
             orderStatusPoller.stopPolling();
         };
     }, [id]);
+
+    useEffect(() => {
+        if (status === 'delivered') {
+            const timer = setTimeout(() => {
+                navigate('/');
+            }, 3000); // 3 seconds delay
+            return () => clearTimeout(timer);
+        }
+    }, [status, navigate]);
 
     const handleManualRefresh = async () => {
         setIsRefreshing(true);
@@ -98,18 +147,35 @@ export function OrderTracking() {
                         })}
                     </div>
 
-                    <div className="mt-16 p-6 bg-primary/5 rounded-2xl border border-primary/10">
-                        <p className="text-secondary font-medium">
-                            {status === 'pending' && 'We are processing your order...'}
-                            {status === 'accepted' && 'Your order has been confirmed!'}
-                            {status === 'preparing' && 'Our chefs are working their magic...'}
-                            {status === 'ready' && 'Your order is ready for pickup/delivery!'}
-                            {status === 'out_for_delivery' && 'Your food is on its way to you!'}
-                            {status === 'delivered' && 'Enjoy your meal! Bonus points if you leave a review.'}
-                            {status === 'cancelled' && 'This order has been cancelled.'}
-                        </p>
+                    <div className="mt-16 flex flex-col md:flex-row gap-4 items-center justify-center pt-8 border-t border-gray-50">
+                        <div className="flex-1 p-6 bg-primary/5 rounded-2xl border border-primary/10 w-full">
+                            <p className="text-secondary font-medium">
+                                {status === 'pending' && 'We are processing your order...'}
+                                {status === 'accepted' && 'Your order has been confirmed!'}
+                                {status === 'preparing' && 'Our chefs are working their magic...'}
+                                {status === 'ready' && 'Your order is ready for pickup/delivery!'}
+                                {status === 'out_for_delivery' && 'Your food is on its way to you!'}
+                                {status === 'delivered' && 'Enjoy your meal! Bonus points if you leave a review.'}
+                                {status === 'cancelled' && 'This order has been cancelled.'}
+                            </p>
+                        </div>
+                        
+                        {receiptData && (
+                            <button
+                                onClick={() => setShowReceipt(true)}
+                                className="flex items-center justify-center gap-2 bg-secondary text-white w-full md:w-auto px-8 py-5 rounded-2xl hover:bg-secondary/90 transition-all font-bold shadow-lg"
+                            >
+                                <Receipt size={18} /> View Receipt
+                            </button>
+                        )}
                     </div>
                 </AnimatedContent>
+
+                <ReceiptModal 
+                    isOpen={showReceipt} 
+                    onClose={() => setShowReceipt(false)} 
+                    data={receiptData} 
+                />
             </div>
         </div>
     );

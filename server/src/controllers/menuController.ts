@@ -33,14 +33,31 @@ export const getAllMenuItems = asyncHandler(async (req: Request, res: Response) 
 
 // ─── GET /api/menu/featured ────────────────────────────────────────────────────
 export const getFeaturedItems = asyncHandler(async (_req: Request, res: Response) => {
-    const items = await MenuItemModel.find({ isAvailable: true, averageRating: { $gte: 4 } })
+    const items = await MenuItemModel.find({ isAvailable: true, featured: true })
         .populate('category', 'name')
         .sort({ averageRating: -1 })
-        .limit(8);
+        .limit(10);
 
     res.status(200).json({
         success: true,
         message: 'Featured items fetched successfully.',
+        data: {
+            items,
+            results: items.length,
+        },
+    });
+});
+
+// ─── GET /api/menu/deals ───────────────────────────────────────────────────────
+export const getDealsItems = asyncHandler(async (_req: Request, res: Response) => {
+    const items = await MenuItemModel.find({ isAvailable: true, isDeal: true })
+        .populate('category', 'name')
+        .sort({ createdAt: -1 })
+        .limit(10);
+
+    res.status(200).json({
+        success: true,
+        message: 'Deals items fetched successfully.',
         data: {
             items,
             results: items.length,

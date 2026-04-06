@@ -4,9 +4,9 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useCartStore } from '@/stores/useCartStore';
 import { useLocationStore } from '@/stores/useLocationStore';
-import { OrderType } from '@/types/order';
+import { useOrderTypeStore } from '@/stores/useOrderTypeStore';
 import { Button } from '@/components/ui/button';
-import { Home, Utensils, CreditCard, Info } from 'lucide-react';
+import { Truck, Utensils, CreditCard, Info, MapPin, ShoppingBag } from 'lucide-react';
 import toast from 'react-hot-toast';
 import AnimatedContent from '@/components/common/animated-content';
 import { useNavigate } from 'react-router-dom';
@@ -14,19 +14,26 @@ import api from '@/config/api';
 import { useAuth } from '@/hooks/useAuth';
 import { DeliveryMap } from '@/components/Map/DeliveryMap';
 import { OrderSummary } from '@/components/Checkout/OrderSummary';
+import { ReceiptModal, ReceiptData } from '@/components/common/ReceiptModal';
 import { v4 as uuidv4 } from 'uuid';
 
 const checkoutSchema = z.object({
-    type: z.enum(['dine-in', 'delivery']),
-    // Delivery fields
+    type: z.enum(['dinein', 'takeaway', 'online']),
+    // Contact fields
     receiverName: z.string().min(2, 'Name is required'),
+    email: z.string().email('Valid email is required'),
     phoneNumber: z.string().min(10, 'Valid phone is required'),
+    // Delivery/Online fields
     addressNotes: z.string().optional(),
     // Dine-in fields
-    tableNumber: z.string().min(1, 'Table number is required').optional(),
-    numberOfGuests: z.number().min(1).max(20).optional(),
-    couponCode: z.string().optional(),
+    tableNumber: z.string().optional(),
     paymentMethod: z.enum(['cod', 'stripe', 'bank_transfer'])
+}).refine((data) => {
+    if (data.type === 'dinein' && !data.tableNumber) return false;
+    return true;
+}, {
+    message: "Table number is required for Dine-in",
+    path: ["tableNumber"]
 });
 
 type CheckoutFormData = z.infer<typeof checkoutSchema>;
@@ -34,34 +41,49 @@ type CheckoutFormData = z.infer<typeof checkoutSchema>;
 export function CheckoutPage() {
     const { items, clearCart } = useCartStore();
     const { selectedLocation, address, distanceKm, reset: resetLocation } = useLocationStore();
+    const { orderType, clearOrderType } = useOrderTypeStore();
 
-    const [orderType, setOrderType] = useState<OrderType>('delivery');
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [showReceipt, setShowReceipt] = useState(false);
+    const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
+    const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
     const navigate = useNavigate();
 
     const { register, handleSubmit, formState: { errors }, watch, setValue } = useForm<CheckoutFormData>({
         resolver: zodResolver(checkoutSchema),
         defaultValues: {
-            type: 'delivery',
+            type: (orderType as any) || 'online',
             paymentMethod: 'cod',
-            numberOfGuests: 1
+            receiverName: '',
+            email: '',
+            phoneNumber: ''
         }
     });
 
+    // Handle redirection if orderType is booking
+    useEffect(() => {
+        if (orderType === 'booking') {
+            navigate('/book-table');
+        }
+    }, [orderType, navigate]);
+
     // Sync order type with form
     useEffect(() => {
-        setValue('type', orderType);
+        if (orderType && orderType !== 'booking') {
+            setValue('type', orderType as any);
+        }
     }, [orderType, setValue]);
 
-    const { isAuthenticated } = useAuth();
+    const { isAuthenticated, user } = useAuth();
     const onSubmit = async (data: CheckoutFormData) => {
-        if (!isAuthenticated) {
+        // Dine-in bypasses authentication
+        if (orderType !== 'dinein' && !isAuthenticated) {
             toast.error('Please login to continue');
             navigate('/login?redirect=/checkout');
             return;
         }
 
-        if (orderType === 'delivery' && !selectedLocation) {
+        if (orderType === 'online' && !selectedLocation) {
             toast.error('Please select a delivery location on the map');
             return;
         }
@@ -88,20 +110,28 @@ export function CheckoutPage() {
             quantity: item.quantity
         }));
 
-        // Build the order payload for backend (matching createOrderSchema)
+        // Build the order payload for backend
         const orderPayload = {
             orderCode: orderId,
             items: orderItems,
+            type: orderType,
             deliveryAddress: {
-                street: orderType === 'delivery'
+                street: orderType === 'online'
                     ? `${address}${data.addressNotes ? `, ${data.addressNotes}` : ''}`
-                    : `Table ${data.tableNumber}${data.numberOfGuests ? ` (${data.numberOfGuests} guests)` : ''}`,
+                    : orderType === 'dinein' 
+                        ? `Table ${data.tableNumber}`
+                        : 'Takeaway Pickup',
                 city: 'N/A',
                 state: 'N/A',
                 zipCode: '00000'
             },
             paymentMethod: data.paymentMethod === 'cod' ? 'cash_on_delivery' : 'card',
-            specialInstructions: `Customer: ${data.receiverName}, Phone: ${data.phoneNumber}${distanceKm ? `, Distance: ${distanceKm}km` : ''}`,
+            customerInfo: {
+                name: data.receiverName,
+                email: data.email,
+                phone: data.phoneNumber
+            },
+            specialInstructions: `${orderType?.toUpperCase()} Order${distanceKm ? `, Distance: ${distanceKm}km` : ''}`,
         };
 
         console.log('[Checkout] Creating order with code:', orderId);
@@ -116,15 +146,43 @@ export function CheckoutPage() {
             console.log('[Checkout] Order created successfully:', response.data);
             toast.success('Order placed successfully!', { id: 'order_status' });
 
-            clearCart();
-            resetLocation();
+            // Prepare receipt data
+            const pricing = useCartStore.getState().calculatePricing();
+            const newReceiptData: ReceiptData = {
+                id: orderId,
+                date: new Date().toLocaleString(),
+                type: orderType as any,
+                customerName: data.receiverName || user?.name || 'Guest',
+                customerPhone: data.phoneNumber,
+                customerEmail: data.email,
+                items: items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })),
+                subtotal: pricing.subtotal,
+                tax: pricing.tax,
+                total: pricing.subtotal + pricing.tax, // Order type specific total
+                tableNumber: data.tableNumber
+            };
+
+            setReceiptData(newReceiptData);
+            setPendingOrderId(orderId);
+            setShowReceipt(true);
+            
+            // Note: Navigation and cleanup will happen when the modal is closed
             setIsSubmitting(false);
-            navigate(`/track/${orderId}`);
         } catch (error: any) {
             console.error('[Checkout] Order creation failed:', error);
             const errorMessage = error?.response?.data?.message || 'Failed to place order';
             toast.error(errorMessage, { id: 'order_status' });
             setIsSubmitting(false);
+        }
+    };
+
+    const handleReceiptClose = () => {
+        setShowReceipt(false);
+        clearCart();
+        resetLocation();
+        clearOrderType();
+        if (pendingOrderId) {
+            navigate(`/track/${pendingOrderId}`);
         }
     };
     // payment api 
@@ -146,74 +204,78 @@ export function CheckoutPage() {
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
                     {/* Left: Forms */}
                     <div className="lg:col-span-2 space-y-8">
-                        {/* Order Type Toggle */}
-                        <div className="bg-white p-2 rounded-2xl shadow-md flex">
-                            <button
-                                type="button"
-                                onClick={() => setOrderType('delivery')}
-                                className={`flex-1 flex items-center justify-center gap-2 py-4 rounded-xl transition-all ${orderType === 'delivery' ? 'bg-primary text-secondary font-bold' : 'text-gray-500 hover:bg-gray-50'
-                                    }`}
-                            >
-                                <Home size={20} /> Home Delivery
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setOrderType('dine-in')}
-                                className={`flex-1 flex items-center justify-center gap-2 py-4 rounded-xl transition-all ${orderType === 'dine-in' ? 'bg-primary text-secondary font-bold' : 'text-gray-500 hover:bg-gray-50'
-                                    }`}
-                            >
-                                <Utensils size={20} /> Dine-In (Table)
-                            </button>
+                        {/* Status Banner */}
+                        <div className="bg-primary/10 border border-primary/20 p-6 rounded-3xl flex items-center gap-4">
+                            <div className="p-3 bg-primary rounded-2xl text-secondary shadow-lg">
+                                {orderType === 'dinein' ? <Utensils /> : orderType === 'online' ? <Truck /> : <ShoppingBag />}
+                            </div>
+                            <div>
+                                <h3 className="text-lg font-bold text-secondary uppercase tracking-tight">
+                                    Current Mode: {orderType === 'dinein' ? 'Dine-In' : orderType === 'online' ? 'Online Delivery' : 'Takeaway'}
+                                </h3>
+                                <p className="text-xs text-gray-500">You can change this in the navigation bar.</p>
+                            </div>
                         </div>
 
                         <form id="checkout-form" onSubmit={handleSubmit(onSubmit)} className="space-y-8">
-                            {/* Contact Details */}
-                            <AnimatedContent direction="vertical" className="bg-white p-8 rounded-3xl shadow-lg border border-gray-100">
-                                <h3 className="text-xl font-bold text-secondary mb-6 flex items-center gap-2">
-                                    <Info className="text-primary" /> Contact Information
-                                </h3>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                    <div className="space-y-2">
-                                        <label className="text-sm font-bold text-gray-500">Full Name</label>
-                                        <input {...register('receiverName')} className="w-full text-black p-4 bg-gray-50 border border-gray-100 rounded-xl focus:border-primary focus:outline-none" placeholder="John Doe" />
-                                        {errors.receiverName && <p className="text-red-500 text-xs">{errors.receiverName.message}</p>}
+                            {/* Contact Details (Hidden for Dine-in if we only want Table #, but user mentioned receipt info) */}
+                            {orderType !== 'dinein' && (
+                                <AnimatedContent direction="vertical" className="bg-white p-8 rounded-3xl shadow-lg border border-gray-100">
+                                    <h3 className="text-xl font-bold text-secondary mb-6 flex items-center gap-2">
+                                        <Info className="text-primary" /> Contact Information
+                                    </h3>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                        <div className="space-y-2">
+                                            <label className="text-sm font-bold text-gray-500">Full Name</label>
+                                            <input {...register('receiverName')} className="w-full text-black p-4 bg-gray-50 border border-gray-100 rounded-xl focus:border-primary focus:outline-none" placeholder="John Doe" />
+                                            {errors.receiverName && <p className="text-red-500 text-xs">{errors.receiverName.message}</p>}
+                                        </div>
+                                        <div className="space-y-2">
+                                            <label className="text-sm font-bold text-gray-500">Email Address</label>
+                                            <input {...register('email')} className="w-full text-black p-4 bg-gray-50 border border-gray-100 rounded-xl focus:border-primary focus:outline-none" placeholder="john@example.com" />
+                                            {errors.email && <p className="text-red-500 text-xs">{errors.email.message}</p>}
+                                        </div>
+                                        <div className="space-y-2 md:col-span-2">
+                                            <label className="text-sm font-bold text-gray-500">Phone Number</label>
+                                            <input { ...register('phoneNumber') } className="w-full text-black p-4 bg-gray-50 border border-gray-100 rounded-xl focus:border-primary focus:outline-none" placeholder="+92 300 1234567" />
+                                            {errors.phoneNumber && <p className="text-red-500 text-xs">{errors.phoneNumber.message}</p>}
+                                        </div>
                                     </div>
-                                    <div className="space-y-2">
-                                        <label className="text-sm font-bold text-gray-500">Phone Number</label>
-                                        <input {...register('phoneNumber')} className="w-full text-black p-4 bg-gray-50 border border-gray-100 rounded-xl focus:border-primary focus:outline-none" placeholder="+92 300 1234567" />
-                                        {errors.phoneNumber && <p className="text-red-500 text-xs">{errors.phoneNumber.message}</p>}
-                                    </div>
-                                </div>
-                            </AnimatedContent>
+                                </AnimatedContent>
+                            )}
 
-                            {/* Location Section */}
+                            {/* Location Section / Dine-in Section */}
                             <AnimatedContent delay={0.1} direction="vertical" distance={20} className="bg-white p-8 rounded-3xl shadow-lg border border-gray-100">
-                                {orderType === 'delivery' ? (
+                                {orderType === 'online' ? (
                                     <div className="space-y-6">
+                                        <h3 className="text-xl font-bold text-secondary mb-2 flex items-center gap-2">
+                                            <MapPin className="text-primary" /> Delivery Location
+                                        </h3>
                                         <DeliveryMap />
                                         <div className="space-y-2">
                                             <label className="text-sm font-bold text-gray-500">Order Notes / Address Details</label>
                                             <textarea
                                                 {...register('addressNotes')}
                                                 className="w-full p-4 bg-gray-50 text-black border border-gray-100 rounded-xl focus:border-primary focus:outline-none min-h-[100px]"
-                                                placeholder="e.g. Near Blue Mosque, 2nd floor, Apartment 4B..."
+                                                placeholder="e.g. Near Blue Mosque, 2nd floor... "
                                             />
                                         </div>
                                     </div>
+                                ) : orderType === 'takeaway' ? (
+                                    <div className="text-center py-6">
+                                        <ShoppingBag size={48} className="mx-auto text-primary mb-4" />
+                                        <h3 className="text-xl font-bold text-secondary mb-2">Self Pickup</h3>
+                                        <p className="text-gray-500">Your order will be ready for pickup at our main branch.</p>
+                                    </div>
                                 ) : (
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                    <div className="space-y-6">
+                                         <h3 className="text-xl font-bold text-secondary mb-2 flex items-center gap-2">
+                                            <Utensils className="text-primary" /> Table Details
+                                        </h3>
                                         <div className="space-y-2">
                                             <label className="text-sm font-bold text-gray-500">Table Number</label>
-                                            <input {...register('tableNumber')} className="w-full p-4 bg-gray-50 text-gray-500 border border-gray-100 rounded-xl focus:border-primary focus:outline-none" placeholder="T-01" />
+                                            <input {...register('tableNumber')} className="w-full p-4 bg-gray-50 text-black border border-gray-100 rounded-xl focus:border-primary focus:outline-none" placeholder="e.g. T-01" />
                                             {errors.tableNumber && <p className="text-red-500 text-xs">{errors.tableNumber.message}</p>}
-                                        </div>
-                                        <div className="space-y-2">
-                                            <label className="text-sm font-bold text-gray-500">Guests</label>
-                                            <input type="number" {...register('numberOfGuests', { valueAsNumber: true })} className="w-full text-gray-500 p-4 bg-gray-50 border border-gray-100 rounded-xl focus:border-primary focus:outline-none" />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <label className="text-sm font-bold text-gray-500">Coupon Code</label>
-                                            <input {...register('couponCode')} className="w-full p-4 bg-gray-50 text-gray-500 border border-gray-100 rounded-xl focus:border-primary focus:outline-none" placeholder="OPTIONAL" />
                                         </div>
                                     </div>
                                 )}
@@ -247,10 +309,16 @@ export function CheckoutPage() {
 
                     {/* Right: Summary */}
                     <div className="lg:col-span-1">
-                        <OrderSummary orderType={orderType} isSubmitting={isSubmitting} />
+                        <OrderSummary orderType={orderType as any} isSubmitting={isSubmitting} />
                     </div>
                 </div>
             </div>
+            
+            <ReceiptModal 
+                isOpen={showReceipt} 
+                onClose={handleReceiptClose} 
+                data={receiptData} 
+            />
         </div>
     );
 }

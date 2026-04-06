@@ -16,6 +16,8 @@ interface ProductFormData {
   preparationTime: number;
   isAvailable: boolean;
   featured: boolean;
+  isDeal: boolean;
+  dealPrice?: number;
   spicy?: 'low' | 'medium' | 'high' | '';
 }
 
@@ -35,6 +37,8 @@ const INITIAL_FORM_DATA: ProductFormData = {
   preparationTime: 15,
   isAvailable: true,
   featured: false,
+  isDeal: false,
+  dealPrice: 0,
   spicy: '',
 };
 
@@ -62,6 +66,8 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({ isOpen, onClos
         preparationTime: product.preparationTime || 15,
         isAvailable: product.isAvailable ?? true,
         featured: product.featured || false,
+        isDeal: product.isDeal || false,
+        dealPrice: product.dealPrice || 0,
         spicy: product.spicy || '',
       });
       setImagePreview(product.image.url);
@@ -112,6 +118,8 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({ isOpen, onClos
     submitData.append('preparationTime', String(formData.preparationTime));
     submitData.append('isAvailable', String(formData.isAvailable));
     submitData.append('featured', String(formData.featured));
+    submitData.append('isDeal', String(formData.isDeal));
+    if (formData.isDeal && formData.dealPrice) submitData.append('dealPrice', String(formData.dealPrice));
     if (formData.spicy) submitData.append('spicy', formData.spicy);
     
     if (imageFile) {
@@ -297,7 +305,35 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({ isOpen, onClos
                 />
                 <label htmlFor="featured" className="text-sm text-gray-300 cursor-pointer">Featured</label>
               </div>
+              <div className="flex items-center gap-3">
+                <input
+                  type="checkbox"
+                  name="isDeal"
+                  id="isDeal"
+                  checked={formData.isDeal}
+                  onChange={handleInputChange}
+                  className="w-4 h-4 rounded accent-indigo-500"
+                />
+                <label htmlFor="isDeal" className="text-sm text-gray-300 cursor-pointer">Special Deal</label>
+              </div>
             </div>
+
+            {formData.isDeal && (
+              <div className="space-y-2 animate-in slide-in-from-top-2 duration-300">
+                <label className="text-sm font-semibold text-gray-300">Deal Price ($) *</label>
+                <input
+                  type="number"
+                  name="dealPrice"
+                  value={formData.dealPrice}
+                  onChange={handleInputChange}
+                  required
+                  min="0"
+                  step="0.01"
+                  className="w-full px-4 py-2.5 bg-[#1A1F2C]/50 border border-white/10 rounded-lg text-white outline-none focus:border-indigo-500/50"
+                  placeholder="Enter special deal price"
+                />
+              </div>
+            )}
 
             <div className="flex gap-3 pt-6 border-t border-white/10">
               <button

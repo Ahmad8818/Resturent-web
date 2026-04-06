@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 import { getAvailableTables, createBooking } from '@/config/api';
+import { ReceiptModal, ReceiptData } from '@/components/common/ReceiptModal';
 
 export function BookTablePage() {
     const navigate = useNavigate();
@@ -18,11 +19,21 @@ export function BookTablePage() {
         selectedCategory, selectedTable, guestCount, reservationDate, reservationTime,
         setCategory, setTable, setGuestCount, setDateTime, setReservationData,
         setReservationFee, reset, reservationFee, paymentMethod,
-        availableTables, setAvailableTables, isLoading, setLoading, error, setError
+        availableTables, setAvailableTables, isLoading, setLoading, error, setError,
+        fullTablePrice, setFullTablePrice
     } = useReservationStore();
+
+    // Set a default full table price to demonstrate 5% logic
+    useEffect(() => {
+        if (fullTablePrice === 100) {
+            setFullTablePrice(120); // Example: $120 full price -> $6 deposit
+        }
+    }, [fullTablePrice, setFullTablePrice]);
 
     const [step, setStep] = useState(1);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [showReceipt, setShowReceipt] = useState(false);
+    const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
     const [duration] = useState(60); // Default 60 mins
     const refreshInterval = useRef<NodeJS.Timeout | null>(null);
 
@@ -118,14 +129,37 @@ export function BookTablePage() {
 
             if (bookingRes.data.success) {
                 toast.success('Table booked successfully!');
-                reset();
-                navigate('/');
+                
+                // Prepare receipt data
+                const newReceiptData: ReceiptData = {
+                    id: bookingRes.data.data._id || Math.random().toString(36).substr(2, 9),
+                    date: new Date().toLocaleString(),
+                    type: 'booking',
+                    customerName: reservationData?.customerName || 'Guest',
+                    customerPhone: cleanPhone,
+                    customerEmail: reservationData?.email,
+                    bookingDate: reservationDate,
+                    bookingTime: reservationTime,
+                    groupType: selectedCategory || 'Standard',
+                    guests: guestCount,
+                    deposit: reservationFee,
+                    tableNumber: (selectedTable as any)?.tableNumber?.toString()
+                };
+
+                setReceiptData(newReceiptData);
+                setShowReceipt(true);
             }
         } catch (err: any) {
             toast.error(err.response?.data?.message || 'Booking failed. Please try again.');
         } finally {
             setIsSubmitting(false);
         }
+    };
+
+    const handleReceiptClose = () => {
+        setShowReceipt(false);
+        reset();
+        navigate('/');
     };
 
     const nextStep = () => {
@@ -233,19 +267,31 @@ export function BookTablePage() {
 
                                         <div className="mb-8">
                                             <label className="text-sm font-bold text-gray-500 mb-2 block">How many guests?</label>
-                                            <div className="flex items-center gap-4">
+                                            <div className="flex flex-wrap items-center gap-2">
                                                 {[1, 2, 3, 4, 5, 6, 7, 8].map(n => (
                                                     <button
                                                         key={n}
+                                                        type="button"
                                                         onClick={() => setGuestCount(n)}
-                                                        className={`w-10 h-10 rounded-full border-2 transition-all font-bold ${guestCount === n ? 'bg-primary border-primary text-secondary' : 'border-gray-100 text-gray-400 hover:border-primary/50'}`}
+                                                        className={`w-10 h-10 rounded-full border-2 transition-all font-bold ${guestCount === n ? 'bg-primary border-primary text-secondary' : 'bg-transparent border-gray-100 text-gray-400 hover:border-primary/50'}`}
                                                     >
                                                         {n}
                                                     </button>
                                                 ))}
+                                                <div className="flex items-center gap-2 ml-2">
+                                                    <span className="text-xs font-bold text-gray-400 uppercase">Custom:</span>
+                                                    <input 
+                                                        type="number" 
+                                                        min="1"
+                                                        value={guestCount > 8 ? guestCount : ''}
+                                                        onChange={(e) => setGuestCount(parseInt(e.target.value) || 1)}
+                                                        className="w-16 h-10 px-2 rounded-xl border-2 border-gray-100 focus:border-primary focus:outline-none text-center font-bold text-secondary"
+                                                        placeholder="9+"
+                                                    />
+                                                </div>
                                             </div>
                                             <p className="text-[10px] text-gray-400 mt-2 italic flex items-center gap-1">
-                                                <Info size={12} /> Minimum 1 guest, Maximum 8 guests per reservation.
+                                                <Info size={12} /> Minimum 1 guest. For large parties (10+), please call us.
                                             </p>
                                         </div>
 
@@ -414,8 +460,11 @@ export function BookTablePage() {
                                         <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center shrink-0">
                                             <CreditCard size={18} className="text-primary" />
                                         </div>
-                                        <div>
-                                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Deposit Fee</p>
+                                        <div className="flex-1">
+                                            <div className="flex justify-between items-center">
+                                                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Deposit Fee (5%)</p>
+                                                <p className="text-[10px] text-gray-400 font-medium">Full: ${fullTablePrice.toFixed(0)}</p>
+                                            </div>
                                             <p className="text-2xl font-heading text-primary">${reservationFee.toFixed(2)}</p>
                                         </div>
                                     </div>
@@ -432,6 +481,12 @@ export function BookTablePage() {
                     </div>
                 </div>
             </div>
+
+            <ReceiptModal 
+                isOpen={showReceipt} 
+                onClose={handleReceiptClose} 
+                data={receiptData} 
+            />
         </div>
     );
 }

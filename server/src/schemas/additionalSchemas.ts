@@ -117,6 +117,8 @@ export const createMenuItemSchema = z.object({
     preparationTime: z.coerce.number().int().positive().optional(),
     isAvailable: booleanSchema,
     featured: booleanSchema.default(false),
+    isDeal: booleanSchema.default(false),
+    dealPrice: z.coerce.number().positive().optional(),
 });
 
 export type CreateMenuItemInput = z.infer<typeof createMenuItemSchema>;

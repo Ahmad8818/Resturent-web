@@ -22,11 +22,19 @@ export const useMenuItem = (id: string, enabled = true) => {
 };
 
 export const useFeaturedMenu = () => {
-  return useQuery({
-    queryKey: ['menu', 'featured'],
-    queryFn: () => menuService.getFeaturedItems(),
-    staleTime: 10 * 60 * 1000, // Featured items don't change often
-  });
+    return useQuery({
+        queryKey: ['menu', 'featured'],
+        queryFn: () => menuService.getFeaturedItems(),
+        staleTime: 10 * 60 * 1000, // Featured items don't change often
+    });
+};
+
+export const useDealsMenu = () => {
+    return useQuery({
+        queryKey: ['menu', 'deals'],
+        queryFn: () => menuService.getDealsItems(),
+        staleTime: 10 * 60 * 1000,
+    });
 };
 
 export const useCategories = () => {

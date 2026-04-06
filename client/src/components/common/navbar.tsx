@@ -1,8 +1,9 @@
-import { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import {
     ShoppingCart, Search, Menu as MenuIcon, X, ChevronRight,
-    User, Package, LogOut, ChevronDown,
+    User, Package, LogOut, ChevronDown, Settings,
+    Utensils, Truck, ShoppingBag, Calendar
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -10,13 +11,28 @@ import AnimatedContent from '@/components/common/animated-content';
 import { useCartStore } from '@/stores/useCartStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/hooks/useAuth';
+import { useOrderTypeStore } from '@/stores/useOrderTypeStore';
 
 const navLinks = [
     { name: 'Home', href: '/' },
     { name: 'Menu', href: '/#menu' },
     { name: 'About', href: '/about' },
-    { name: 'Book Table', href: '/book-table' },
+    { name: 'Book Table', href: '/book-table', type: 'booking' },
 ];
+
+const typeIcons: Record<string, any> = {
+    dinein: Utensils,
+    online: Truck,
+    takeaway: ShoppingBag,
+    booking: Calendar,
+};
+
+const typeLabels: Record<string, string> = {
+    dinein: 'Dine-In',
+    online: 'Delivery',
+    takeaway: 'Takeaway',
+    booking: 'Booking',
+};
 
 const mobileNavLinks = [
     { name: 'Home', href: '/' },
@@ -32,6 +48,7 @@ export function Navbar() {
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const { items, toggleCart, isCartOpen } = useCartStore();
     const { user, isAuthenticated, logout } = useAuth();
+    const { orderType, setPopupOpen } = useOrderTypeStore();
     const cartCount = items.length;
     const navigate = useNavigate();
     const location = useLocation();
@@ -93,19 +110,41 @@ export function Navbar() {
 
                 {/* Desktop Navigation */}
                 <div className="hidden lg:flex items-center space-x-8">
-                    {navLinks.map((link) => (
-                        <a
-                            key={link.name}
-                            href={link.href}
-                            className="text-white hover:text-primary transition-colors uppercase tracking-widest text-sm font-medium"
-                        >
-                            {link.name}
-                        </a>
-                    ))}
+                    {navLinks
+                        .filter(link => {
+                            if (orderType === 'dinein') return link.name !== 'Book Table';
+                            if (orderType === 'booking') return link.name === 'Book Table' || link.name === 'Home';
+                            return true;
+                        })
+                        .map((link) => (
+                            <a
+                                key={link.name}
+                                href={link.href}
+                                className="text-white hover:text-primary transition-colors uppercase tracking-widest text-sm font-medium"
+                            >
+                                {link.name}
+                            </a>
+                        ))}
                 </div>
 
-                {/* Action Icons (Desktop) */}
-                <div className="hidden lg:flex items-center space-x-5">
+                {/* Navbar Actions */}
+                <div className="flex items-center space-x-4">
+                    {/* Order Mode Button */}
+                    <button
+                        onClick={() => setPopupOpen(true)}
+                        className="hidden md:flex items-center gap-2 bg-primary/10 hover:bg-primary/20 border border-primary/20 px-4 py-2 rounded-full transition-all group"
+                    >
+                        {orderType ? (
+                            <>
+                                {React.createElement(typeIcons[orderType as string] || Settings, { size: 16, className: "text-primary" })}
+                                <span className="text-[10px] font-black text-white uppercase tracking-wider">
+                                    {typeLabels[orderType as string] || 'Select Mode'}
+                                </span>
+                            </>
+                        ) : (
+                            <span className="text-[10px] font-black text-white uppercase tracking-wider">Select Mode</span>
+                        )}
+                    </button>
                     <button className="text-white hover:text-primary transition-colors">
                         <Search size={20} />
                     </button>

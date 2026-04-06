@@ -17,6 +17,8 @@ export interface IMenuItem extends Document {
     ratingsQuantity: number;
     isAvailable: boolean;
     featured: boolean;
+    isDeal: boolean;
+    dealPrice?: number;
     preparationTime?: number;
     tags: string[];
     createdAt: Date;
@@ -91,6 +93,14 @@ const menuItemSchema = new Schema<IMenuItem, IMenuItemModel>(
         featured: {
             type: Boolean,
             default: false,
+        },
+        isDeal: {
+            type: Boolean,
+            default: false,
+        },
+        dealPrice: {
+            type: Number,
+            min: [0, 'Deal price cannot be negative'],
         },
         preparationTime: {
             type: Number,    // in minutes

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import {
-    getAllMenuItems, getMenuItem, getFeaturedItems,
+    getAllMenuItems, getMenuItem, getFeaturedItems, getDealsItems,
     createMenuItem, updateMenuItem, deleteMenuItem,
 } from '../controllers/menuController';
 import protect from '../middleware/protect';
@@ -15,6 +15,7 @@ const router = Router();
 // Public routes
 router.get('/', validate(paginationQuerySchema, ValidationSource.QUERY), getAllMenuItems);
 router.get('/featured', getFeaturedItems);
+router.get('/deals', getDealsItems);
 router.get('/:id', validate(idParamSchema, ValidationSource.PARAMS), getMenuItem);
 
 // Admin-only routes

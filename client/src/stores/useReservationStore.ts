@@ -15,6 +15,7 @@ export interface ReservationData {
     customerName: string;
     phoneNumber: string;
     numberOfGuests: number;
+    groupType: 'custom' | 'family' | 'couple' | 'friends';
     specialRequest?: string;
     email: string;
 }
@@ -26,6 +27,7 @@ interface ReservationState {
     reservationDate: string;
     reservationTime: string;
     reservationFee: number;
+    fullTablePrice: number;
     paymentMethod: 'cod' | 'stripe' | 'card';
     reservationData: ReservationData | null;
     availableTables: Table[];
@@ -40,6 +42,7 @@ interface ReservationState {
     setPaymentMethod: (method: 'cod' | 'stripe' | 'card') => void;
     setReservationData: (data: ReservationData) => void;
     setReservationFee: (fee: number) => void;
+    setFullTablePrice: (price: number) => void;
     setAvailableTables: (tables: Table[]) => void;
     setLoading: (loading: boolean) => void;
     setError: (error: string | null) => void;
@@ -52,7 +55,8 @@ export const useReservationStore = create<ReservationState>((set) => ({
     guestCount: 1,
     reservationDate: '',
     reservationTime: '',
-    reservationFee: 5,
+    reservationFee: 0,
+    fullTablePrice: 100, // Default full price (Admin should update this)
     paymentMethod: 'cod',
     reservationData: null,
     availableTables: [],
@@ -66,6 +70,7 @@ export const useReservationStore = create<ReservationState>((set) => ({
     setPaymentMethod: (paymentMethod) => set({ paymentMethod }),
     setReservationData: (reservationData) => set({ reservationData }),
     setReservationFee: (reservationFee) => set({ reservationFee }),
+    setFullTablePrice: (fullTablePrice) => set({ fullTablePrice, reservationFee: fullTablePrice * 0.05 }),
     setAvailableTables: (availableTables) => set({ availableTables }),
     setLoading: (isLoading) => set({ isLoading }),
     setError: (error) => set({ error }),

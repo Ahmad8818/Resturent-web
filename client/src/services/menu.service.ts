@@ -58,6 +58,11 @@ class MenuService {
     return response.data;
   }
 
+  async getDealsItems(): Promise<MenuListResponse> {
+    const response = await apiClient.get<MenuListResponse>('/menu/deals');
+    return response.data;
+  }
+
   async getCategories(): Promise<CategoryListResponse> {
     const response = await apiClient.get<CategoryListResponse>('/categories');
     return response.data;

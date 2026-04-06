@@ -94,6 +94,8 @@ export interface IMenuItem {
   };
   isAvailable?: boolean;
   featured?: boolean;
+  isDeal?: boolean;
+  dealPrice?: number;
   spicy?: 'low' | 'medium' | 'high' | '';
   isVegetarian?: boolean;
   preparationTime?: number;
