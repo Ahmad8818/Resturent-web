@@ -64,15 +64,15 @@ const defaultContextValue: AuthContextType = {
   isLoading: true,
   accessToken: null,
   refreshToken: null,
-  login: async () => {},
-  signup: async () => {},
-  logout: async () => {},
-  googleLogin: async () => {},
-  updateProfile: async () => {},
-  updateAvatar: async () => {},
-  setUser: () => {},
-  setAccessToken: () => {},
-  refreshAccessToken: async () => {},
+  login: async () => { },
+  signup: async () => { },
+  logout: async () => { },
+  googleLogin: async () => { },
+  updateProfile: async () => { },
+  updateAvatar: async () => { },
+  setUser: () => { },
+  setAccessToken: () => { },
+  refreshAccessToken: async () => { },
 };
 
 export const AuthContext = createContext<AuthContextType>(defaultContextValue);
@@ -106,7 +106,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           console.error("Failed to parse stored user", error);
         }
       }
-      
+
       // Still fetch the actual user data to verify the token and sync state
       fetchUserData(storedAccessToken);
     } else {
@@ -213,7 +213,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         'Content-Type': 'multipart/form-data',
       },
     });
-    
+
     if (user) {
       const updatedUser = { ...user, avatar: response.data.avatar };
       setUser(updatedUser);

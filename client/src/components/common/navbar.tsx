@@ -246,7 +246,7 @@ export function Navbar() {
                 </div>
 
                 {/* Mobile Right Section */}
-                <div className="flex lg:hidden items-center space-x-5 z-[70] relative">
+                {/* <div className="flex lg:hidden items-center space-x-5 z-[70] relative">
                     <button
                         onClick={handleMobileCartClick}
                         className="text-white hover:text-primary transition-colors relative flex items-center justify-center active:scale-95"
@@ -278,7 +278,7 @@ export function Navbar() {
                             {isMobileMenuOpen ? <X size={28} /> : <MenuIcon size={28} />}
                         </motion.div>
                     </button>
-                </div>
+                </div> */}
             </AnimatedContent>
 
             {/* Mobile Menu Drawer */}
