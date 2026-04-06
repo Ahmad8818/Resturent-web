@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import {
-    ShoppingCart, Search, Menu as MenuIcon, X, ChevronRight,
+    ShoppingCart, Search, X, ChevronRight,
     User, Package, LogOut, ChevronDown, Settings,
     Utensils, Truck, ShoppingBag, Calendar
 } from 'lucide-react';

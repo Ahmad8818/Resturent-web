@@ -1,8 +1,8 @@
-import React, { useRef } from 'react';
+import { useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Printer, X, CheckCircle, Table as TableIcon, MapPin, Phone, Mail, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+// import { cn } from '@/lib/utils';
 
 export interface ReceiptItem {
     name: string;
@@ -70,7 +70,7 @@ export function ReceiptModal({ isOpen, onClose, data }: ReceiptModalProps) {
                         </div>
 
                         {/* Receipt Content - The Printable Area */}
-                        <div 
+                        <div
                             ref={printRef}
                             className="flex-1 overflow-y-auto p-8 md:p-12 font-mono text-zinc-800 print:overflow-visible print:p-0"
                         >
@@ -132,7 +132,7 @@ export function ReceiptModal({ isOpen, onClose, data }: ReceiptModalProps) {
                                                 <Clock size={14} /> <span>Time</span>
                                             </div>
                                             <div className="text-right font-bold">{data.bookingDate} @ {data.bookingTime}</div>
-                                            
+
                                             <div className="flex items-center gap-2 text-zinc-500">
                                                 <CheckCircle size={14} /> <span>Deposit Paid</span>
                                             </div>
@@ -191,16 +191,16 @@ export function ReceiptModal({ isOpen, onClose, data }: ReceiptModalProps) {
 
                         {/* Actions - Not printed */}
                         <div className="p-6 border-t bg-zinc-50 flex gap-4 print:hidden">
-                            <Button 
+                            <Button
                                 onClick={handlePrint}
-                                variant="outline" 
+                                variant="outline"
                                 className="flex-1 gap-2 py-6 rounded-2xl border-2 hover:bg-zinc-100"
                             >
                                 <Printer size={18} /> Print / Save PDF
                             </Button>
-                            <Button 
+                            <Button
                                 onClick={onClose}
-                                variant="primary" 
+                                variant="primary"
                                 className="flex-1 py-6 rounded-2xl shadow-lg"
                             >
                                 Done
