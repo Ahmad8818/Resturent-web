@@ -298,17 +298,40 @@ export const refreshToken = asyncHandler(async (req: Request, res: Response, nex
     const token = req.cookies?.refreshToken || req.body?.refreshToken;
     if (!token) return next(new AppError('No refresh token provided.', 401));
 
-    const decoded = verifyToken(token);
-    const user = await UserModel.findById(decoded.id);
-    if (!user || user.refresh_token !== token)
-        return next(new AppError('Invalid refresh token. Please log in again.', 401));
+    let decoded;
+    try {
+        decoded = verifyToken(token);
+    } catch (error) {
+        console.error('[RefreshToken] Token verification failed:', error instanceof Error ? error.message : error);
+        return next(new AppError('Invalid or expired refresh token. Please log in again.', 401));
+    }
 
+    const user = await UserModel.findById(decoded.id).select('-password -otp -otpExpires');
+    if (!user) return next(new AppError('User not found.', 404));
+    
+    // Verify the refresh token matches what's stored in database (prevents token replay attacks)
+    if (user.refresh_token !== token) {
+        return next(new AppError('Invalid refresh token. Please log in again.', 401));
+    }
+
+    // Generate new access token
     const newAccessToken = generateAccessToken(user._id.toString());
 
+    // Set the new token in httpOnly cookie
     res.cookie('accessToken', newAccessToken, cookieOptions);
+    
     res.status(200).json({
         success: true,
         message: 'Token refreshed successfully.',
-        data: { accessToken: newAccessToken },
+        data: { 
+            accessToken: newAccessToken,
+            user: {
+                _id: user._id,
+                name: user.name,
+                email: user.email,
+                role: user.role,
+                avatar: user.avatar,
+            }
+        },
     });
 });

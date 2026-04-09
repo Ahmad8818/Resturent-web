@@ -151,7 +151,11 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                                 <span>Tax (15%)</span>
                                 <span>${pricing.tax.toFixed(2)}</span>
                             </div>
-                            <div className="flex justify-between text-2xl font-bold text-secondary pt-2">
+                            <div className="flex justify-between text-gray-500 font-medium">
+                                <span>Delivery Fee</span>
+                                <span>{pricing.deliveryFee === 0 ? <span className="text-green-500 font-bold">Free</span> : `$${pricing.deliveryFee.toFixed(2)}`}</span>
+                            </div>
+                            <div className="flex justify-between text-2xl font-bold text-secondary pt-2 border-t border-gray-100 mt-2">
                                 <span>Grand Total</span>
                                 <span className="text-primary">${pricing.total.toFixed(2)}</span>
                             </div>

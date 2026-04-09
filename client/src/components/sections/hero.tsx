@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
@@ -26,6 +26,7 @@ const HERO_IMAGES = [
 
 export function Hero() {
     const [currentImageIndex, setCurrentImageIndex] = useState(0);
+    const heroRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         const interval = setInterval(() => {
@@ -35,14 +36,24 @@ export function Hero() {
     }, []);
 
     return (
-        <section className="relative min-h-screen flex items-center bg-zinc-950 overflow-hidden pt-20 pb-16">
-            {/* Dark premium background with glassmorphism glow */}
-            <div className="absolute inset-0 z-0">
-                <div className="absolute top-1/4 -left-64 w-[500px] h-[500px] bg-primary/20 rounded-full blur-[120px]" />
-                <div className="absolute top-1/2 -right-64 w-[600px] h-[600px] bg-secondary/30 rounded-full blur-[150px]" />
-                <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[800px] h-[300px] bg-primary/10 rounded-full blur-[100px]" />
-                {/* Noise overlay for texture */}
-                <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: 'url("data:image/svg+xml,%3Csvg viewBox=%220 0 200 200%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cfilter id=%22noiseFilter%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%220.65%22 numOctaves=%223%22 stitchTiles=%22stitch%22/%3E%3C/filter%3E%3Crect width=%22100%25%22 height=%22100%25%22 filter=%22url(%23noiseFilter)%22/%3E%3C/svg%3E")' }} />
+        <section ref={heroRef} className="relative min-h-screen flex items-center overflow-hidden pt-20 pb-16">
+            {/* Immersive animated video-like background */}
+            <div className="absolute inset-0 z-0 bg-zinc-950">
+                {/* Multi-layered gradient with animation */}
+                <div className="absolute inset-0 gradient-animate opacity-40" />
+                
+                {/* Dark premium background with glassmorphism glow */}
+                <div className="absolute inset-0 z-0">
+                    <div className="absolute top-1/4 -left-64 w-[500px] h-[500px] bg-primary/30 rounded-full blur-[120px] animate-pulse will-change-transform" />
+                    <div className="absolute top-1/2 -right-64 w-[600px] h-[600px] bg-orange-600/20 rounded-full blur-[150px]" style={{ animation: 'float 8s ease-in-out infinite' }} />
+                    <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[800px] h-[300px] bg-primary/20 rounded-full blur-[100px]" />
+                    
+                    {/* Noise overlay for texture depth */}
+                    <div className="absolute inset-0 opacity-[0.05]" style={{ backgroundImage: 'url("data:image/svg+xml,%3Csvg viewBox=%220 0 200 200%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cfilter id=%22noiseFilter%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%220.65%22 numOctaves=%223%22 stitchTiles=%22stitch%22/%3E%3C/filter%3E%3Crect width=%22100%25%22 height=%22100%25%22 filter=%22url(%23noiseFilter)%22/%3E%3C/svg%3E")' }} />
+                    
+                    {/* Depth overlay */}
+                    <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/10 to-black/30" />
+                </div>
             </div>
 
             <div className="container mx-auto px-6 relative z-10">
@@ -150,23 +161,23 @@ export function Hero() {
                                 <motion.div
                                     animate={{ y: [0, 15, 0], rotate: [0, 10, 0] }}
                                     transition={{ duration: 4, repeat: Infinity, ease: "easeInOut", delay: 1 }}
-                                    className="absolute top-1/4 -right-4 w-16 h-16 bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl flex items-center justify-center shadow-xl rotate-12"
+                                    className="absolute top-1/4 -right-4 w-16 h-16 bg-gradient-to-br from-white/20 to-white/5 backdrop-blur-2xl border border-white/30 rounded-2xl flex items-center justify-center shadow-2xl rotate-12 will-change-transform"
                                 >
-                                    <span className="text-2xl">🌿</span>
+                                    <span className="text-2xl drop-shadow-lg">🌿</span>
                                 </motion.div>
 
                                 <motion.div
                                     animate={{ y: [0, -20, 0], rotate: [0, -15, 0] }}
                                     transition={{ duration: 5, repeat: Infinity, ease: "easeInOut", delay: 0.5 }}
-                                    className="absolute bottom-1/4 -left-8 w-20 h-20 bg-white/5 backdrop-blur-md border border-white/10 rounded-full flex items-center justify-center shadow-xl -rotate-12"
+                                    className="absolute bottom-1/4 -left-8 w-20 h-20 bg-gradient-to-br from-orange-500/20 to-orange-600/10 backdrop-blur-2xl border border-orange-500/30 rounded-full flex items-center justify-center shadow-2xl -rotate-12 will-change-transform"
                                 >
-                                    <span className="text-3xl">🔥</span>
+                                    <span className="text-3xl drop-shadow-lg">🔥</span>
                                 </motion.div>
 
                                 <motion.div
                                     animate={{ y: [0, 10, 0], scale: [1, 1.05, 1] }}
                                     transition={{ duration: 3.5, repeat: Infinity, ease: "easeInOut", delay: 1.5 }}
-                                    className="absolute top-10 left-10 px-4 py-2 bg-zinc-900/80 backdrop-blur-md border border-white/10 rounded-xl shadow-xl flex items-center gap-2"
+                                    className="absolute top-10 left-10 px-4 py-2 glass-intense rounded-xl shadow-2xl flex items-center gap-2 will-change-transform"
                                 >
                                     <div className="text-primary font-bold">100%</div>
                                     <div className="text-xs text-gray-300 leading-tight">Premium<br />Beef</div>

@@ -84,8 +84,13 @@ api.interceptors.response.use(
           refreshToken,
         });
 
-        const { accessToken } = response.data.data;
+        const { accessToken, user } = response.data.data;
         localStorage.setItem('accessToken', accessToken);
+
+        // Update user data if returned from refresh endpoint
+        if (user) {
+          localStorage.setItem('currentUser', JSON.stringify(user));
+        }
 
         api.defaults.headers.common.Authorization = `Bearer ${accessToken}`;
         originalRequest.headers.Authorization = `Bearer ${accessToken}`;

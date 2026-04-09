@@ -9,13 +9,18 @@ export default class OrderService {
     /**
      * Creates an order inside an ACID Transaction.
      * SECURE: Derives restaurant from items and calculates total from DB prices.
+     * SUPPORTS: Guest checkout for dine-in orders (userId optional)
      */
     static async createBulletproofOrder(payload: {
-        userId: string;
-        orderCode: string; // Used as idempotencyKey link
+        userId?: string;  // Optional for guest dine-in orders
+        orderCode: string; 
         items: Array<{ menuItemId: string; quantity: number }>;
         deliveryAddress: any;
         paymentMethod: 'COD' | 'STRIPE' | 'BANK';
+        orderType: 'online' | 'dinein' | 'takeaway';
+        tableNumber?: string;
+        customerName?: string;
+        phone?: string;
         specialInstructions?: string;
         receiptBuffer?: Buffer;
     }) {
@@ -64,18 +69,23 @@ export default class OrderService {
             });
 
             const subTotal = validatedItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
-            const tax = parseFloat((subTotal * 0.08).toFixed(2));
-            const deliveryFee = subTotal >= 30 ? 0 : 3.99;
+            const tax = parseFloat((subTotal * 0.15).toFixed(2)); // Unified 15% tax
+            const deliveryFee = payload.orderType === 'online' ? 3.00 : 0.00; // Unified $3 or free logic
             const totalAmount = parseFloat((subTotal + tax + deliveryFee).toFixed(2));
 
             // 4. CREATE ORDER RECORD
+            // For guest dine-in orders, userId will be undefined/null
             const [order] = await OrderModel.create(
                 [
                     {
-                        user: payload.userId,
+                        user: payload.userId || undefined,  // Optional for guest checkout
                         restaurant: restaurantId,
                         orderCode: payload.orderCode,
                         items: validatedItems,
+                        orderType: payload.orderType,
+                        tableNumber: payload.tableNumber,
+                        customerName: payload.customerName,
+                        phone: payload.phone,
                         deliveryAddress: payload.deliveryAddress,
                         paymentMethod: payload.paymentMethod,
                         subTotal,
@@ -91,12 +101,14 @@ export default class OrderService {
                 { session }
             );
 
-            // 5. UPDATE USER ORDER HISTORY
-            await UserModel.findByIdAndUpdate(
-                payload.userId,
-                { $push: { order_history: order._id } },
-                { session }
-            );
+            // 5. UPDATE USER ORDER HISTORY (only if user is authenticated)
+            if (payload.userId) {
+                await UserModel.findByIdAndUpdate(
+                    payload.userId,
+                    { $push: { order_history: order._id } },
+                    { session }
+                );
+            }
 
             // 6. PROCESS PAYMENT VIA STRATEGY
             const paymentResponse = await PaymentStrategy.processPayment(

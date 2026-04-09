@@ -270,11 +270,15 @@ export const createOrderSchema = z.object({
     items: z
         .array(orderItemSchema)
         .min(1, 'Order must contain at least one item'),
+    orderType: z.enum(['dinein', 'takeaway', 'online']).default('online'),
+    tableNumber: z.string().optional(),
+    customerName: z.string().optional(),
+    phone: z.string().optional(),
     deliveryAddress: z.object({
-        street: z.string().min(1, 'Street is required'),
-        city: z.string().min(1, 'City is required'),
-        state: z.string().min(1, 'State is required'),
-        zipCode: z.string().min(1, 'Zip code is required'),
+        street: z.string().optional(),
+        city: z.string().optional(),
+        state: z.string().optional(),
+        zipCode: z.string().optional(),
     }),
     paymentMethod: z
         .string()
@@ -288,7 +292,7 @@ export const createOrderSchema = z.object({
         .trim()
         .optional(),
     orderCode: z.string().min(1, 'Order code is required'),
-    restaurantId: z.string().optional(), // Now optional as it's derived on backend
+    restaurantId: z.string().optional(), 
 });
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;

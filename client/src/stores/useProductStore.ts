@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { Product, Review } from '../utils/dummyProducts';
+import { Product, Review } from '../data/dummyProducts';
 
 interface ProductState {
     selectedProduct: Product | null;

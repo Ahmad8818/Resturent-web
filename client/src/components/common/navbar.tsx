@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import {
-    ShoppingCart, Search, X, ChevronRight,
+    ShoppingCart, X, ChevronRight,
     User, Package, LogOut, ChevronDown, Settings,
-    Utensils, Truck, ShoppingBag, Calendar
+    Utensils, Truck, ShoppingBag, Calendar,
+    MenuIcon, Navigation
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -12,12 +13,14 @@ import { useCartStore } from '@/stores/useCartStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/hooks/useAuth';
 import { useOrderTypeStore } from '@/stores/useOrderTypeStore';
+import { useQuery } from '@tanstack/react-query';
+import api from '@/config/api';
 
 const navLinks = [
     { name: 'Home', href: '/' },
     { name: 'Menu', href: '/#menu' },
     { name: 'About', href: '/about' },
-    { name: 'Book Table', href: '/book-table', type: 'booking' },
+    // { name: 'Book Table', href: '/book-table', type: 'booking' },
 ];
 
 const typeIcons: Record<string, any> = {
@@ -53,6 +56,25 @@ export function Navbar() {
     const navigate = useNavigate();
     const location = useLocation();
     const dropdownRef = useRef<HTMLDivElement>(null);
+
+    // Fetch undelivered orders
+    const { data: orders = [] } = useQuery({
+        queryKey: ['undeliveredOrders', user?._id],
+        queryFn: async () => {
+            const response = await api.get<{ success: boolean; data: any[] }>(
+                `/api/orders/my-orders?limit=100`
+            );
+            return Array.isArray(response.data.data) ? response.data.data : [];
+        },
+        enabled: !!user && isAuthenticated,
+        refetchInterval: 60000, // Refetch every minute
+    });
+
+    // Count undelivered orders
+    const undeliveredCount = orders.filter(
+        order => order.orderStatus && 
+        !['delivered', 'cancelled'].includes(order.orderStatus)
+    ).length;
 
     useEffect(() => {
         const handleScroll = () => setIsScrolled(window.scrollY > 50);
@@ -125,6 +147,8 @@ export function Navbar() {
                                 {link.name}
                             </a>
                         ))}
+
+
                 </div>
 
                 {/* Navbar Actions */}
@@ -132,7 +156,7 @@ export function Navbar() {
                     {/* Order Mode Button */}
                     <button
                         onClick={() => setPopupOpen(true)}
-                        className="hidden md:flex items-center gap-2 bg-primary/10 hover:bg-primary/20 border border-primary/20 px-4 py-2 rounded-full transition-all group"
+                        className="flex items-center gap-1.5 md:gap-2 bg-primary/10 hover:bg-primary/20 border border-primary/20 px-3 md:px-4 py-1.5 md:py-2 rounded-full transition-all group"
                     >
                         {orderType ? (
                             <>
@@ -145,9 +169,33 @@ export function Navbar() {
                             <span className="text-[10px] font-black text-white uppercase tracking-wider">Select Mode</span>
                         )}
                     </button>
-                    <button className="text-white hover:text-primary transition-colors">
+
+                </div>
+                {/* Authantication for Dekstop */}
+                <div className="hidden lg:flex items-center space-x-8">
+                    {/* <button className="text-white hover:text-primary transition-colors">
                         <Search size={20} />
-                    </button>
+                    </button> */}
+                    {isAuthenticated && user && (
+                        <button
+                            onClick={() => navigate('/order-status')}
+                            className="text-white hover:text-primary transition-colors relative"
+                        >
+                            <Navigation size={20} />
+                            <AnimatePresence>
+                                {undeliveredCount > 0 && (
+                                    <motion.span
+                                        initial={{ scale: 0 }}
+                                        animate={{ scale: 1 }}
+                                        exit={{ scale: 0 }}
+                                        className="absolute -top-2 -right-2 bg-primary text-secondary text-[10px] font-bold h-4 w-4 rounded-full flex items-center justify-center shadow-[0_0_10px_rgba(255,165,0,0.5)]"
+                                    >
+                                        {undeliveredCount}
+                                    </motion.span>
+                                )}
+                            </AnimatePresence>
+                        </button>
+                    )}
                     <button
                         onClick={toggleCart}
                         className="text-white hover:text-primary transition-colors relative"
@@ -166,8 +214,6 @@ export function Navbar() {
                             )}
                         </AnimatePresence>
                     </button>
-
-                    {/* Auth Section */}
                     {isAuthenticated && user ? (
                         <div className="relative" ref={dropdownRef}>
                             <button
@@ -188,7 +234,6 @@ export function Navbar() {
                                 />
                             </button>
 
-                            {/* Dropdown Menu */}
                             <AnimatePresence>
                                 {isDropdownOpen && (
                                     <motion.div
@@ -198,7 +243,6 @@ export function Navbar() {
                                         transition={{ duration: 0.15, ease: 'easeOut' }}
                                         className="absolute right-0 mt-3 w-52 bg-zinc-900 border border-white/10 rounded-2xl shadow-2xl shadow-black/50 overflow-hidden z-[80]"
                                     >
-                                        {/* User info header */}
                                         <div className="px-4 py-3 border-b border-white/10">
                                             <p className="text-white font-semibold text-sm truncate">{user.name}</p>
                                             <p className="text-gray-500 text-xs truncate">{user.email}</p>
@@ -246,7 +290,27 @@ export function Navbar() {
                 </div>
 
                 {/* Mobile Right Section */}
-                {/* <div className="flex lg:hidden items-center space-x-5 z-[70] relative">
+                <div className="flex lg:hidden items-center space-x-5 z-[70] relative">
+                    {isAuthenticated && user && (
+                        <button
+                            onClick={() => navigate('/order-status')}
+                            className="text-white hover:text-primary transition-colors relative flex items-center justify-center active:scale-95"
+                        >
+                            <Navigation size={24} />
+                            <AnimatePresence>
+                                {undeliveredCount > 0 && (
+                                    <motion.span
+                                        initial={{ scale: 0 }}
+                                        animate={{ scale: 1 }}
+                                        exit={{ scale: 0 }}
+                                        className="absolute -top-2 -right-2 bg-primary text-secondary text-[10px] font-bold h-5 w-5 rounded-full flex items-center justify-center shadow-[0_0_10px_rgba(255,165,0,0.5)] border border-zinc-950"
+                                    >
+                                        {undeliveredCount}
+                                    </motion.span>
+                                )}
+                            </AnimatePresence>
+                        </button>
+                    )}
                     <button
                         onClick={handleMobileCartClick}
                         className="text-white hover:text-primary transition-colors relative flex items-center justify-center active:scale-95"
@@ -278,7 +342,7 @@ export function Navbar() {
                             {isMobileMenuOpen ? <X size={28} /> : <MenuIcon size={28} />}
                         </motion.div>
                     </button>
-                </div> */}
+                </div>
             </AnimatedContent>
 
             {/* Mobile Menu Drawer */}

@@ -4,7 +4,7 @@ import api from '@/config/api';
 import { useQuery } from '@tanstack/react-query';
 import {
   ShoppingBag, ArrowLeft, RefreshCw, AlertCircle,
-  Clock, CheckCircle2, ChefHat, PackageCheck, Truck, XCircle, ChevronRight
+  Clock, CheckCircle2, ChefHat, PackageCheck, Truck, XCircle, ChevronRight, Navigation
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { OrderStatus } from '@/types/order';
@@ -142,6 +142,11 @@ export const OrderStatusPage: React.FC = () => {
     return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
   });
 
+  // Find the latest non-delivered order
+  const latestNonDeliveredOrder = sortedOrders.find(
+    order => order.orderStatus !== 'delivered' && order.orderStatus !== 'cancelled'
+  );
+
   return (
     <div className="min-h-screen bg-slate-50 py-12 px-4 sm:px-6">
       <div className="max-w-5xl mx-auto space-y-6">
@@ -169,6 +174,27 @@ export const OrderStatusPage: React.FC = () => {
           </div>
         </div>
 
+        {/* ── Track Latest Non-Delivered Order ─────────────────────────────── */}
+        {latestNonDeliveredOrder && (
+          <div className="bg-gradient-to-r from-orange-50 to-orange-100/50 border-2 border-orange-300 rounded-3xl p-6 shadow-lg shadow-orange-200/30">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex-1">
+                <p className="text-xs font-black uppercase tracking-widest text-orange-600 mb-1">📍 Track Your Order</p>
+                <h2 className="text-xl font-black text-orange-900 mb-2">Your order is {STATUS_CONFIG[latestNonDeliveredOrder.orderStatus]?.label || 'processing'}!</h2>
+                <p className="text-sm text-orange-800">
+                  Order <span className="font-bold">#{latestNonDeliveredOrder.orderCode}</span> • {latestNonDeliveredOrder.items.length} {latestNonDeliveredOrder.items.length === 1 ? 'item' : 'items'} • ${latestNonDeliveredOrder.totalAmount.toFixed(2)}
+                </p>
+              </div>
+              <button
+                onClick={() => navigate(`/track/${latestNonDeliveredOrder.orderCode}`)}
+                className="flex items-center justify-center gap-2 bg-orange-500 hover:bg-orange-600 text-white font-black px-6 py-3 rounded-2xl transition-all shadow-lg shadow-orange-500/30 hover:shadow-orange-500/50 active:scale-95 whitespace-nowrap"
+              >
+                <Navigation size={18} /> Track Now
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* ── Orders Table Section ─────────────────────────────────────────── */}
         <div className="bg-white rounded-3xl border border-slate-200 shadow-xl shadow-slate-200/50 overflow-hidden">
           {sortedOrders.length > 0 ? (
@@ -181,16 +207,17 @@ export const OrderStatusPage: React.FC = () => {
                     <th className="px-6 py-5 text-[10px] font-black uppercase tracking-widest text-slate-400">Total Price</th>
                     <th className="px-6 py-5 text-[10px] font-black uppercase tracking-widest text-slate-400">Order ID</th>
                     <th className="px-6 py-5 text-[10px] font-black uppercase tracking-widest text-slate-400">Date</th>
-                    <th className="px-6 py-5 text-right"></th>
+                    <th className="px-6 py-5 text-right text-[10px] font-black uppercase tracking-widest text-slate-400">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {sortedOrders.map((order) => {
                     const status = STATUS_CONFIG[order.orderStatus] || STATUS_CONFIG.pending;
                     const StatusIcon = status.Icon;
+                    const isNonDelivered = order.orderStatus !== 'delivered' && order.orderStatus !== 'cancelled';
                     
                     return (
-                      <tr key={order._id} className="hover:bg-slate-50/50 transition-colors group cursor-pointer" onClick={() => navigate(`/track/${order.orderCode}`)}>
+                      <tr key={order._id} className="hover:bg-slate-50/50 transition-colors group">
                         <td className="px-6 py-5">
                           <div className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-black tracking-wide border transition-all ${status.color}`}>
                             <StatusIcon size={12} className={order.orderStatus !== 'delivered' && order.orderStatus !== 'cancelled' ? 'animate-pulse' : ''} />
@@ -225,8 +252,19 @@ export const OrderStatusPage: React.FC = () => {
                             </span>
                           </div>
                         </td>
-                        <td className="px-6 py-5 text-right text-slate-300 group-hover:text-orange-500 transition-colors">
-                          <ChevronRight size={20} />
+                        <td className="px-6 py-5 text-right">
+                          {isNonDelivered ? (
+                            <button
+                              onClick={() => navigate(`/track/${order.orderCode}`)}
+                              className="flex items-center gap-1.5 bg-orange-100 hover:bg-orange-200 text-orange-600 font-bold px-3 py-1.5 rounded-lg text-xs transition-all active:scale-95 ml-auto"
+                            >
+                              <Navigation size={14} /> Track
+                            </button>
+                          ) : (
+                            <span className="text-slate-300 text-sm">
+                              <ChevronRight size={20} />
+                            </span>
+                          )}
                         </td>
                       </tr>
                     );

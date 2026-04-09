@@ -1,8 +1,9 @@
 import { Swiper, SwiperSlide } from 'swiper/react';
-import { Autoplay, Pagination, Navigation } from 'swiper/modules';
+import { Autoplay, Pagination } from 'swiper/modules';
 import 'swiper/css';
 import 'swiper/css/pagination';
-import 'swiper/css/navigation';
+import { motion } from 'framer-motion';
+import { useRef } from 'react';
 
 import { useDealsMenu } from '@/hooks/useMenu';
 import { MenuCard } from '@/components/common/MenuCard';
@@ -10,22 +11,62 @@ import AnimatedContent from '@/components/common/animated-content';
 
 export function DealsMenu() {
     const { data: dealsData, isLoading, isError } = useDealsMenu();
+    const swiperRef = useRef<any>(null);
 
     if (isLoading || isError || !dealsData?.data?.items?.length) return null;
 
+    const handleMouseEnter = () => {
+        if (swiperRef.current && swiperRef.current.swiper) {
+            swiperRef.current.swiper.autoplay.pause();
+        }
+    };
+
+    const handleMouseLeave = () => {
+        if (swiperRef.current && swiperRef.current.swiper) {
+            swiperRef.current.swiper.autoplay.resume();
+        }
+    };
+
     return (
-        <section id="deals" className="py-20 bg-white">
-            <div className="container mx-auto px-6">
+        <section id="deals" className="py-20 bg-gradient-to-br from-red-50/30 via-white to-red-50/30 relative">
+            {/* Decorative background elements */}
+            <div className="absolute top-0 left-0 w-96 h-96 bg-accent/5 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute bottom-0 right-0 w-96 h-96 bg-primary/5 rounded-full blur-3xl pointer-events-none" />
+            
+            <div className="container mx-auto px-6 relative z-10">
                 <AnimatedContent threshold={0.2} className="text-center mb-12">
-                    <h2 className="text-5xl font-heading text-secondary mb-4">Hot Deals</h2>
-                    <p className="text-gray-500 max-w-2xl mx-auto">
+                    <motion.div
+                        initial={{ opacity: 0, y: 20 }}
+                        whileInView={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.6 }}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-red-100/50 border border-red-200 mb-6 backdrop-blur-sm"
+                    >
+                        <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                        <span className="text-sm font-medium text-red-600">Limited Time Only</span>
+                    </motion.div>
+                    
+                    <motion.h2 
+                        initial={{ opacity: 0, y: 20 }}
+                        whileInView={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.6, delay: 0.1 }}
+                        className="text-5xl font-heading text-secondary mb-4"
+                    >
+                        Hot Deals
+                    </motion.h2>
+                    <motion.p 
+                        initial={{ opacity: 0, y: 10 }}
+                        whileInView={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.6, delay: 0.2 }}
+                        className="text-gray-500 max-w-2xl mx-auto font-light"
+                    >
                         Grab your favorite dishes at unbeatable prices. Limited time offers only!
-                    </p>
+                    </motion.p>
                 </AnimatedContent>
 
-                <div className="relative px-4">
+                <div className="relative px-4" onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave}>
                     <Swiper
-                        modules={[Autoplay, Pagination, Navigation]}
+                        ref={swiperRef}
+                        modules={[Autoplay, Pagination]}
                         spaceBetween={30}
                         slidesPerView={1}
                         autoplay={{

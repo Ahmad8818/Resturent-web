@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import {
-    createOrder, 
+    createOrder,
     getMyOrders, getOrder, getAllOrders,
     updateOrderStatus, getOrderStatus, getOrderStats,
     verifyBankTransfer, cleanupExpiredOrders,
@@ -22,15 +22,21 @@ const createOrderRouter = () => {
     // Stripe webhook must receive raw body — registered BEFORE express.json() in app.ts
     router.post('/stripe-webhook', handleStripeWebhook);
 
-    // Protected user routes
+    // Public order creation (no auth required - dine-in can be guest checkout)
+    // Takeaway and online orders will have their own auth checks in the controller
     router.post(
-        '/', 
-        protect, 
+        '/',
         upload.single('receipt'), // File upload for Bank Transfer proof
-        validate(createOrderSchema), 
+        validate(createOrderSchema),
         createOrder
     );
-    
+
+    router.post(
+        '/stripe-checkout',
+        validate(createOrderSchema),
+        createOrder
+    );
+
     router.get('/my-orders', protect, getMyOrders);
     router.get('/stats', protect, restrictTo('admin'), getOrderStats);
     router.get('/:id', protect, validate(idParamSchema, ValidationSource.PARAMS), getOrder);

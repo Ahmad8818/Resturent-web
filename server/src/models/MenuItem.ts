@@ -129,7 +129,8 @@ menuItemSchema.index({ price: 1 });
 menuItemSchema.statics.calcAverageRatings = async function (
     menuItemId: Types.ObjectId,
 ): Promise<void> {
-    const ReviewModel = mongoose.model('Review');
+    // Use lazy import to avoid circular dependency
+    const ReviewModel = (await import('./Review')).default;
     const stats = await ReviewModel.aggregate([
         { $match: { menuItem: menuItemId } },
         {

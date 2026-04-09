@@ -1,6 +1,6 @@
 import axios, { AxiosInstance, InternalAxiosRequestConfig, AxiosError, AxiosResponse } from 'axios';
 
-const baseURL = import.meta.env.VITE_BASE_URL || 'https://resturent-web-bac.vercel.app';
+const baseURL = import.meta.env.VITE_BASE_URL || 'http://localhost:3000';
 
 const api: AxiosInstance = axios.create({
   baseURL,
@@ -59,9 +59,15 @@ api.interceptors.response.use(
 
       try {
         const response = await axios.post(`${baseURL}/api/auth/refresh-token`, {}, { withCredentials: true });
-        const { accessToken } = response.data.data;
+        const { accessToken, user } = response.data.data;
 
+        // Update access token
         localStorage.setItem('accessToken', accessToken);
+
+        // Update user data if returned from refresh endpoint
+        if (user) {
+          localStorage.setItem('currentUser', JSON.stringify(user));
+        }
 
         api.defaults.headers.common.Authorization = `Bearer ${accessToken}`;
         originalRequest.headers.Authorization = `Bearer ${accessToken}`;
@@ -72,6 +78,7 @@ api.interceptors.response.use(
         processQueue(err, null);
         localStorage.removeItem('accessToken');
         localStorage.removeItem('refreshToken');
+        localStorage.removeItem('currentUser');
         window.location.href = '/login';
         return Promise.reject(err);
       } finally {

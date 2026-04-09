@@ -107,8 +107,15 @@ authApi.interceptors.response.use(
                 });
 
                 const newAccessToken = response.data.data.accessToken;
+                const user = response.data.data.user;
+                
                 tokens.access = newAccessToken;
                 localStorage.setItem('accessToken', newAccessToken);
+
+                // Update user data if returned from refresh endpoint
+                if (user) {
+                  localStorage.setItem('currentUser', JSON.stringify(user));
+                }
 
                 config.headers.Authorization = `Bearer ${newAccessToken}`;
                 processQueue(null, newAccessToken);

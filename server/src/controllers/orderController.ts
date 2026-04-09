@@ -7,7 +7,18 @@ import IdempotencyModel from '../models/Idempotency';
 
 // ─── POST /api/orders ──────────────────────────────────────────────────────────
 export const createOrder = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const { items, deliveryAddress, paymentMethod, specialInstructions, orderCode, restaurantId } = req.body;
+    const { 
+        items, 
+        deliveryAddress, 
+        paymentMethod, 
+        specialInstructions, 
+        orderCode, 
+        restaurantId,
+        orderType,
+        tableNumber,
+        customerName,
+        phone 
+    } = req.body;
 
     if (!items || !Array.isArray(items) || items.length === 0) {
         return next(new AppError('Order must contain at least one item.', 400));
@@ -31,12 +42,17 @@ export const createOrder = asyncHandler(async (req: Request, res: Response, next
     }
 
     // 3. Delegate to Service Layer (ACID Transactions + Payment Strategy)
+    // For dine-in orders, userId is optional (guest checkout allowed)
     const paymentResponse = await OrderService.createBulletproofOrder({
-        userId: req.user?._id?.toString() as string,
+        userId: req.user?._id?.toString(),  // Undefined for guest dine-in orders
         orderCode,
         items,
         deliveryAddress,
         paymentMethod: paymentMethod as 'COD' | 'STRIPE' | 'BANK',
+        orderType: orderType as 'online' | 'dinein' | 'takeaway',
+        tableNumber,
+        customerName,
+        phone,
         specialInstructions,
         receiptBuffer: req.file?.buffer // For Bank Transfer proof
     });
@@ -54,6 +70,10 @@ export const createOrder = asyncHandler(async (req: Request, res: Response, next
         data: paymentResponse,
     });
 });
+
+// ─── POST /api/orders/stripe-checkout ─────────────────────────────────────────
+// Alias for createOrder to support the frontend's specific Stripe endpoint
+export const stripeCheckout = createOrder;
 
 // ─── GET /api/orders/my-orders ────────────────────────────────────────────────
 export const getMyOrders = asyncHandler(async (req: Request, res: Response) => {
@@ -89,7 +109,9 @@ export const getOrder = asyncHandler(async (req: Request, res: Response, next: N
     if (!order) return next(new AppError('Order not found.', 404));
 
     // Security: Users can only see their own orders; Admins can see any.
+    // Guest dine-in orders (no user) are publicly accessible
     if (
+        order.user && 
         order.user._id.toString() !== req.user?._id.toString() &&
         req.user?.role !== 'admin'
     ) {

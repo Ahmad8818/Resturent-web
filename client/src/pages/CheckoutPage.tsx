@@ -19,21 +19,25 @@ import { v4 as uuidv4 } from 'uuid';
 
 const checkoutSchema = z.object({
     type: z.enum(['dinein', 'takeaway', 'online']),
-    // Contact fields
-    receiverName: z.string().min(2, 'Name is required'),
-    email: z.string().email('Valid email is required'),
-    phoneNumber: z.string().min(10, 'Valid phone is required'),
+    // Contact fields - conditional based on order type
+    receiverName: z.string().optional(),
+    email: z.string().optional(),
+    phoneNumber: z.string().optional(),
     // Delivery/Online fields
     addressNotes: z.string().optional(),
     // Dine-in fields
     tableNumber: z.string().optional(),
     paymentMethod: z.enum(['cod', 'stripe', 'bank_transfer'])
 }).refine((data) => {
-    if (data.type === 'dinein' && !data.tableNumber) return false;
-    return true;
+    // Dine-in: only requires table number
+    if (data.type === 'dinein') {
+        return !!data.tableNumber;
+    }
+    // Takeaway & Online: require contact information
+    return !!data.receiverName && !!data.email && !!data.phoneNumber;
 }, {
-    message: "Table number is required for Dine-in",
-    path: ["tableNumber"]
+    message: "Please fill in required fields for this order type",
+    path: ["receiverName"]
 });
 
 type CheckoutFormData = z.infer<typeof checkoutSchema>;
@@ -41,13 +45,22 @@ type CheckoutFormData = z.infer<typeof checkoutSchema>;
 export function CheckoutPage() {
     const { items, clearCart } = useCartStore();
     const { selectedLocation, address, distanceKm, reset: resetLocation } = useLocationStore();
-    const { orderType, clearOrderType } = useOrderTypeStore();
+    const { orderType } = useOrderTypeStore();
+    const { isAuthenticated, user } = useAuth();
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [showReceipt, setShowReceipt] = useState(false);
     const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
     const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
     const navigate = useNavigate();
+
+    // ─── ORDER TYPE REQUIREMENTS ───
+    // 1. DINE-IN: Table number + Payment method | NO Authentication Required
+    // 2. TAKEAWAY: Name + Email + Phone + Payment | Authentication REQUIRED
+    // 3. ONLINE (DELIVERY): All fields + Map location + Payment | Authentication REQUIRED
+    // 4. BOOKING (Book a Table): Handled separately on /book-table page | Authentication REQUIRED
+
+    const isAuthRequiredOrderType = orderType === 'takeaway' || orderType === 'online';
 
     const { register, handleSubmit, formState: { errors }, watch, setValue } = useForm<CheckoutFormData>({
         resolver: zodResolver(checkoutSchema),
@@ -74,16 +87,33 @@ export function CheckoutPage() {
         }
     }, [orderType, setValue]);
 
-    const { isAuthenticated, user } = useAuth();
+    // ─── PRE-FILL USER DATA FOR AUTHENTICATED ORDERS ───
+    // For takeaway and online orders, authenticate users must have their data auto-populated
+    useEffect(() => {
+        if (isAuthenticated && user && isAuthRequiredOrderType) {
+            // Pre-fill form with user data
+            setValue('receiverName', user.name || '');
+            setValue('email', user.email || '');
+            setValue('phoneNumber', user.phone || '');
+        }
+    }, [isAuthenticated, user, isAuthRequiredOrderType, setValue]);
+
     const onSubmit = async (data: CheckoutFormData) => {
-        // Dine-in bypasses authentication
-        if (orderType !== 'dinein' && !isAuthenticated) {
-            toast.error('Please login to continue');
-            navigate('/login?redirect=/checkout');
+        // ─── AUTHENTICATION GATE ───
+        // TAKEAWAY & ONLINE orders require authentication FIRST
+        // DINE-IN orders bypass authentication (guest checkout allowed)
+        
+        // Check authentication based on FORM DATA type (not store)
+        const requiresAuth = data.type === 'takeaway' || data.type === 'online';
+        
+        if (requiresAuth && !isAuthenticated) {
+            toast.error('Please login to continue with this order type');
+            navigate(`/login?redirect=/checkout`);
             return;
         }
 
-        if (orderType === 'online' && !selectedLocation) {
+        // Location validation: Only for ONLINE orders
+        if (data.type === 'online' && !selectedLocation) {
             toast.error('Please select a delivery location on the map');
             return;
         }
@@ -104,35 +134,66 @@ export function CheckoutPage() {
 
         const orderId = `ORD-${uuidv4().substring(0, 8).toUpperCase()}`;
 
-        // 2. Map frontend cart to strict backend payload schema
+        // ─── 2. BUILD ORDER PAYLOAD BY ORDER TYPE ───
+        // Each order type has specific field requirements for backend
         const orderItems: Array<{ menuItemId: string, quantity: number }> = items.map(item => ({
             menuItemId: String(item.id),
             quantity: item.quantity
         }));
 
-        // Build the order payload for backend
-        const orderPayload = {
+        const orderPayload: any = {
             orderCode: orderId,
             items: orderItems,
-            type: orderType,
-            deliveryAddress: {
-                street: orderType === 'online'
-                    ? `${address}${data.addressNotes ? `, ${data.addressNotes}` : ''}`
-                    : orderType === 'dinein' 
-                        ? `Table ${data.tableNumber}`
-                        : 'Takeaway Pickup',
+            type: data.type,
+            paymentMethod: data.paymentMethod === 'cod' ? 'cash_on_delivery' : 'card',
+        };
+
+        // ─── ADDRESS MAPPING BY ORDER TYPE ───
+        if (data.type === 'online') {
+            // ONLINE: Full delivery address with notes
+            orderPayload.deliveryAddress = {
+                street: `${address}${data.addressNotes ? `, ${data.addressNotes}` : ''}`,
                 city: 'N/A',
                 state: 'N/A',
                 zipCode: '00000'
-            },
-            paymentMethod: data.paymentMethod === 'cod' ? 'cash_on_delivery' : 'card',
-            customerInfo: {
+            };
+            orderPayload.specialInstructions = `ONLINE DELIVERY${distanceKm ? ` | Distance: ${distanceKm}km` : ''} | Customer: ${data.receiverName}`;
+        } else if (data.type === 'takeaway') {
+            // TAKEAWAY: Store pickup address
+            orderPayload.deliveryAddress = {
+                street: 'Takeaway Pickup - Main Branch',
+                city: 'N/A',
+                state: 'N/A',
+                zipCode: '00000'
+            };
+            orderPayload.specialInstructions = `TAKEAWAY ORDER | Customer: ${data.receiverName}`;
+        } else {
+            // DINE-IN: Table location
+            orderPayload.deliveryAddress = {
+                street: `Table ${data.tableNumber}`,
+                city: 'N/A',
+                state: 'N/A',
+                zipCode: '00000'
+            };
+            orderPayload.specialInstructions = 'DINE-IN ORDER';
+        }
+
+        // ─── CUSTOMER INFO BY ORDER TYPE ───
+        if (data.type === 'dinein') {
+            // DINE-IN: No customer info required (guest checkout)
+            orderPayload.tableNumber = data.tableNumber;
+            // Note: customerInfo is NOT set for dine-in orders
+        } else if (data.type === 'takeaway' || data.type === 'online') {
+            // TAKEAWAY & ONLINE: Customer info from form (user is authenticated)
+            orderPayload.customerInfo = {
                 name: data.receiverName,
                 email: data.email,
                 phone: data.phoneNumber
-            },
-            specialInstructions: `${orderType?.toUpperCase()} Order${distanceKm ? `, Distance: ${distanceKm}km` : ''}`,
-        };
+            };
+            if (data.type === 'online') {
+                // Online orders may have delivery address stored too
+            }
+        }
 
         console.log('[Checkout] Creating order with code:', orderId);
         console.log('[Checkout] Order payload:', orderPayload);
@@ -151,10 +212,10 @@ export function CheckoutPage() {
             const newReceiptData: ReceiptData = {
                 id: orderId,
                 date: new Date().toLocaleString(),
-                type: orderType as any,
+                type: data.type as any,
                 customerName: data.receiverName || user?.name || 'Guest',
-                customerPhone: data.phoneNumber,
-                customerEmail: data.email,
+                customerPhone: data.phoneNumber || 'N/A',
+                customerEmail: data.email || 'N/A',
                 items: items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })),
                 subtotal: pricing.subtotal,
                 tax: pricing.tax,
@@ -180,12 +241,55 @@ export function CheckoutPage() {
         setShowReceipt(false);
         clearCart();
         resetLocation();
-        clearOrderType();
+        // Don't clear order type yet - let it persist while viewing tracking page
         if (pendingOrderId) {
             navigate(`/track/${pendingOrderId}`);
         }
     };
     // payment api 
+
+    // ─── PRE-AUTHENTICATION GATE ───
+    // Show auth message for TAKEAWAY & ONLINE before showing the form
+    if (isAuthRequiredOrderType && !isAuthenticated) {
+        return (
+            <div className="pt-32 pb-20 text-center bg-gray-50 min-h-screen">
+                <div className="container mx-auto px-6 max-w-2xl">
+                    <div className="bg-white p-8 rounded-3xl shadow-lg border border-yellow-200">
+                        <div className="mb-6">
+                            {orderType === 'takeaway' ? (
+                                <ShoppingBag size={64} className="mx-auto text-primary mb-4" />
+                            ) : (
+                                <Truck size={64} className="mx-auto text-primary mb-4" />
+                            )}
+                        </div>
+                        <h2 className="text-2xl font-bold text-secondary mb-3">
+                            {orderType === 'takeaway' ? 'Takeaway Order' : 'Online Delivery Order'}
+                        </h2>
+                        <p className="text-gray-600 mb-8">
+                            {orderType === 'takeaway' 
+                                ? 'To place a takeaway order, please login to your account first.' 
+                                : 'To place an online delivery order, please login to your account first.'}
+                        </p>
+                        <div className="flex flex-col gap-4">
+                            <Button 
+                                className="w-full py-3 bg-primary text-secondary font-bold rounded-xl" 
+                                onClick={() => navigate(`/login?redirect=/checkout`)}
+                            >
+                                Login to Continue
+                            </Button>
+                            <Button 
+                                variant="outline" 
+                                className="w-full py-3 border-primary text-primary font-bold rounded-xl" 
+                                onClick={() => navigate('/')}
+                            >
+                                Return to Menu
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     if (items.length === 0) {
         return (
@@ -218,25 +322,41 @@ export function CheckoutPage() {
                         </div>
 
                         <form id="checkout-form" onSubmit={handleSubmit(onSubmit)} className="space-y-8">
-                            {/* Contact Details (Hidden for Dine-in if we only want Table #, but user mentioned receipt info) */}
+                            {/* Hidden input to properly track order type in form data */}
+                            <input type="hidden" {...register('type')} />
+
+                            {/* ─── CONTACT INFORMATION SECTION ───
+                                 REQUIRED FOR: TAKEAWAY & ONLINE orders
+                                 HIDDEN FOR: DINE-IN orders (table number only)
+                            */}
                             {orderType !== 'dinein' && (
                                 <AnimatedContent direction="vertical" className="bg-white p-8 rounded-3xl shadow-lg border border-gray-100">
-                                    <h3 className="text-xl font-bold text-secondary mb-6 flex items-center gap-2">
+                                    <h3 className="text-xl font-bold text-secondary mb-2 flex items-center gap-2">
                                         <Info className="text-primary" /> Contact Information
                                     </h3>
+                                    <p className="text-sm text-gray-600 mb-6">
+                                        {orderType === 'takeaway' 
+                                            ? '(Required for Takeaway pickup and order confirmation)' 
+                                            : '(Required for delivery and contact purposes)'}
+                                    </p>
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                         <div className="space-y-2">
-                                            <label className="text-sm font-bold text-gray-500">Full Name</label>
+                                            <label className="text-sm font-bold text-gray-500">Full Name *</label>
                                             <input {...register('receiverName')} className="w-full text-black p-4 bg-gray-50 border border-gray-100 rounded-xl focus:border-primary focus:outline-none" placeholder="John Doe" />
                                             {errors.receiverName && <p className="text-red-500 text-xs">{errors.receiverName.message}</p>}
                                         </div>
                                         <div className="space-y-2">
-                                            <label className="text-sm font-bold text-gray-500">Email Address</label>
-                                            <input {...register('email')} className="w-full text-black p-4 bg-gray-50 border border-gray-100 rounded-xl focus:border-primary focus:outline-none" placeholder="john@example.com" />
+                                            <label className="text-sm font-bold text-gray-500">Email Address * <span className="text-xs text-gray-400">(Not editable)</span></label>
+                                            <input 
+                                                {...register('email')} 
+                                                disabled 
+                                                className="w-full text-black p-4 bg-gray-100 border border-gray-200 rounded-xl cursor-not-allowed opacity-75" 
+                                                placeholder="john@example.com" 
+                                            />
                                             {errors.email && <p className="text-red-500 text-xs">{errors.email.message}</p>}
                                         </div>
                                         <div className="space-y-2 md:col-span-2">
-                                            <label className="text-sm font-bold text-gray-500">Phone Number</label>
+                                            <label className="text-sm font-bold text-gray-500">Phone Number *</label>
                                             <input { ...register('phoneNumber') } className="w-full text-black p-4 bg-gray-50 border border-gray-100 rounded-xl focus:border-primary focus:outline-none" placeholder="+92 300 1234567" />
                                             {errors.phoneNumber && <p className="text-red-500 text-xs">{errors.phoneNumber.message}</p>}
                                         </div>
@@ -244,37 +364,43 @@ export function CheckoutPage() {
                                 </AnimatedContent>
                             )}
 
-                            {/* Location Section / Dine-in Section */}
+                            {/* ─── ORDER TYPE SPECIFIC SECTION ───
+                                 ONLINE: Delivery map + Address Notes
+                                 TAKEAWAY: Pickup information
+                                 DINE-IN: Table number selection
+                            */}
                             <AnimatedContent delay={0.1} direction="vertical" distance={20} className="bg-white p-8 rounded-3xl shadow-lg border border-gray-100">
                                 {orderType === 'online' ? (
                                     <div className="space-y-6">
                                         <h3 className="text-xl font-bold text-secondary mb-2 flex items-center gap-2">
-                                            <MapPin className="text-primary" /> Delivery Location
+                                            <MapPin className="text-primary" /> Delivery Location *
                                         </h3>
+                                        <p className="text-sm text-gray-600">Please select your delivery address on the map</p>
                                         <DeliveryMap />
                                         <div className="space-y-2">
                                             <label className="text-sm font-bold text-gray-500">Order Notes / Address Details</label>
                                             <textarea
                                                 {...register('addressNotes')}
                                                 className="w-full p-4 bg-gray-50 text-black border border-gray-100 rounded-xl focus:border-primary focus:outline-none min-h-[100px]"
-                                                placeholder="e.g. Near Blue Mosque, 2nd floor... "
+                                                placeholder="e.g. Near Blue Mosque, 2nd floor, ring the bell at gate... "
                                             />
                                         </div>
                                     </div>
                                 ) : orderType === 'takeaway' ? (
-                                    <div className="text-center py-6">
-                                        <ShoppingBag size={48} className="mx-auto text-primary mb-4" />
+                                    <div className="text-center py-8">
+                                        <ShoppingBag size={56} className="mx-auto text-primary mb-4" />
                                         <h3 className="text-xl font-bold text-secondary mb-2">Self Pickup</h3>
-                                        <p className="text-gray-500">Your order will be ready for pickup at our main branch.</p>
+                                        <p className="text-gray-600">Your order will be ready for pickup at our main branch.<br /> <span className="text-sm font-semibold">Expected time: 30-45 minutes from order placement</span></p>
                                     </div>
                                 ) : (
                                     <div className="space-y-6">
-                                         <h3 className="text-xl font-bold text-secondary mb-2 flex items-center gap-2">
+                                        <h3 className="text-xl font-bold text-secondary mb-2 flex items-center gap-2">
                                             <Utensils className="text-primary" /> Table Details
                                         </h3>
+                                        <p className="text-sm text-gray-600">Enter your table number (or ask staff if unsure)</p>
                                         <div className="space-y-2">
-                                            <label className="text-sm font-bold text-gray-500">Table Number</label>
-                                            <input {...register('tableNumber')} className="w-full p-4 bg-gray-50 text-black border border-gray-100 rounded-xl focus:border-primary focus:outline-none" placeholder="e.g. T-01" />
+                                            <label className="text-sm font-bold text-gray-500">Table Number *</label>
+                                            <input {...register('tableNumber')} className="w-full p-4 bg-gray-50 text-black border border-gray-100 rounded-xl focus:border-primary focus:outline-none" placeholder="e.g. T-01, T-02, or A-1" />
                                             {errors.tableNumber && <p className="text-red-500 text-xs">{errors.tableNumber.message}</p>}
                                         </div>
                                     </div>

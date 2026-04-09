@@ -5,8 +5,8 @@ import * as z from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-// import { useCartStore } from '../../store/cartStore';
-import { useCartStore } from '@/store/cartStore';
+import { useCartStore } from '@/stores/useCartStore';
+import { useOrderTypeStore } from '@/stores/useOrderTypeStore';
 import toast from 'react-hot-toast';
 import { Loader2, ShieldCheck, CreditCard, Banknote, ShoppingBag } from 'lucide-react';
 
@@ -14,9 +14,10 @@ import { Loader2, ShieldCheck, CreditCard, Banknote, ShoppingBag } from 'lucide-
 const checkoutSchema = z.object({
   customerName: z.string().min(2, 'Name must be at least 2 characters'),
   phone: z.string().regex(/^\+?[1-9]\d{1,14}$/, 'Please enter a valid phone number'),
-  street: z.string().min(5, 'Street address is required'),
-  city: z.string().min(2, 'City is required'),
-  zipCode: z.string().min(4, 'Valid zip code is required'),
+  tableNumber: z.string().optional(),
+  street: z.string().optional(),
+  city: z.string().optional(),
+  zipCode: z.string().optional(),
   paymentMethod: z.enum(['cod', 'card'], {
     message: 'Please select a payment method',
   }),
@@ -26,7 +27,8 @@ type CheckoutFormData = z.infer<typeof checkoutSchema>;
 
 // ─── 2. Component Implementation ───────────────────────────────────────────────
 export const CheckoutForm: React.FC = () => {
-  const { cart, getTotalPrice, clearCart } = useCartStore();
+  const { items, calculatePricing, clearCart } = useCartStore();
+  const { orderType } = useOrderTypeStore();
   const navigate = useNavigate();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -43,14 +45,12 @@ export const CheckoutForm: React.FC = () => {
   const selectedPaymentMethod = watch('paymentMethod');
 
   // ─── Financial Calculations
-  const subTotal = getTotalPrice();
-  const tax = subTotal * 0.08;
-  const deliveryFee = subTotal >= 30 ? 0 : 3.99;
-  const grandTotal = subTotal + tax + deliveryFee;
+  const { subtotal, tax, deliveryFee, total: grandTotal } = calculatePricing();
+  const subTotal = subtotal;
 
   // ─── 3. Submission / Payload Logic ───────────────────────────────────────────
   const onSubmit = async (data: CheckoutFormData) => {
-    if (cart.length === 0) {
+    if (items.length === 0) {
       toast.error('Your cart is empty');
       return;
     }
@@ -61,24 +61,28 @@ export const CheckoutForm: React.FC = () => {
       // Generate ACID Idempotency Key exactly at submission
       const idempotencyKey = uuidv4();
 
-      // Construct exact payload for backend (Omit orderId, status, timestamp)
+      // Construct exact payload for backend
       const payload = {
-        orderCode: idempotencyKey.split('-')[0].toUpperCase(), // Short visual code
-        items: cart.map(item => ({
+        orderCode: idempotencyKey.split('-')[0].toUpperCase(),
+        items: items.map(item => ({
           menuItemId: item.id || (item as any)._id,
           quantity: item.quantity,
         })),
+        orderType: orderType || 'online',
+        tableNumber: data.tableNumber,
+        customerName: data.customerName,
+        phone: data.phone,
         deliveryAddress: {
-          street: data.street,
-          city: data.city,
-          state: 'N/A', // Assuming backend schema allows default or explicit state
-          zipCode: data.zipCode,
+          street: data.street || 'N/A (Dine-In/Takeaway)',
+          city: data.city || 'N/A',
+          state: 'N/A',
+          zipCode: data.zipCode || '0000',
         },
-        paymentMethod: data.paymentMethod === 'cod' ? 'cash_on_delivery' : 'card',
-        restaurantId: localStorage.getItem('tenantId') || 'DEFAULT', // Multi-tenant safeguard
+        paymentMethod: data.paymentMethod === 'cod' ? 'COD' : 'STRIPE', // Use backend enums
+        restaurantId: localStorage.getItem('tenantId') || 'DEFAULT',
       };
 
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
       const endpoint = data.paymentMethod === 'card' ? '/orders/stripe-checkout' : '/orders';
 
       const response = await axios.post(`${API_URL}${endpoint}`, payload, {
@@ -107,7 +111,7 @@ export const CheckoutForm: React.FC = () => {
     }
   };
 
-  if (cart.length === 0) {
+  if (items.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center p-12 bg-white rounded-2xl shadow-sm border border-gray-100">
         <ShoppingBag className="w-16 h-16 text-gray-300 mb-4" />
@@ -157,40 +161,59 @@ export const CheckoutForm: React.FC = () => {
               </div>
             </div>
 
-            {/* Delivery Address */}
-            <div className="space-y-4">
-              <h3 className="text-sm font-bold text-gray-900 uppercase tracking-widest border-b pb-2">Delivery Address</h3>
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Street Address</label>
-                <input
-                  {...register('street')}
-                  className={`w-full px-4 py-2.5 rounded-xl border ${errors.street ? 'border-red-500 focus:ring-red-500' : 'border-gray-200 focus:ring-indigo-500'} focus:outline-none focus:ring-2 transition-all bg-gray-50/50`}
-                  placeholder="123 Main St, Apt 4B"
-                />
-                {errors.street && <p className="text-red-500 text-xs mt-1.5 font-medium">{errors.street.message}</p>}
+            {/* Dine-In Details - Only show for Dine-In */}
+            {orderType === 'dinein' && (
+              <div className="space-y-4">
+                <h3 className="text-sm font-bold text-gray-900 uppercase tracking-widest border-b pb-2">Dine-In Details</h3>
+                <div className="bg-indigo-50/50 p-4 rounded-2xl border border-indigo-100">
+                  <label className="block text-xs font-semibold text-indigo-700 mb-1">Table Number</label>
+                  <input
+                    {...register('tableNumber')}
+                    className={`w-full px-4 py-2.5 rounded-xl border ${errors.tableNumber ? 'border-red-500' : 'border-indigo-200'} focus:ring-indigo-500 focus:outline-none focus:ring-2 transition-all bg-white`}
+                    placeholder="e.g., Table 5"
+                  />
+                  {errors.tableNumber && <p className="text-red-500 text-xs mt-1.5 font-medium">{errors.tableNumber.message}</p>}
+                  <p className="text-[10px] text-indigo-500 mt-2 font-medium italic">Our staff will bring your order directly to this table.</p>
+                </div>
               </div>
+            )}
 
-              <div className="grid grid-cols-2 gap-4">
+            {/* Delivery Address - Only show for Online Delivery */}
+            {orderType === 'online' && (
+              <div className="space-y-4">
+                <h3 className="text-sm font-bold text-gray-900 uppercase tracking-widest border-b pb-2">Delivery Address</h3>
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">City</label>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">Street Address</label>
                   <input
-                    {...register('city')}
-                    className={`w-full px-4 py-2.5 rounded-xl border ${errors.city ? 'border-red-500 focus:ring-red-500' : 'border-gray-200 focus:ring-indigo-500'} focus:outline-none focus:ring-2 transition-all bg-gray-50/50`}
-                    placeholder="New York"
+                    {...register('street')}
+                    className={`w-full px-4 py-2.5 rounded-xl border ${errors.street ? 'border-red-500 focus:ring-red-500' : 'border-gray-200 focus:ring-indigo-500'} focus:outline-none focus:ring-2 transition-all bg-gray-50/50`}
+                    placeholder="123 Main St, Apt 4B"
                   />
-                  {errors.city && <p className="text-red-500 text-xs mt-1.5 font-medium">{errors.city.message}</p>}
+                  {errors.street && <p className="text-red-500 text-xs mt-1.5 font-medium">{errors.street.message}</p>}
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">Zip Code</label>
-                  <input
-                    {...register('zipCode')}
-                    className={`w-full px-4 py-2.5 rounded-xl border ${errors.zipCode ? 'border-red-500 focus:ring-red-500' : 'border-gray-200 focus:ring-indigo-500'} focus:outline-none focus:ring-2 transition-all bg-gray-50/50`}
-                    placeholder="10001"
-                  />
-                  {errors.zipCode && <p className="text-red-500 text-xs mt-1.5 font-medium">{errors.zipCode.message}</p>}
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">City</label>
+                    <input
+                      {...register('city')}
+                      className={`w-full px-4 py-2.5 rounded-xl border ${errors.city ? 'border-red-500 focus:ring-red-500' : 'border-gray-200 focus:ring-indigo-500'} focus:outline-none focus:ring-2 transition-all bg-gray-50/50`}
+                      placeholder="New York"
+                    />
+                    {errors.city && <p className="text-red-500 text-xs mt-1.5 font-medium">{errors.city.message}</p>}
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">Zip Code</label>
+                    <input
+                      {...register('zipCode')}
+                      className={`w-full px-4 py-2.5 rounded-xl border ${errors.zipCode ? 'border-red-500 focus:ring-red-500' : 'border-gray-200 focus:ring-indigo-500'} focus:outline-none focus:ring-2 transition-all bg-gray-50/50`}
+                      placeholder="10001"
+                    />
+                    {errors.zipCode && <p className="text-red-500 text-xs mt-1.5 font-medium">{errors.zipCode.message}</p>}
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             {/* Payment Method */}
             <div className="space-y-4">
@@ -220,11 +243,11 @@ export const CheckoutForm: React.FC = () => {
             <h3 className="text-lg font-black text-gray-900 mb-6">Order Summary</h3>
 
             <div className="space-y-4 mb-6 max-h-64 overflow-y-auto no-scrollbar pr-2">
-              {cart.map((item, idx) => (
+              {items.map((item, idx) => (
                 <div key={`${item.id}-${idx}`} className="flex justify-between items-center text-sm">
                   <div className="flex items-center gap-3 flex-1 min-w-0">
                     <div className="w-10 h-10 rounded-lg bg-gray-200 flex-shrink-0 overflow-hidden">
-                      <img src={item.images[0] || 'https://via.placeholder.com/150'} alt={item.name} className="w-full h-full object-cover" />
+                      <img src={(item as any).images?.[0] || item.image || 'https://via.placeholder.com/150'} alt={item.name} className="w-full h-full object-cover" />
                     </div>
                     <div className="truncate pr-4">
                       <p className="font-semibold text-gray-900 truncate">{item.name}</p>
@@ -242,13 +265,15 @@ export const CheckoutForm: React.FC = () => {
                 <span className="font-semibold text-gray-900">${subTotal.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-gray-600">
-                <span>Tax (8%)</span>
+                <span>Tax (15%)</span>
                 <span className="font-semibold text-gray-900">${tax.toFixed(2)}</span>
               </div>
-              <div className="flex justify-between text-gray-600">
-                <span>Delivery Fee</span>
-                <span className="font-semibold text-gray-900">{deliveryFee === 0 ? <span className="text-green-600 font-bold uppercase text-[10px] bg-green-100 px-2 py-0.5 rounded-full">Free</span> : `$${deliveryFee.toFixed(2)}`}</span>
-              </div>
+              {orderType === 'online' && (
+                <div className="flex justify-between text-gray-600">
+                  <span>Delivery Fee</span>
+                  <span className="font-semibold text-gray-900">{deliveryFee === 0 ? <span className="text-green-600 font-bold uppercase text-[10px] bg-green-100 px-2 py-0.5 rounded-full">Free</span> : `$${deliveryFee.toFixed(2)}`}</span>
+                </div>
+              )}
             </div>
 
             <div className="flex justify-between py-6">

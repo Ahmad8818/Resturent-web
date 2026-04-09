@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Star, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useProductStore } from '@/store/productStore';
+import { useProductStore } from '@/stores/useProductStore';
 import toast from 'react-hot-toast';
 
 const reviewSchema = z.object({

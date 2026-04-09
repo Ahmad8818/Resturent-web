@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShoppingCart, Star, StarHalf } from 'lucide-react';
-import { Product } from '@/utils/dummyProducts';
+import { Product } from '@/data/dummyProducts';
 import { Button } from '@/components/ui/button';
 import { useCartStore } from '@/stores/useCartStore';
 import toast from 'react-hot-toast';

@@ -6,6 +6,7 @@ import { CheckCircle2, Package, Truck, Utensils, Clock, ChevronLeft, RefreshCw, 
 import AnimatedContent from '@/components/common/animated-content';
 import { ReceiptModal, ReceiptData } from '@/components/common/ReceiptModal';
 import { getOrderById } from '@/config/api';
+import { useOrderTypeStore } from '@/stores/useOrderTypeStore';
 
 const statusSteps: { status: OrderStatus; label: string; icon: any }[] = [
     { status: 'accepted', label: 'Accepted', icon: CheckCircle2 },
@@ -22,6 +23,7 @@ export function OrderTracking() {
     const [showReceipt, setShowReceipt] = useState(false);
     const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
     const navigate = useNavigate();
+    const { clearOrderType, setPopupOpen } = useOrderTypeStore();
 
     useEffect(() => {
         if (id) {
@@ -77,11 +79,14 @@ export function OrderTracking() {
     useEffect(() => {
         if (status === 'delivered') {
             const timer = setTimeout(() => {
+                // Clear order type and show popup on home page
+                clearOrderType();
+                setPopupOpen(true);
                 navigate('/');
             }, 3000); // 3 seconds delay
             return () => clearTimeout(timer);
         }
-    }, [status, navigate]);
+    }, [status, navigate, clearOrderType, setPopupOpen]);
 
     const handleManualRefresh = async () => {
         setIsRefreshing(true);
@@ -95,12 +100,21 @@ export function OrderTracking() {
     return (
         <div className="pt-32 pb-20 bg-gray-50 min-h-screen">
             <div className="container mx-auto px-6 max-w-4xl">
-                <button
-                    onClick={() => navigate('/')}
-                    className="flex items-center gap-2 text-gray-500 hover:text-primary transition-colors mb-8"
-                >
-                    <ChevronLeft size={20} /> Back to Home
-                </button>
+                <div className="flex items-center gap-4 mb-8">
+                    <button
+                        onClick={() => navigate('/order-status')}
+                        className="flex items-center gap-2 text-gray-500 hover:text-primary transition-colors"
+                    >
+                        <ChevronLeft size={20} /> Back to Orders
+                    </button>
+                    <span className="text-gray-300">|</span>
+                    <button
+                        onClick={() => navigate('/')}
+                        className="flex items-center gap-2 text-gray-500 hover:text-primary transition-colors"
+                    >
+                        <ChevronLeft size={20} /> Home
+                    </button>
+                </div>
 
                 <AnimatedContent direction="vertical" className="bg-white p-10 rounded-3xl shadow-xl border border-gray-100 text-center">
                     <Clock className="mx-auto text-primary mb-6" size={48} />

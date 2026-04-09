@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ShoppingCart } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { motion } from 'framer-motion';
 import { useCartStore } from '@/stores/useCartStore';
 import { IMenuItem } from '@/types/menu';
 import AnimatedContent from './animated-content';
@@ -37,64 +38,97 @@ export function MenuCard({ item, index = 0 }: MenuCardProps) {
         <AnimatedContent
             distance={20}
             delay={(index % 3) * 0.1}
-            className="bg-white rounded-3xl overflow-hidden group shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.12)] transition-all duration-300 relative border border-gray-100 flex flex-col h-full"
+            className="perspective"
         >
-            <Link to={`/product/${item._id}`} className="block relative">
-                <div className="aspect-[4/3] bg-gray-50 relative overflow-hidden flex items-center justify-center p-8">
-                    <img
-                        src={item.image?.url}
-                        alt={item.name}
-                        className="w-full h-full object-contain drop-shadow-xl group-hover:scale-110 transition-transform duration-700 ease-out"
-                    />
+            <motion.div
+                whileHover={{ y: -8, rotateX: 5 }}
+                whileTap={{ scale: 0.98 }}
+                transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                className="bg-gradient-to-br from-white via-gray-50 to-gray-100 rounded-3xl overflow-hidden group shadow-lg hover:shadow-2xl transition-all duration-400 relative border border-gray-200/50 flex flex-col h-full card-lift will-change-transform"
+            >
+                <Link to={`/product/${item._id}`} className="block relative">
+                    <div className="aspect-[4/3] bg-gradient-to-br from-gray-100 to-gray-50 relative overflow-hidden flex items-center justify-center p-8 perspective-card">
+                        {/* Background glow effect */}
+                        <div className="absolute inset-0 bg-gradient-to-br from-primary/10 to-accent/10 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+                        
+                        <motion.img
+                            src={item.image?.url}
+                            alt={item.name}
+                            whileHover={{ scale: 1.15, rotate: 3 }}
+                            transition={{ duration: 0.6, ease: "easeOut" }}
+                            className="w-full h-full object-contain drop-shadow-xl relative z-10 will-change-transform"
+                        />
 
-                    {/* Status Badges */}
-                    <div className="absolute top-4 left-4 flex flex-col gap-2">
-                        {item.isVegetarian && (
-                            <span className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider shadow-sm flex items-center gap-1">
-                                <span className="w-2 h-2 rounded-full bg-green-500"></span>
-                                Veg
-                            </span>
-                        )}
-                        {item.isDeal && (
-                            <span className="bg-red-100 text-red-700 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider shadow-sm flex items-center gap-1">
-                                <span className="w-2 h-2 rounded-full bg-red-500"></span>
-                                Deal
-                            </span>
-                        )}
-                    </div>
-                </div>
-            </Link>
-
-            <div className="p-6 flex flex-col flex-grow">
-                <div className="flex justify-between items-start mb-2 gap-4">
-                    <Link to={`/product/${item._id}`}>
-                        <h4 className="text-xl font-bold font-heading text-secondary group-hover:text-primary transition-colors line-clamp-1">{item.name}</h4>
-                    </Link>
-                </div>
-
-                <p className="text-gray-500 text-sm mb-6 line-clamp-2 leading-relaxed flex-grow">
-                    {item.description}
-                </p>
-
-                <div className="flex items-center justify-between pt-4 border-t border-gray-100">
-                    <div className="flex flex-col">
-                        <span className="text-sm text-gray-400 font-medium">Price</span>
-                        <div className="flex items-center gap-2">
-                            <span className="text-2xl font-bold text-secondary font-heading">${displayPrice.toFixed(2)}</span>
-                            {originalPrice && (
-                                <span className="text-sm text-gray-400 line-through">${originalPrice.toFixed(2)}</span>
+                        {/* Status Badges with glassmorphism */}
+                        <div className="absolute top-4 left-4 flex flex-col gap-2 z-20">
+                            {item.isVegetarian && (
+                                <motion.span 
+                                    initial={{ opacity: 0, y: -10 }}
+                                    whileHover={{ opacity: 1, y: 0 }}
+                                    className="glass bg-green-500/20 border-green-400/30 text-green-600 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider shadow-lg flex items-center gap-1"
+                                >
+                                    <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
+                                    Veg
+                                </motion.span>
+                            )}
+                            {item.isDeal && (
+                                <motion.span 
+                                    initial={{ opacity: 0, y: -10 }}
+                                    whileHover={{ opacity: 1, y: 0 }}
+                                    className="glass bg-red-500/20 border-red-400/30 text-red-600 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider shadow-lg flex items-center gap-1"
+                                >
+                                    <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
+                                    Deal
+                                </motion.span>
                             )}
                         </div>
                     </div>
-                    <button
-                        onClick={handleAddToCart}
-                        className="w-12 h-12 rounded-full bg-secondary text-white flex items-center justify-center hover:bg-primary transition-colors hover:shadow-lg hover:shadow-primary/30 active:scale-95"
-                        aria-label="Add to cart"
-                    >
-                        <ShoppingCart size={20} className={item.isAvailable ? '' : 'opacity-50'} />
-                    </button>
+                </Link>
+
+                <div className="p-6 flex flex-col flex-grow bg-gradient-to-b from-white to-gray-50/50">
+                    <div className="flex justify-between items-start mb-2 gap-4">
+                        <Link to={`/product/${item._id}`}>
+                            <motion.h4 
+                                whileHover={{ x: 4 }}
+                                className="text-xl font-bold font-heading text-secondary group-hover:text-primary transition-colors line-clamp-1 will-change-transform"
+                            >
+                                {item.name}
+                            </motion.h4>
+                        </Link>
+                    </div>
+
+                    <p className="text-gray-500 text-sm mb-6 line-clamp-2 leading-relaxed flex-grow">
+                        {item.description}
+                    </p>
+
+                    <div className="flex items-center justify-between pt-4 border-t border-gray-200/50">
+                        <div className="flex flex-col">
+                            <span className="text-sm text-gray-400 font-medium">Price</span>
+                            <div className="flex items-center gap-2">
+                                <motion.span 
+                                    initial={{ opacity: 0 }}
+                                    whileInView={{ opacity: 1 }}
+                                    className="text-2xl font-bold text-secondary font-heading"
+                                >
+                                    ${displayPrice.toFixed(2)}
+                                </motion.span>
+                                {originalPrice && (
+                                    <span className="text-sm text-gray-400 line-through">${originalPrice.toFixed(2)}</span>
+                                )}
+                            </div>
+                        </div>
+                        <motion.button
+                            whileHover={{ scale: 1.1 }}
+                            whileTap={{ scale: 0.85 }}
+                            onClick={handleAddToCart}
+                            className="w-12 h-12 rounded-full bg-gradient-to-br from-secondary to-secondary/80 text-white flex items-center justify-center hover:from-primary hover:to-orange-500 transition-all duration-300 shadow-lg hover:shadow-xl hover:shadow-primary/30 active:scale-95"
+                            aria-label="Add to cart"
+                        >
+                            <ShoppingCart size={20} className={item.isAvailable ? '' : 'opacity-50'} />
+                        </motion.button>
+                    </div>
                 </div>
-            </div>
+            </motion.div>
         </AnimatedContent>
     );
 }

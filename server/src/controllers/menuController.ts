@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import asyncHandler from '../utils/asyncHandler';
 import AppError from '../utils/AppError';
 import MenuItemModel from '../models/MenuItem';
+import RestaurantModel from '../models/Restaurant';
 import ApiFeatures from '../utils/apiFeatures';
 import { uploadImage, deleteImage } from '../services/cloudinaryService';
 
@@ -82,6 +83,12 @@ export const getMenuItem = asyncHandler(async (req: Request, res: Response, next
 export const createMenuItem = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     if (!req.file) return next(new AppError('Item image is required.', 400));
 
+    // Get restaurant owned by authenticated admin
+    const restaurant = await RestaurantModel.findOne({ owner: req.user?._id });
+    if (!restaurant) {
+        return next(new AppError('No restaurant found for this admin. Please contact support.', 404));
+    }
+
     const uploadResult = await uploadImage(req.file.buffer, 'restaurant/menu');
 
     // Parse arrays sent as JSON strings from form-data
@@ -92,7 +99,7 @@ export const createMenuItem = asyncHandler(async (req: Request, res: Response, n
         try { req.body.tags = JSON.parse(req.body.tags); } catch { req.body.tags = []; }
     }
 
-    const item = await MenuItemModel.create({ ...req.body, image: uploadResult });
+    const item = await MenuItemModel.create({ ...req.body, image: uploadResult, restaurant: restaurant._id });
     res.status(201).json({
         success: true,
         message: 'Menu item created successfully.',

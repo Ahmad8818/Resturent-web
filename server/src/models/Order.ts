@@ -32,8 +32,12 @@ export type PaymentStatus = 'pending' | 'paid' | 'failed';
 export interface IOrder extends Document {
     _id: Types.ObjectId;
     orderCode: string;
-    user: Types.ObjectId;
-    restaurant: Types.ObjectId; // Switched to ObjectId Ref for SaaS
+    user?: Types.ObjectId;  // Optional for guest dine-in orders
+    restaurant: Types.ObjectId;
+    orderType: 'dinein' | 'takeaway' | 'online';
+    tableNumber?: string;
+    customerName?: string;
+    phone?: string;
     items: IOrderItem[];
     deliveryAddress: IDeliveryAddress;
     paymentMethod: PaymentMethod;
@@ -95,7 +99,7 @@ const orderSchema = new Schema<IOrder>(
         user: {
             type: Schema.Types.ObjectId,
             ref: 'ResturentUser',
-            required: [true, 'Order must belong to a user'],
+            required: false,  // Optional for guest dine-in orders
         },
         restaurant: {
             type: Schema.Types.ObjectId,
@@ -109,6 +113,24 @@ const orderSchema = new Schema<IOrder>(
                 validator: (items: IOrderItem[]) => items.length > 0,
                 message: 'Order must contain at least one item',
             },
+        },
+        orderType: {
+            type: String,
+            enum: ['dinein', 'takeaway', 'online'],
+            required: [true, 'Order type is required'],
+            default: 'online',
+        },
+        tableNumber: {
+            type: String,
+            required: false,
+        },
+        customerName: {
+            type: String,
+            required: false,
+        },
+        phone: {
+            type: String,
+            required: false,
         },
         deliveryAddress: {
             type: deliveryAddressSchema,

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { CartItem, PricingBreakdown } from '@/types/order';
+import { useOrderTypeStore } from './useOrderTypeStore';
 
 interface CartStore {
     items: CartItem[];
@@ -15,7 +16,7 @@ interface CartStore {
 }
 
 const TAX_RATE = 0.15; // 15%
-const DELIVERY_FEE = 5.00;
+const ONLINE_DELIVERY_FEE = 3.00; // Flat $3 delivery fee for online orders
 
 export const useCartStore = create<CartStore>()(
     persist(
@@ -56,23 +57,29 @@ export const useCartStore = create<CartStore>()(
 
             calculatePricing: () => {
                 const items = get().items;
+                const orderType = useOrderTypeStore.getState().orderType;
+                
                 const subtotal = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
                 const tax = subtotal * TAX_RATE;
-                const discount = 0; // Logic for coupons can be added here
-                const total = subtotal + tax + DELIVERY_FEE - discount;
+                
+                // Flat $3 delivery fee for online orders only, free for dinein/takeaway
+                const deliveryFee = orderType === 'online' ? ONLINE_DELIVERY_FEE : 0;
+                
+                const discount = 0; 
+                const total = subtotal + tax + deliveryFee - discount;
 
-                console.log('[Pricing] Intermediate Steps:', {
+                console.log('[Pricing] Order-Type Logic:', {
+                    type: orderType,
                     subtotal,
                     tax: tax.toFixed(2),
-                    delivery: DELIVERY_FEE,
-                    discount,
-                    grandTotal: total.toFixed(2)
+                    delivery: deliveryFee.toFixed(2),
+                    total: total.toFixed(2)
                 });
 
                 return {
                     subtotal,
                     tax,
-                    deliveryFee: DELIVERY_FEE,
+                    deliveryFee,
                     discount,
                     total
                 };

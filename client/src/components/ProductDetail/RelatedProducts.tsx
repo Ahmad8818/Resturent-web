@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { DUMMY_PRODUCTS } from '@/utils/dummyProducts';
+import { DUMMY_PRODUCTS } from '@/data/dummyProducts';
 import { ChevronRight, Plus } from 'lucide-react';
 import { motion } from 'framer-motion';
 

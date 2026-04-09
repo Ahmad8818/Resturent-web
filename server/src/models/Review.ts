@@ -43,13 +43,14 @@ const reviewSchema = new Schema<IReview>(
 reviewSchema.index({ user: 1, menuItem: 1 }, { unique: true });
 
 // ─── Populate user on query ───────────────────────────────────────────────────
-reviewSchema.pre(/^find/, function (next) {
-    (this as mongoose.Query<IReview[], IReview>).populate({
-        path: 'user',
-        select: 'name avatar',
-    });
-    next();
-});
+// Note: Populate is handled in controllers to avoid circular dependency issues
+// reviewSchema.pre(/^find/, function (next) {
+//     (this as mongoose.Query<IReview[], IReview>).populate({
+//         path: 'user',
+//         select: 'name avatar email',
+//     });
+//     next();
+// });
 
 // ─── Post-save: recalculate ratings on MenuItem ───────────────────────────────
 reviewSchema.post<IReview>('save', async function () {
@@ -66,5 +67,5 @@ reviewSchema.post(
     },
 );
 
-const ReviewModel = mongoose.model<IReview>('ResturentReview', reviewSchema);
+const ReviewModel = mongoose.model<IReview>('Review', reviewSchema);
 export default ReviewModel;

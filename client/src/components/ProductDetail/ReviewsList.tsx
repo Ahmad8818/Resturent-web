@@ -1,6 +1,6 @@
 import React from 'react';
 import { Star, MessageSquare } from 'lucide-react';
-import { Review } from '@/utils/dummyProducts';
+import { Review } from '@/data/dummyProducts';
 
 interface ReviewsListProps {
     reviews: Review[];
