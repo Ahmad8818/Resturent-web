@@ -14,6 +14,7 @@ export interface IMenuItem {
   isVegetarian: boolean;
   averageRating: number;
   ratingsQuantity: number;
+  stock?: number;
   isAvailable: boolean;
   featured: boolean;
   isDeal: boolean;

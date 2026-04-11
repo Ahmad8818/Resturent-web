@@ -19,6 +19,7 @@ interface ProductFormData {
   isDeal: boolean;
   dealPrice?: number;
   spicy?: 'low' | 'medium' | 'high' | '';
+  stock: number;
 }
 
 interface AddProductModalProps {
@@ -40,6 +41,7 @@ const INITIAL_FORM_DATA: ProductFormData = {
   isDeal: false,
   dealPrice: 0,
   spicy: '',
+  stock: 9999,
 };
 
 export const AddProductModal: React.FC<AddProductModalProps> = ({ isOpen, onClose, product }) => {
@@ -69,6 +71,7 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({ isOpen, onClos
         isDeal: product.isDeal || false,
         dealPrice: product.dealPrice || 0,
         spicy: product.spicy || '',
+        stock: product.stock !== undefined ? product.stock : 9999,
       });
       setImagePreview(product.image.url);
     } else {
@@ -116,6 +119,7 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({ isOpen, onClos
     submitData.append('category', formData.category);
     submitData.append('isVegetarian', String(formData.isVegetarian));
     submitData.append('preparationTime', String(formData.preparationTime));
+    submitData.append('stock', String(formData.stock));
     submitData.append('isAvailable', String(formData.isAvailable));
     submitData.append('featured', String(formData.featured));
     submitData.append('isDeal', String(formData.isDeal));
@@ -235,6 +239,18 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({ isOpen, onClos
                   type="number"
                   name="preparationTime"
                   value={formData.preparationTime}
+                  onChange={handleInputChange}
+                  min="0"
+                  className="w-full px-4 py-2.5 bg-[#1A1F2C]/50 border border-white/10 rounded-lg text-white outline-none focus:border-indigo-500/50"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-sm font-semibold text-gray-300">Stock Limit</label>
+                <input
+                  type="number"
+                  name="stock"
+                  value={formData.stock}
                   onChange={handleInputChange}
                   min="0"
                   className="w-full px-4 py-2.5 bg-[#1A1F2C]/50 border border-white/10 rounded-lg text-white outline-none focus:border-indigo-500/50"

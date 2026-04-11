@@ -14,10 +14,12 @@ import categoryRoutes from './routes/categoryRoutes';
 import menuRoutes from './routes/menuRoutes';
 import reviewRoutes from './routes/reviewRoutes';
 import bookingRoutes from './routes/bookingRoutes';
+import branchRoutes from './routes/branchRoutes';
 import chefRoutes from './routes/chefRoutes';
 import createOrderRouter from './routes/orderRoutes';
 import userRoutes from './routes/userRoutes';
 import tableRoutes from './routes/tableRoutes';
+import attachBranch from './middleware/attachBranch';
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════════
@@ -98,6 +100,10 @@ export const createApp = () => {
     // Parse cookies for authenticated requests
     app.use(cookieParser());
 
+    // ─── Attach Branch Context (Centralized Tenancy) ──────────────────────────
+    // Resolves branchId from headers, body, or defaults
+    app.use(attachBranch);
+
     // ─── Logger (Morgan - development only) ───────────────────────────────────
     // Log HTTP requests in development
     if (process.env.NODE_ENV === 'development') {
@@ -142,6 +148,7 @@ export const createApp = () => {
     app.use('/api/menu', menuRoutes);
     app.use('/api/reviews', reviewRoutes);
     app.use('/api/orders', createOrderRouter());
+    app.use('/api/branches', branchRoutes);
     app.use('/api/bookings', bookingRoutes);
     app.use('/api/chefs', chefRoutes);
     app.use('/api/tables', tableRoutes);

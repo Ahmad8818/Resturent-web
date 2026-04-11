@@ -15,8 +15,13 @@ import { ChefsView } from './pages/ChefsView';
 import { CategoriesView } from './pages/CategoriesView';
 import { BookingsView } from './pages/BookingsView';
 import { BookingManagementView } from './pages/BookingManagementView';
+import { BranchesView } from './pages/BranchesView';
 import { CustomersView } from './pages/CustomersView';
 import { ReviewsView } from './pages/ReviewsView';
+import { KitchenView } from './pages/KitchenView';
+import { WaiterView } from './pages/WaiterView';
+import { DeliveryView } from './pages/DeliveryView';
+import { StaffManagementView } from './pages/StaffManagementView';
 import { GenericConstructionView } from './pages/PlaceholderViews';
 import SignupPage from './pages/SignupPage';
 import AccountPage from './pages/AccountPage';
@@ -48,8 +53,13 @@ const DashboardLayout = () => {
       case 'categories': return <CategoriesView />;
       case 'bookings': return <BookingsView />;
       case 'booking-management': return <BookingManagementView />;
+      case 'branches': return <BranchesView />;
       case 'customers': return <CustomersView />;
       case 'reviews': return <ReviewsView />;
+      case 'kitchen': return <KitchenView />;
+      case 'waiter': return <WaiterView />;
+      case 'delivery': return <DeliveryView />;
+      case 'staff': return <StaffManagementView />;
       case 'settings': return <GenericConstructionView title="Settings" icon={Settings} description="Configure restaurant hours, payment gateways, tax rates, and administrative roles." />;
       default: return <DashboardView />;
     }

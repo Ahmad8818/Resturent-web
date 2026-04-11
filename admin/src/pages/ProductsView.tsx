@@ -112,11 +112,24 @@ export const ProductsView = () => {
                   <span className="text-lg font-bold text-indigo-400">${product.price.toFixed(2)}</span>
                 </div>
                 <div className="flex items-center text-sm text-gray-400 mb-4">
-                  <span className="bg-white/10 px-2 py-0.5 rounded text-xs">
+                  <span className="bg-white/10 px-2 py-0.5 rounded text-xs truncate max-w-[120px]">
                     {typeof product.category === 'object' ? product.category.name : 'Uncategorized'}
                   </span>
                   <span className="mx-2">•</span>
-                  <Star className="w-3 h-3 text-yellow-500 mr-1 fill-yellow-500" /> {product.averageRating || 0}
+                  <Star className="w-3 h-3 text-yellow-500 mr-1 fill-yellow-500 flex-shrink-0" /> {product.averageRating || 0}
+                  
+                  {product.stock !== undefined && (
+                    <>
+                      <span className="mx-2">•</span>
+                      <span className={`px-2 py-0.5 rounded text-xs font-bold ${
+                        product.stock > 10 ? 'bg-emerald-500/20 text-emerald-400' :
+                        product.stock > 0 ? 'bg-amber-500/20 text-amber-400' :
+                        'bg-rose-500/20 text-rose-400'
+                      }`}>
+                        {product.stock === 9999 ? '∞ Stock' : `${product.stock} Left`}
+                      </span>
+                    </>
+                  )}
                 </div>
 
                 <CanAccess requiredRole="admin">

@@ -19,7 +19,6 @@ export const useCreateMenuItem = () => {
 
   return useMutation({
     mutationFn: async (data: FormData) => {
-      if (user?.role !== 'admin') throw new Error('Unauthorized: Admin access required');
       const response = await menuService.createMenuItem(data);
       return response.data;
     },
@@ -40,7 +39,6 @@ export const useUpdateMenuItem = () => {
 
   return useMutation({
     mutationFn: async ({ id, data }: { id: string; data: FormData | Partial<IMenuItem> }) => {
-      if (user?.role !== 'admin') throw new Error('Unauthorized: Admin access required');
       const response = await menuService.updateMenuItem({ id, data });
       return response.data;
     },
@@ -61,7 +59,6 @@ export const useDeleteMenuItem = () => {
 
   return useMutation({
     mutationFn: async (id: string) => {
-      if (user?.role !== 'admin') throw new Error('Unauthorized: Admin access required');
       return menuService.deleteMenuItem(id);
     },
     onSuccess: () => {

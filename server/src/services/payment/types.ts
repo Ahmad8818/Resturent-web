@@ -1,4 +1,3 @@
-import { ClientSession } from 'mongoose';
 import { IOrder } from '../../models/Order';
 
 export interface PaymentHandlerResponse {
@@ -12,7 +11,6 @@ export interface PaymentHandlerResponse {
 export interface IPaymentService {
     handlePayment(
         order: IOrder,
-        session: ClientSession,
         payload?: any
     ): Promise<PaymentHandlerResponse>;
 }

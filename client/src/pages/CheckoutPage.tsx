@@ -10,8 +10,8 @@ import { Truck, Utensils, CreditCard, Info, MapPin, ShoppingBag } from 'lucide-r
 import toast from 'react-hot-toast';
 import AnimatedContent from '@/components/common/animated-content';
 import { useNavigate } from 'react-router-dom';
-import api from '@/config/api';
 import { useAuth } from '@/hooks/useAuth';
+import { orderService } from '@/services/order.service';
 import { DeliveryMap } from '@/components/Map/DeliveryMap';
 import { OrderSummary } from '@/components/Checkout/OrderSummary';
 import { ReceiptModal, ReceiptData } from '@/components/common/ReceiptModal';
@@ -144,8 +144,9 @@ export function CheckoutPage() {
         const orderPayload: any = {
             orderCode: orderId,
             items: orderItems,
-            type: data.type,
-            paymentMethod: data.paymentMethod === 'cod' ? 'cash_on_delivery' : 'card',
+            orderType: data.type,
+            branchId: '69d7fb7580e2c321dafc7862', // Main Branch ID
+            paymentMethod: data.paymentMethod === 'cod' ? 'COD' : (data.paymentMethod === 'stripe' ? 'STRIPE' : 'BANK'),
         };
 
         // ─── ADDRESS MAPPING BY ORDER TYPE ───
@@ -200,9 +201,15 @@ export function CheckoutPage() {
 
         try {
             // Optimistic success toast
-            toast.success('Processing your order...', { id: 'order_status' });
+            toast.loading('Processing your order...', { id: 'order_status' });
 
-            const response = await api.post('/api/orders', orderPayload);
+            const response = await orderService.placeOrder(orderPayload);
+
+            if (response.success && response.data.checkoutUrl) {
+                toast.success('Redirecting to secure payment...', { id: 'order_status' });
+                window.location.href = response.data.checkoutUrl;
+                return;
+            }
 
             console.log('[Checkout] Order created successfully:', response.data);
             toast.success('Order placed successfully!', { id: 'order_status' });

@@ -210,16 +210,16 @@ export const authApiService = {
     },
 
     // Google OAuth login
-    googleAuth: async (userData: { name: string; email: string; avatar?: string }): Promise<AuthResponse> => {
-        const response = await authApi.post('/auth/google', userData);
-        const data = response.data;
+    googleAuth: async (idToken: string): Promise<AuthResponse> => {
+        const response = await authApi.post('/auth/google', { idToken });
+        const resData = response.data;
 
-        if (data.accessToken) {
-            tokens.access = data.accessToken;
-            localStorage.setItem('accessToken', data.accessToken);
+        if (resData.data?.accessToken) {
+            tokens.access = resData.data.accessToken;
+            localStorage.setItem('accessToken', resData.data.accessToken);
         }
 
-        return data;
+        return resData;
     },
 
     // Get current user profile

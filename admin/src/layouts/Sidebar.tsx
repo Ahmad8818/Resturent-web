@@ -1,27 +1,34 @@
 import React, { useContext } from 'react';
 import {
-  LayoutDashboard, ShoppingBag, Utensils, Grid, CalendarDays,
+  LayoutDashboard, ShoppingBag, Utensils, Grid, CalendarDays, MapPin,
   ChefHat, Users, Star, TrendingUp, Settings,
-  LogOut, X
+  LogOut, X, Truck, UserPlus, ClipboardList
 } from 'lucide-react';
 import { AppContext } from '../store/AppContext';
+import { useAuth } from '../context/AuthContext';
 import { ViewState } from '../types';
 import { GradientText } from '../components/ui/Cards';
 
 export const Sidebar = () => {
   const { currentView, setCurrentView, isSidebarOpen, setSidebarOpen } = useContext(AppContext);
+  const { user, logout } = useAuth();
 
-  const navItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'orders', label: 'Orders', icon: ShoppingBag },
-    { id: 'products', label: 'Products', icon: Utensils },
-    { id: 'categories', label: 'Categories', icon: Grid },
-    { id: 'bookings', label: 'Bookings', icon: CalendarDays },
-    { id: 'chefs', label: 'Chefs', icon: ChefHat },
-    { id: 'customers', label: 'Customers', icon: Users },
-    { id: 'reviews', label: 'Reviews', icon: Star },
-    { id: 'analytics', label: 'Analytics', icon: TrendingUp },
+  const allNavItems = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['admin', 'manager'] },
+    { id: 'orders', label: 'Orders', icon: ShoppingBag, roles: ['admin', 'manager', 'waiter', 'kitchen'] },
+    { id: 'kitchen', label: 'Kitchen Panel', icon: ChefHat, roles: ['admin', 'manager', 'kitchen'] },
+    { id: 'waiter', label: 'Waiter View', icon: ClipboardList, roles: ['admin', 'manager', 'waiter'] },
+    { id: 'delivery', label: 'Delivery Panel', icon: Truck, roles: ['admin', 'manager', 'delivery'] },
+    { id: 'products', label: 'Products', icon: Utensils, roles: ['admin', 'manager'] },
+    { id: 'categories', label: 'Categories', icon: Grid, roles: ['admin', 'manager'] },
+    { id: 'bookings', label: 'Bookings', icon: CalendarDays, roles: ['admin', 'manager'] },
+    { id: 'branches', label: 'Branches', icon: MapPin, roles: ['admin'] },
+    { id: 'staff', label: 'Staff Management', icon: UserPlus, roles: ['admin', 'manager'] },
+    { id: 'customers', label: 'Customers', icon: Users, roles: ['admin'] },
+    { id: 'analytics', label: 'Analytics', icon: TrendingUp, roles: ['admin'] },
   ];
+
+  const navItems = allNavItems.filter(item => item.roles.includes(user?.role || ''));
 
   return (
     <>

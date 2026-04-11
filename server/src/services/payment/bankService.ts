@@ -1,4 +1,3 @@
-import { ClientSession } from 'mongoose';
 import { IOrder } from '../../models/Order';
 import { IPaymentService, PaymentHandlerResponse } from './types';
 import { uploadImage } from '../cloudinaryService';
@@ -6,7 +5,6 @@ import { uploadImage } from '../cloudinaryService';
 export class BankService implements IPaymentService {
     async handlePayment(
         order: IOrder,
-        session: ClientSession,
         payload?: { receiptBuffer?: Buffer }
     ): Promise<PaymentHandlerResponse> {
         
@@ -22,7 +20,7 @@ export class BankService implements IPaymentService {
         // 2. Bank transfer is always pending until manual verification
         order.paymentStatus = 'pending';
         order.isPaid = false;
-        await order.save({ session });
+        await order.save();
 
         return {
             success: true,

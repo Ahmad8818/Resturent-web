@@ -17,6 +17,7 @@ import { ProductDetailPage } from '@/pages/ProductDetailPage';
 import { AboutPage } from '@/pages/AboutPage';
 import { ChefsPage } from '@/pages/ChefsPage';
 import { ChefDetailPage } from '@/pages/ChefDetailPage';
+import OrderSuccessPage from '@/pages/OrderSuccessPage';
 import { AuthProvider } from '@/context/AuthContext';
 
 import LoginPage from '@/pages/LoginPage';
@@ -82,6 +83,7 @@ function App() {
                     <Route path="/product/:id" element={<ProductDetailPage />} />
                     <Route path="/account" element={<AccountPage />} />
                     <Route path="/order-status" element={<OrderStatusPage />} />
+                    <Route path="/order-success" element={<OrderSuccessPage />} />
                   </Routes>
                 </RootLayout>
               }

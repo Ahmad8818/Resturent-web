@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import UserModel from '../models/User';
 import AppError from '../utils/AppError';
 import { verifyToken } from '../utils/generateToken';
+import { resolveBranchId } from '../utils/resolveBranchId';
 
 /**
  * protect – JWT authentication middleware.
@@ -42,6 +43,10 @@ const protect = async (req: Request, res: Response, next: NextFunction): Promise
 
         // 5. Attach user to request
         req.user = currentUser;
+
+        // 6. Refresh branch context (priority might shift to user's restaurant)
+        req.branchId = resolveBranchId(req);
+
         next();
     } catch (error: unknown) {
         const err = error as Error;

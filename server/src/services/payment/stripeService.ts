@@ -1,37 +1,42 @@
-import { ClientSession } from 'mongoose';
 import stripe from '../../config/stripe';
 import { IOrder } from '../../models/Order';
 import { IPaymentService, PaymentHandlerResponse } from './types';
 
 export class StripeService implements IPaymentService {
+    /**
+     * Creates a Stripe Checkout Session.
+     * Pure logic: No database mutations happen here.
+     */
     async handlePayment(
-        order: IOrder,
-        session: ClientSession
+        order: IOrder
     ): Promise<PaymentHandlerResponse> {
         try {
-            // 1. Create Line Items for Stripe
             const lineItems = order.items.map((item) => ({
                 price_data: {
                     currency: 'usd',
                     product_data: {
                         name: item.name,
-                        images: [item.image],
+                        images: item.image ? [item.image] : [],
+                        metadata: {
+                            orderItemId: item.menuItem.toString(),
+                        }
                     },
-                    unit_amount: Math.round(item.price * 100), // In cents
+                    unit_amount: Math.round(item.price * 100),
                 },
                 quantity: item.quantity,
             }));
 
-            // Add Tax & Delivery as line items for absolute clarity in Stripe UI
+            // Tax & Delivery
             if (order.tax > 0) {
                 lineItems.push({
-                    price_data: {
-                        currency: 'usd',
+                    price_data: { 
+                        currency: 'usd', 
                         product_data: { 
                             name: 'Tax',
-                            images: []
-                        },
-                        unit_amount: Math.round(order.tax * 100),
+                            images: [],
+                            metadata: { orderItemId: 'tax' }
+                        }, 
+                        unit_amount: Math.round(order.tax * 100) 
                     },
                     quantity: 1,
                 });
@@ -39,19 +44,19 @@ export class StripeService implements IPaymentService {
 
             if (order.deliveryFee > 0) {
                 lineItems.push({
-                    price_data: {
-                        currency: 'usd',
+                    price_data: { 
+                        currency: 'usd', 
                         product_data: { 
                             name: 'Delivery Fee',
-                            images: []
-                        },
-                        unit_amount: Math.round(order.deliveryFee * 100),
+                            images: [],
+                            metadata: { orderItemId: 'delivery' }
+                        }, 
+                        unit_amount: Math.round(order.deliveryFee * 100) 
                     },
                     quantity: 1,
                 });
             }
 
-            // 2. Create Checkout Session
             const stripeSession = await stripe.checkout.sessions.create({
                 payment_method_types: ['card'],
                 line_items: lineItems,
@@ -64,18 +69,14 @@ export class StripeService implements IPaymentService {
                 },
             });
 
-            // 3. Update Order with Session ID (transaction session is already active)
-            order.stripeCheckoutSessionId = stripeSession.id;
-            order.paymentStatus = 'pending';
-            await order.save({ session });
-
+            // Return response (Webhook will handle DB updates)
             return {
                 success: true,
                 order,
                 checkoutUrl: stripeSession.url as string,
             };
         } catch (error: any) {
-            console.error('Stripe Payment Error:', error);
+            console.error('[StripeService] Error creating session:', error.message);
             throw error;
         }
     }

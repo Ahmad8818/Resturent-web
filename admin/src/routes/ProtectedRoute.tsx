@@ -4,7 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 
 interface ProtectedRouteProps {
     children: React.ReactNode;
-    requiredRole?: 'admin' | 'user' | ('admin' | 'user')[];
+    requiredRole?: 'admin' | 'user' | 'manager' | 'kitchen' | 'delivery' | 'waiter' | ('admin' | 'user' | 'manager' | 'kitchen' | 'delivery' | 'waiter')[];
 }
 
 /**

@@ -13,7 +13,7 @@ export interface AuthContextType {
     logout: () => Promise<void>;
     forgotPassword: (email: string) => Promise<void>;
     resetPassword: (email: string, otp: string, newPassword: string) => Promise<void>;
-    googleLogin: (userData: { name: string; email: string; avatar?: string }) => Promise<UserData>;
+    googleLogin: (idToken: string) => Promise<UserData>;
     updateProfile: (updates: Partial<UserData>) => Promise<UserData>;
     updateAvatar: (file: File) => Promise<any>;
     fetchProfile: () => Promise<void>;
@@ -183,11 +183,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     );
 
     const googleLogin = useCallback(
-        async (userData: { name: string; email: string; avatar?: string }): Promise<UserData> => {
+        async (idToken: string): Promise<UserData> => {
             try {
                 setError(null);
                 setIsLoading(true);
-                const response = await authApiService.googleAuth(userData);
+                const response = await authApiService.googleAuth(idToken);
 
                 if (response.data?.user) {
                     setUser(response.data.user);

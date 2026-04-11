@@ -32,50 +32,50 @@ export enum ValidationSource {
  */
 export const validate =
     (schema: ZodSchema, source: ValidationSource = ValidationSource.BODY) =>
-    (req: Request, _res: Response, next: NextFunction) => {
-        try {
-            // Get the data to validate based on source
-            const dataToValidate = req[source];
+        (req: Request, _res: Response, next: NextFunction) => {
+            try {
+                // Get the data to validate based on source
+                const dataToValidate = req[source];
 
-            // Validate the data against the schema
-            const validatedData = schema.parse(dataToValidate);
+                // Validate the data against the schema
+                const validatedData = schema.parse(dataToValidate);
 
-            // Replace the original data with validated (and possibly transformed) data
-            // Only assign for body, query, and params (the mutable parts)
-            if (source === ValidationSource.BODY) {
-                (req as any).body = validatedData;
-            } else if (source === ValidationSource.QUERY) {
-                // Mutate req.query as it's often a getter and read-only
-                Object.keys(req.query).forEach(key => delete (req.query as any)[key]);
-                Object.assign(req.query, validatedData);
-            } else if (source === ValidationSource.PARAMS) {
-                // Mutate req.params for consistency
-                Object.keys(req.params).forEach(key => delete (req.params as any)[key]);
-                Object.assign(req.params, validatedData);
+                // Replace the original data with validated (and possibly transformed) data
+                // Only assign for body, query, and params (the mutable parts)
+                if (source === ValidationSource.BODY) {
+                    (req as any).body = validatedData;
+                } else if (source === ValidationSource.QUERY) {
+                    // Mutate req.query as it's often a getter and read-only
+                    Object.keys(req.query).forEach(key => delete (req.query as any)[key]);
+                    Object.assign(req.query, validatedData);
+                } else if (source === ValidationSource.PARAMS) {
+                    // Mutate req.params for consistency
+                    Object.keys(req.params).forEach(key => delete (req.params as any)[key]);
+                    Object.assign(req.params, validatedData);
+                }
+
+                next();
+            } catch (err) {
+                if (err instanceof ZodError) {
+                    // Format Zod errors into a user-friendly message
+                    const formattedErrors = err.issues.map((error: any) => ({
+                        field: error.path.join('.'),
+                        message: error.message,
+                        code: error.code,
+                    }));
+
+                    return next(
+                        new AppError(
+                            `Validation Error: ${formattedErrors.map((e: any) => `${e.field}: ${e.message}`).join('; ')}`,
+                            400,
+                        ),
+                    );
+                }
+
+                // Handle unexpected errors
+                // Handle unexpected errors (e.g. within preprocessors)
+                next(new AppError(`Validation failed: ${err instanceof Error ? err.message : 'Unknown error'}`, 400));
             }
-
-            next();
-        } catch (err) {
-            if (err instanceof ZodError) {
-                // Format Zod errors into a user-friendly message
-                const formattedErrors = err.issues.map((error: any) => ({
-                    field: error.path.join('.'),
-                    message: error.message,
-                    code: error.code,
-                }));
-
-                return next(
-                    new AppError(
-                        `Validation Error: ${formattedErrors.map((e: any) => `${e.field}: ${e.message}`).join('; ')}`,
-                        400,
-                    ),
-                );
-            }
-
-            // Handle unexpected errors
-            // Handle unexpected errors (e.g. within preprocessors)
-            next(new AppError(`Validation failed: ${err instanceof Error ? err.message : 'Unknown error'}`, 400));
-        }
-    };
+        };
 
 export default validate;

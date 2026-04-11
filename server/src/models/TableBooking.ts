@@ -5,6 +5,7 @@ export type TableType = 'couple' | 'friends' | 'family' | 'business';
 
 export interface ITableBooking extends Document {
     _id: Types.ObjectId;
+    branchId: Types.ObjectId; // Reference to Branch
     user?: Types.ObjectId;       // optional – allows guest bookings
     table?: Types.ObjectId;
     name: string;
@@ -23,6 +24,11 @@ export interface ITableBooking extends Document {
 
 const tableBookingSchema = new Schema<ITableBooking>(
     {
+        branchId: {
+            type: Schema.Types.ObjectId,
+            ref: 'Branch',
+            required: [true, 'Branch ID is required'],
+        },
         user: {
             type: Schema.Types.ObjectId,
             ref: 'User',
@@ -89,6 +95,8 @@ const tableBookingSchema = new Schema<ITableBooking>(
 tableBookingSchema.index({ date: 1 });
 tableBookingSchema.index({ user: 1 });
 tableBookingSchema.index({ status: 1 });
+tableBookingSchema.index({ branchId: 1 });
+tableBookingSchema.index({ branchId: 1, date: 1, status: 1 }); // Composite index for availability queries
 
 const TableBookingModel = mongoose.model<ITableBooking>('TableBooking', tableBookingSchema);
 export default TableBookingModel;

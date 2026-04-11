@@ -1,38 +1,42 @@
 import axios, { AxiosInstance, InternalAxiosRequestConfig, AxiosError, AxiosResponse } from 'axios';
 
-const baseURL = import.meta.env.VITE_BASE_URL || 'http://localhost:5000/api';
+// Strip trailing /api to prevent double-path (e.g. /api/api/...)
+let baseURL = import.meta.env.VITE_BASE_URL || 'http://localhost:3000/api';
+// if (baseURL.endsWith('/api')) baseURL = baseURL.slice(0, -4);
 
 const api: AxiosInstance = axios.create({
   baseURL,
   withCredentials: true
 });
 
-// Request interceptor: Add access token to headers
+// Request interceptor: Inject auth token + branch context for TRL
 api.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
     const accessToken = localStorage.getItem('accessToken');
     if (accessToken) {
       config.headers.Authorization = `Bearer ${accessToken}`;
     }
-    
-    // Inject SaaS Tenant ID
+
+    // TRL: Inject x-branch-id so tenantContext middleware can pick it up.
+    // Backend falls back to DEFAULT_RESTAURANT_ID if this is absent.
     const currentUserRaw = localStorage.getItem('currentUser');
     if (currentUserRaw) {
       try {
         const user = JSON.parse(currentUserRaw);
-        if (user?.restaurantId) {
-          config.headers['x-restaurant-id'] = user.restaurantId;
+        const branchId = localStorage.getItem('activeBranch')
+          ? JSON.parse(localStorage.getItem('activeBranch')!)?._id
+          : user?.branchId;
+        if (branchId) {
+          config.headers['x-branch-id'] = branchId;
         }
       } catch (e) {
-        console.error('Failed to parse currentUser for interceptor', e);
+        // Silent — backend will use DEFAULT_RESTAURANT_ID
       }
     }
-    
+
     return config;
   },
-  (error: AxiosError) => {
-    return Promise.reject(error);
-  }
+  (error: AxiosError) => Promise.reject(error),
 );
 
 // Response interceptor: Handle token refresh and 401 responses

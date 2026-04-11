@@ -47,4 +47,10 @@ export const customerService = {
     });
     return response.data.data;
   },
+
+  // Create staff member
+  createStaff: async (staffData: any): Promise<ApiResponse<ICustomer>> => {
+    const response = await api.post<ApiResponse<ICustomer>>(`${USER_API}/staff`, staffData);
+    return response.data;
+  },
 };

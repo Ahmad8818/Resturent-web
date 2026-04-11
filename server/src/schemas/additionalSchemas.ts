@@ -119,6 +119,7 @@ export const createMenuItemSchema = z.object({
     featured: booleanSchema.default(false),
     isDeal: booleanSchema.default(false),
     dealPrice: z.coerce.number().positive().optional(),
+    stock: z.coerce.number().int().min(0).optional(),
 });
 
 export type CreateMenuItemInput = z.infer<typeof createMenuItemSchema>;
@@ -204,12 +205,13 @@ export const createBookingSchema = z.object({
         .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format (YYYY-MM-DD)'),
     time: z
         .string()
-        .regex(/^([01]\d|2[0-3]):?([0-5]\d)$/, 'Invalid time format (HH:mm)'),
+        .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Invalid time format (HH:mm)'),
+    branchId: mongoIdSchema.optional(),
     tableType: z
         .string()
         .optional(),
     tableId: mongoIdSchema.optional(),
-    duration: z.coerce.number().int().positive().default(60).optional(),
+    duration: z.coerce.number().int().min(30, 'Duration must be at least 30 minutes').max(480, 'Duration cannot exceed 8 hours').optional(),
     specialRequest: z
         .string()
         .max(500, 'Special request must be less than 500 characters')
@@ -227,6 +229,75 @@ export const updateBookingStatusSchema = z.object({
 });
 
 export type UpdateBookingStatusInput = z.infer<typeof updateBookingStatusSchema>;
+
+/**
+ * Checking available bookings/tables
+ * 
+ * Query parameters:
+ * - date (required): YYYY-MM-DD format
+ * - branchId (required): MongoDB ObjectId
+ * - guests (required): number of guests
+ * - time (optional): HH:mm format
+ * - duration (optional): minutes
+ * 
+ * @example
+ * GET /api/bookings/available?date=2026-04-15&branchId=507f...&guests=4&time=19:30&duration=120
+ */
+export const getAvailableSlotsSchema = z.object({
+    date: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format (YYYY-MM-DD)'),
+    branchId: mongoIdSchema.optional(),
+    guests: z.coerce
+        .number()
+        .int()
+        .min(1, 'Must book for at least 1 person')
+        .max(20, 'Maximum 20 people per booking'),
+    time: z
+        .string()
+        .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Invalid time format (HH:mm)')
+        .optional(),
+    duration: z.coerce
+        .number()
+        .int()
+        .min(30, 'Duration must be at least 30 minutes')
+        .max(480, 'Duration cannot exceed 8 hours')
+        .optional(),
+});
+
+export type GetAvailableSlotsInput = z.infer<typeof getAvailableSlotsSchema>;
+
+/**
+ * Getting time slots for a date
+ * 
+ * Query parameters:
+ * - date (required): YYYY-MM-DD format
+ * - branchId (required): MongoDB ObjectId
+ * - guests (required): number of guests
+ * - duration (optional): minutes, defaults to 30
+ * 
+ * @example
+ * GET /api/bookings/time-slots?date=2026-04-15&branchId=507f...&guests=4&duration=120
+ */
+export const getTimeSlotsSchema = z.object({
+    date: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format (YYYY-MM-DD)'),
+    branchId: mongoIdSchema.optional(),
+    guests: z.coerce
+        .number()
+        .int()
+        .min(1, 'Must book for at least 1 person')
+        .max(20, 'Maximum 20 people per booking'),
+    duration: z.coerce
+        .number()
+        .int()
+        .min(30, 'Duration must be at least 30 minutes')
+        .max(480, 'Duration cannot exceed 8 hours')
+        .optional(),
+});
+
+export type GetTimeSlotsInput = z.infer<typeof getTimeSlotsSchema>;
 
 // ─── ORDER SCHEMAS ──────────────────────────────────────────────────────
 /**
@@ -292,7 +363,7 @@ export const createOrderSchema = z.object({
         .trim()
         .optional(),
     orderCode: z.string().min(1, 'Order code is required'),
-    restaurantId: z.string().optional(), 
+    restaurantId: z.string().optional(),
 });
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;

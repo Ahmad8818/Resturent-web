@@ -32,7 +32,7 @@ export interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   signup: (data: SignupData) => Promise<void>;
   logout: () => Promise<void>;
-  googleLogin: (name: string, email: string, avatar?: string) => Promise<void>;
+  googleLogin: (idToken: string) => Promise<void>;
   updateProfile: (data: UpdateProfileData) => Promise<void>;
   updateAvatar: (file: File) => Promise<void>;
   setUser: (user: IUser | null) => void;
@@ -174,8 +174,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     setIsAuthenticated(false);
   };
 
-  const googleLogin = async (name: string, email: string, avatar?: string) => {
-    const response = await api.post('/api/auth/google', { name, email, avatar });
+  const googleLogin = async (idToken: string) => {
+    const response = await api.post('/api/auth/google', { idToken });
     // Backend shape: { success, data: { user, accessToken } }
     const { user: userData, accessToken: newAccessToken } = response.data.data;
 

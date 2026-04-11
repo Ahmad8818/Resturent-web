@@ -72,8 +72,8 @@ export function Navbar() {
 
     // Count undelivered orders
     const undeliveredCount = orders.filter(
-        order => order.orderStatus && 
-        !['delivered', 'cancelled'].includes(order.orderStatus)
+        order => order.orderStatus &&
+            !['delivered', 'cancelled'].includes(order.orderStatus)
     ).length;
 
     useEffect(() => {

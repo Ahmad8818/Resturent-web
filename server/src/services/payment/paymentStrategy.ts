@@ -1,4 +1,3 @@
-import { ClientSession } from 'mongoose';
 import { IOrder } from '../../models/Order';
 import { IPaymentService, PaymentHandlerResponse } from './types';
 import { CODService } from './codService';
@@ -15,7 +14,6 @@ export class PaymentStrategy {
 
     static async processPayment(
         order: IOrder,
-        session: ClientSession,
         payload?: any
     ): Promise<PaymentHandlerResponse> {
         const handler = this.handlers[order.paymentMethod];
@@ -24,6 +22,6 @@ export class PaymentStrategy {
             throw new AppError(`Unsupported payment method: ${order.paymentMethod}`, 400);
         }
 
-        return handler.handlePayment(order, session, payload);
+        return handler.handlePayment(order, payload);
     }
 }

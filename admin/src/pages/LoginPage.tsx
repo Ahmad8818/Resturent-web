@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Eye, EyeOff, Mail, Lock, AlertCircle } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import { signInWithPopup } from 'firebase/auth';
+import { auth, googleProvider } from '../config/firebase';
 
 const LoginPage: React.FC = () => {
     const navigate = useNavigate();
-    const { login, isLoading, error, clearError, isAuthenticated, user } = useAuth();
+    const { login, googleLogin, isLoading, error, clearError, isAuthenticated, user } = useAuth();
 
     const [formData, setFormData] = useState({ email: '', password: '' });
     const [showPassword, setShowPassword] = useState(false);
@@ -74,10 +76,28 @@ const LoginPage: React.FC = () => {
     };
 
     const handleGoogleLogin = async () => {
-        // This would typically open a Google OAuth flow
-        // For now, showing placeholder
-        console.log('Google login clicked');
-        // Implement Google OAuth integration here
+        try {
+            setIsSubmitting(true);
+            clearError();
+            
+            const result = await signInWithPopup(auth, googleProvider);
+            const idToken = await result.user.getIdToken();
+            
+            const userData = await googleLogin(idToken);
+            
+            if (userData.role === 'admin') {
+                navigate('/');
+            } else {
+                setFormErrors({ email: 'Only admin users can access this panel' });
+                // Logout from firebase as well to be clean
+                await auth.signOut();
+            }
+        } catch (err: any) {
+            console.error('Google login error:', err);
+            // Error is handled by context/hook usually, but we can set local state if needed
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     return (

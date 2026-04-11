@@ -6,7 +6,7 @@ export interface IMenuItem extends Document {
     description: string;
     price: number;
     category: Types.ObjectId;
-    restaurant: Types.ObjectId; // Reference to Restaurant
+    branchId: Types.ObjectId; // Reference to Branch
     image: {
         url: string;
         public_id: string;
@@ -16,6 +16,12 @@ export interface IMenuItem extends Document {
     averageRating: number;
     ratingsQuantity: number;
     isAvailable: boolean;
+    /**
+     * Numeric stock level. Atomic `$inc` operations decrement / increment this
+     * value. Set to `9999` by default (uncapped) until inventory management is
+     * active for a given item.
+     */
+    stock: number;
     featured: boolean;
     isDeal: boolean;
     dealPrice?: number;
@@ -52,10 +58,10 @@ const menuItemSchema = new Schema<IMenuItem, IMenuItemModel>(
             ref: 'Category',
             required: [true, 'Category is required'],
         },
-        restaurant: {
+        branchId: {
             type: Schema.Types.ObjectId,
-            ref: 'Restaurant',
-            required: [true, 'Restaurant is required'],
+            ref: 'Branch',
+            required: [true, 'Branch is required'],
         },
         image: {
             url: {
@@ -90,6 +96,11 @@ const menuItemSchema = new Schema<IMenuItem, IMenuItemModel>(
             type: Boolean,
             default: true,
         },
+        stock: {
+            type:    Number,
+            default: 9999,          // Treat as 'uncapped' until inventory is actively managed
+            min:     [0, 'Stock cannot be negative'],
+        },
         featured: {
             type: Boolean,
             default: false,
@@ -121,9 +132,20 @@ const menuItemSchema = new Schema<IMenuItem, IMenuItemModel>(
 // ─── Indexes ─────────────────────────────────────────────────────────────────
 menuItemSchema.index({ name: 'text', description: 'text' });
 menuItemSchema.index({ category: 1 });
-menuItemSchema.index({ restaurant: 1 });
+menuItemSchema.index({ branchId: 1 });
 menuItemSchema.index({ averageRating: -1 });
 menuItemSchema.index({ price: 1 });
+// Compound index used by the atomic deduction query: { _id, branchId, isAvailable, stock }
+menuItemSchema.index({ branchId: 1, isAvailable: 1, stock: 1 });
+
+// ─── Hook: auto-disable item when stock is exhausted ─────────────────────────
+menuItemSchema.pre('save', function (next) {
+    if (this.isModified('stock') && this.stock <= 0) {
+        this.isAvailable = false;
+        this.stock       = 0;   // clamp — never go negative
+    }
+    next();
+});
 
 // ─── Static: recalculate average rating ──────────────────────────────────────
 menuItemSchema.statics.calcAverageRatings = async function (

@@ -7,6 +7,7 @@ export interface ITable extends Document {
     tableNumber: number;
     capacity: number;
     type: TableType;
+    branchId: Types.ObjectId; // Reference to Branch
     isActive: boolean;
     createdAt: Date;
     updatedAt: Date;
@@ -30,6 +31,11 @@ const tableSchema = new Schema<ITable>(
             enum: ['couple', 'friends', 'family', 'business'],
             required: [true, 'Table type is required'],
         },
+        branchId: {
+            type: Schema.Types.ObjectId,
+            ref: 'Branch',
+            required: [true, 'Branch ID is required'],
+        },
         isActive: {
             type: Boolean,
             default: true,
@@ -37,6 +43,9 @@ const tableSchema = new Schema<ITable>(
     },
     { timestamps: true },
 );
+
+// Add index for branch queries
+tableSchema.index({ branchId: 1 });
 
 const TableModel = mongoose.model<ITable>('Table', tableSchema);
 export default TableModel;

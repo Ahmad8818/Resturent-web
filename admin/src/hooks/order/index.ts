@@ -41,7 +41,6 @@ export const useUpdateOrderStatus = () => {
 
   return useMutation({
     mutationFn: async ({ id, status }: { id: string; status: string }) => {
-      if (user?.role !== 'admin') throw new Error('Unauthorized: Admin access required');
       const response = await orderService.updateOrderStatus(id, status);
       return response.data;
     },

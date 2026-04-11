@@ -12,7 +12,8 @@ export interface IUser extends Document {
     name: string;
     email: string;
     password: string;
-    role: 'user' | 'admin';
+    role: 'user' | 'admin' | 'manager' | 'kitchen' | 'delivery' | 'waiter';
+    branchId?: Types.ObjectId;
     phone?: string;
     avatar?: {
         url: string;
@@ -67,8 +68,15 @@ const userSchema = new Schema<IUser>(
         },
         role: {
             type: String,
-            enum: ['user', 'admin', 'manager', 'chef', 'delivery', 'waiter'],
+            enum: ['user', 'admin', 'manager', 'kitchen', 'delivery', 'waiter'],
             default: 'user',
+        },
+        branchId: {
+            type: Schema.Types.ObjectId,
+            ref: 'Branch',
+            required: function(this: any) {
+                return this.role !== 'admin' && this.role !== 'user';
+            }
         },
         phone: {
             type: String,
@@ -112,7 +120,7 @@ const userSchema = new Schema<IUser>(
         order_history: [
             {
                 type: Schema.Types.ObjectId,
-                ref: 'Order',
+                ref: 'ResturentOrder',
             },
         ],
     },

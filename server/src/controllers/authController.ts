@@ -5,6 +5,7 @@ import UserModel from '../models/User';
 import { generateAccessToken, generateRefreshToken, verifyToken } from '../utils/generateToken';
 import { sendEmail, verifyEmailTemplate, forgotPasswordTemplate } from '../utils/email';
 import { uploadImage, deleteImage } from '../services/cloudinaryService';
+import admin from '../config/firebase';
 
 // ─── Cookie Options ────────────────────────────────────────────────────────────
 const cookieOptions = {
@@ -255,21 +256,53 @@ export const updateAvatar = asyncHandler(async (req: Request, res: Response, nex
 });
 
 // ─── POST /api/auth/google ─────────────────────────────────────────────────────
-export const googleAuth = asyncHandler(async (req: Request, res: Response) => {
-    const { name, email, avatar } = req.body;
+export const googleAuth = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const { idToken } = req.body;
+
+    if (!idToken) {
+        return next(new AppError('Please provide a Google ID token.', 400));
+    }
+
+    let decodedToken;
+    try {
+        decodedToken = await admin.auth().verifyIdToken(idToken);
+    } catch (error) {
+        console.error('[GoogleAuth] Token verification failed:', error instanceof Error ? error.message : error);
+        return next(new AppError('Invalid or expired Google token. Please try again.', 401));
+    }
+
+    const { name, email, picture } = decodedToken;
+
+    if (!email) {
+        return next(new AppError('Google account does not have an associated email.', 400));
+    }
 
     let user = await UserModel.findOne({ email });
 
     if (!user) {
+        // Create new user if they don't exist
         user = await UserModel.create({
-            name,
+            name: name || email.split('@')[0],
             email,
-            password: `google_${Date.now()}`,
-            avatar: { url: avatar, public_id: '' },
+            password: `google_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+            avatar: { url: picture || '', public_id: '' },
             signUpWithGoogle: true,
             verify_email: true,
             role: 'user',
+            status: 'Active',
         });
+    } else {
+        // Update user if they exist
+        if (!user.signUpWithGoogle) {
+            user.signUpWithGoogle = true;
+            await user.save({ validateBeforeSave: false });
+        }
+        
+        // Optionally update avatar if it's missing or from Google
+        if (picture && (!user.avatar || !user.avatar.url)) {
+            user.avatar = { url: picture, public_id: '' };
+            await user.save({ validateBeforeSave: false });
+        }
     }
 
     const accessToken = generateAccessToken(user._id.toString());

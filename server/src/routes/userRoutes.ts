@@ -3,7 +3,8 @@ import {
     getAllUsers,
     getUser,
     updateUserStatus,
-    searchUsers
+    searchUsers,
+    createStaff
 } from '../controllers/userController';
 import protect from '../middleware/protect';
 import restrictTo from '../middleware/restrictTo';
@@ -12,13 +13,15 @@ import { idParamSchema } from '../schemas/additionalSchemas';
 
 const router = Router();
 
-// Only admin can access user management
+// User management routes
 router.use(protect);
-router.use(restrictTo('admin'));
 
-router.get('/', getAllUsers);
-router.get('/search', searchUsers);
-router.get('/:id', validate(idParamSchema, ValidationSource.PARAMS), getUser);
-router.patch('/:id/status', validate(idParamSchema, ValidationSource.PARAMS), updateUserStatus);
+router.get('/', restrictTo('admin'), getAllUsers);
+router.get('/search', restrictTo('admin'), searchUsers);
+router.get('/:id', restrictTo('admin'), validate(idParamSchema, ValidationSource.PARAMS), getUser);
+router.patch('/:id/status', restrictTo('admin'), validate(idParamSchema, ValidationSource.PARAMS), updateUserStatus);
+
+// Admin & Manager can create staff (Manager locked to Branch in service)
+router.post('/staff', restrictTo('admin', 'manager'), createStaff);
 
 export default router;

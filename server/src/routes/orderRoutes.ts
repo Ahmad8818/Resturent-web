@@ -6,47 +6,87 @@ import {
     verifyBankTransfer, cleanupExpiredOrders,
 } from '../controllers/orderController';
 import { handleStripeWebhook } from '../controllers/webhookController';
-import protect from '../middleware/protect';
-import restrictTo from '../middleware/restrictTo';
-import upload from '../middleware/multer';
+import protect      from '../middleware/protect';
+import restrictTo   from '../middleware/restrictTo';
+import upload       from '../middleware/multer';
+import validateReq, { ValidationSource } from '../middleware/validateReq';
+import extractUser  from '../middleware/extractUser';
 
-import validate, { ValidationSource } from '../middleware/validate';
-import { createOrderSchema, idParamSchema } from '../schemas/additionalSchemas';
+// Domain-scoped Zod schemas
+import {
+    createOrderSchema,
+    updateOrderStatusSchema,
+    verifyBankTransferSchema,
+    orderIdParamSchema,
+} from '../schemas/order.schema';
 
-/**
- * Order routes with integrated payment handling
- */
 const createOrderRouter = () => {
     const router = Router();
 
-    // Stripe webhook must receive raw body — registered BEFORE express.json() in app.ts
+    // ── Stripe webhook — raw body required, registered before express.json() ──
     router.post('/stripe-webhook', handleStripeWebhook);
 
-    // Public order creation (no auth required - dine-in can be guest checkout)
-    // Takeaway and online orders will have their own auth checks in the controller
+    // ── Public: create order (guest dine-in allowed) ──────────────────────────
     router.post(
         '/',
-        upload.single('receipt'), // File upload for Bank Transfer proof
-        validate(createOrderSchema),
-        createOrder
+        extractUser,                                 // Optional auth
+        upload.single('receipt'),                   // Bank Transfer proof upload
+        validateReq(createOrderSchema),              // Body validation
+        createOrder,
     );
 
+    // ── Stripe-specific alias ─────────────────────────────────────────────────
     router.post(
         '/stripe-checkout',
-        validate(createOrderSchema),
-        createOrder
+        extractUser,
+        validateReq(createOrderSchema),
+        createOrder,
     );
 
+    // ── Authenticated user ────────────────────────────────────────────────────
     router.get('/my-orders', protect, getMyOrders);
-    router.get('/stats', protect, restrictTo('admin'), getOrderStats);
-    router.get('/:id', protect, validate(idParamSchema, ValidationSource.PARAMS), getOrder);
-    router.get('/:id/status', getOrderStatus);  // Public endpoint - no auth required
 
-    // Admin routes
-    router.get('/', protect, restrictTo('admin'), getAllOrders);
-    router.patch('/:id/status', protect, restrictTo('admin'), validate(idParamSchema, ValidationSource.PARAMS), updateOrderStatus);
-    router.patch('/:id/verify-bank', protect, restrictTo('admin'), validate(idParamSchema, ValidationSource.PARAMS), verifyBankTransfer);
-    router.post('/cleanup-expired', protect, restrictTo('admin'), cleanupExpiredOrders);
+    // ── Admin endpoints ───────────────────────────────────────────────────────
+    router.get('/stats',   protect, restrictTo('admin', 'manager'), getOrderStats);
+    router.get('/',        protect, restrictTo('admin', 'manager', 'kitchen', 'waiter', 'delivery'), getAllOrders);
+
+    router.post(
+        '/cleanup-expired',
+        protect,
+        restrictTo('admin'),
+        cleanupExpiredOrders,
+    );
+
+    // ── Public status polling (no auth — used by order-tracking page) ─────────
+    router.get('/:id/status', getOrderStatus);
+
+    // ── Single order detail ───────────────────────────────────────────────────
+    router.get(
+        '/:id',
+        extractUser,
+        validateReq(orderIdParamSchema, ValidationSource.PARAMS),
+        getOrder,
+    );
+
+    // ── Admin: update status ──────────────────────────────────────────────────
+    router.patch(
+        '/:id/status',
+        protect,
+        restrictTo('admin'),
+        validateReq(orderIdParamSchema,      ValidationSource.PARAMS),
+        validateReq(updateOrderStatusSchema, ValidationSource.BODY),
+        updateOrderStatus,
+    );
+
+    // ── Admin: approve / reject bank transfer ─────────────────────────────────
+    router.patch(
+        '/:id/verify-bank',
+        protect,
+        restrictTo('admin'),
+        validateReq(orderIdParamSchema,        ValidationSource.PARAMS),
+        validateReq(verifyBankTransferSchema,  ValidationSource.BODY),
+        verifyBankTransfer,
+    );
 
     return router;
 };

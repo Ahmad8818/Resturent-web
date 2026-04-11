@@ -1,12 +1,9 @@
-import { apiClient } from './api';
+import api from '@/config/api';
 
 export interface OrderPayload {
   items: Array<{
-    menuItem: string;
+    menuItemId: string;
     quantity: number;
-    price: number;
-    name: string;
-    image: string;
   }>;
   deliveryAddress?: {
     street: string;
@@ -14,28 +11,46 @@ export interface OrderPayload {
     state: string;
     zipCode: string;
   };
-  paymentMethod: 'card' | 'cash_on_delivery';
+  paymentMethod: 'STRIPE' | 'COD' | 'BANK';
+  orderType: 'online' | 'dinein' | 'takeaway';
+  orderCode: string;
+  branchId: string;
+  tableNumber?: string;
+  specialInstructions?: string;
+  customerInfo?: {
+    name: string;
+    email: string;
+    phone: string;
+  };
 }
 
 export interface OrderResponse {
   success: boolean;
   message: string;
-  data: any; // Mapped to IOrder in types, we use 'any' loosely here to avoid circular dep or we can strict type it
+  data: {
+    checkoutUrl?: string; // Present for Stripe
+    order?: any;
+    [key: string]: any;
+  };
 }
 
 class OrderService {
+  /**
+   * Universal endpoint to place an order.
+   * If paymentMethod is STRIPE, backend returns { checkoutUrl }.
+   */
   async placeOrder(payload: OrderPayload): Promise<OrderResponse> {
-    const response = await apiClient.post<OrderResponse>('/orders', payload);
+    const response = await api.post<OrderResponse>('/api/orders', payload);
     return response.data;
   }
 
-  async getMyOrders(): Promise<OrderResponse> {
-    const response = await apiClient.get<OrderResponse>('/orders/my-orders');
+  async getMyOrders(): Promise<any> {
+    const response = await api.get('/api/orders/my-orders');
     return response.data;
   }
 
-  async getOrderById(orderId: string): Promise<OrderResponse> {
-    const response = await apiClient.get<OrderResponse>(`/orders/${orderId}`);
+  async getOrderStatus(orderCode: string): Promise<any> {
+    const response = await api.get(`/api/orders/${orderCode}/status`);
     return response.data;
   }
 }

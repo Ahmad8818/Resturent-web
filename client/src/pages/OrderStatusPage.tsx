@@ -28,7 +28,7 @@ interface IOrder {
   _id: string;
   orderCode: string;
   userId: string;
-  restaurantId: string;
+  branchId: string;
   items: IOrderItem[];
   deliveryAddress: IDeliveryAddress;
   paymentMethod: string;
@@ -82,18 +82,21 @@ export const OrderStatusPage: React.FC = () => {
 
   // 1. Fetch all user orders with React Query
   const { 
-    data: orders = [], 
+    data: orders = [] as IOrder[], 
     isLoading: isFetching, 
     error, 
     refetch 
   } = useQuery({
     queryKey: ['myOrders', user?._id],
     queryFn: async () => {
-      const response = await api.get<{ success: boolean; data: IOrder[] }>(
+      const response = await api.get<{ success: boolean; data: any }>(
         `/api/orders/my-orders?limit=20`
       );
-      // Backend returns data as the array itself or in a data property
-      return Array.isArray(response.data.data) ? response.data.data : [];
+      const data = response.data.data;
+      // Handle both raw array and paginated object structure { orders, total }
+      if (Array.isArray(data)) return data;
+      if (data && Array.isArray(data.orders)) return data.orders;
+      return [];
     },
     enabled: !!user && !authLoading,
     refetchInterval: 120000, // Poll every 2 minutes to keep it live
@@ -154,7 +157,18 @@ export const OrderStatusPage: React.FC = () => {
         {/* ── Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
           <div>
-            <h1 className="text-3xl font-black text-slate-900 tracking-tight">My Orders</h1>
+            <div className="flex items-center gap-3">
+              <h1 className="text-3xl font-black text-slate-900 tracking-tight">My Orders</h1>
+              {latestNonDeliveredOrder && (
+                <div 
+                  onClick={() => navigate(`/track/${latestNonDeliveredOrder.orderCode}`)}
+                  className="flex items-center gap-1.5 bg-orange-500 text-white text-[10px] font-black px-2.5 py-1 rounded-full animate-pulse cursor-pointer hover:bg-orange-600 transition-colors shadow-lg shadow-orange-500/20"
+                >
+                  <div className="w-1.5 h-1.5 bg-white rounded-full animate-ping" />
+                  LIVE TRACKING
+                </div>
+              )}
+            </div>
             <p className="text-slate-500 text-sm mt-1 font-medium italic text-orange-600/80">Active orders prioritized first</p>
           </div>
           
@@ -227,7 +241,7 @@ export const OrderStatusPage: React.FC = () => {
                         <td className="px-6 py-5">
                           <div className="flex flex-col max-w-[200px]">
                             <span className="text-sm font-bold text-slate-800 line-clamp-1 truncate">
-                              {order.items.map(i => i.name).join(', ')}
+                              {order.items.map((i: IOrderItem) => i.name).join(', ')}
                             </span>
                             <span className="text-[10px] text-slate-400 font-medium">
                               {order.items.length} {order.items.length === 1 ? 'item' : 'items'}

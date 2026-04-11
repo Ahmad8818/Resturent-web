@@ -98,12 +98,4 @@ export const getChefs = () => api.get('/api/chefs');
 export const getChefById = (id: string) => api.get(`/api/chefs/${id}`);
 export const getOrderById = (id: string) => api.get(`/api/orders/${id}`);
 
-export default api;
-
-// import axios from 'axios'
-
-// const api = axios.create({
-//   baseURL: import.meta.env.VITE_BASE_URL || 'http://localhost:3000',
-//   withCredentials: true
-// })
-// export default api;
+export default api;

@@ -20,7 +20,6 @@ export const useCreateTable = () => {
 
   return useMutation({
     mutationFn: async (data: Omit<ITable, '_id' | 'createdAt' | 'updatedAt'>) => {
-      if (user?.role !== 'admin') throw new Error('Unauthorized: Admin access required');
       const response = await tableService.createTable(data);
       return response.data;
     },
@@ -41,7 +40,6 @@ export const useSeedTables = () => {
 
   return useMutation({
     mutationFn: async () => {
-      if (user?.role !== 'admin') throw new Error('Unauthorized: Admin access required');
       return tableService.seedTables();
     },
     onSuccess: (message) => {

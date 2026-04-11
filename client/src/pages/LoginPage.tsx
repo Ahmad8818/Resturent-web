@@ -3,6 +3,8 @@ import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import FormField from '../components/common/FormField';
 import Alert from '../components/ui/Alert';
+import { signInWithPopup } from 'firebase/auth';
+import { auth, googleProvider } from '../config/firebase';
 
 interface LoginFormData {
   email: string;
@@ -13,7 +15,7 @@ const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirect = searchParams.get('redirect') || '/';
-  const { login } = useAuth();
+  const { login, googleLogin } = useAuth();
   const [formData, setFormData] = useState<LoginFormData>({
     email: '',
     password: '',
@@ -58,12 +60,19 @@ const LoginPage: React.FC = () => {
   };
 
   const handleGoogleLogin = async () => {
-    // For full implementation, integrate @react-oauth/google library
-    // For now, show a message to implement Google OAuth
-    setError('Google login integration required. Install @react-oauth/google and configure Google API credentials.');
-    
-    // Alternatively, you can redirect to backend OAuth endpoint:
-    // window.location.href = `${import.meta.env.VITE_BASE_URL}/auth/google`;
+    setError('');
+    setIsLoading(true);
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      const idToken = await result.user.getIdToken();
+      await googleLogin(idToken);
+      navigate(redirect);
+    } catch (err: any) {
+      console.error('Google login error:', err);
+      setError(err.message || 'Google login failed.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (

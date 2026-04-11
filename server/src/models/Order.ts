@@ -33,7 +33,7 @@ export interface IOrder extends Document {
     _id: Types.ObjectId;
     orderCode: string;
     user?: Types.ObjectId;  // Optional for guest dine-in orders
-    restaurant: Types.ObjectId;
+    branchId: Types.ObjectId;
     orderType: 'dinein' | 'takeaway' | 'online';
     tableNumber?: string;
     customerName?: string;
@@ -51,6 +51,12 @@ export interface IOrder extends Document {
         publicId: string;
     };
     orderStatus: OrderStatus;
+    assignedTo?: Types.ObjectId;
+    createdBy?: Types.ObjectId;
+    priority: 'normal' | 'urgent';
+    startedAt?: Date;
+    readyAt?: Date;
+    deliveredAt?: Date;
     subTotal: number;
     tax: number;
     deliveryFee: number;
@@ -101,10 +107,10 @@ const orderSchema = new Schema<IOrder>(
             ref: 'ResturentUser',
             required: false,  // Optional for guest dine-in orders
         },
-        restaurant: {
+        branchId: {
             type: Schema.Types.ObjectId,
-            ref: 'Restaurant',
-            required: [true, 'Restaurant reference is required'],
+            ref: 'Branch',
+            required: [true, 'Branch reference is required'],
         },
         items: {
             type: [orderItemSchema],
@@ -168,6 +174,22 @@ const orderSchema = new Schema<IOrder>(
             enum: ['pending', 'accepted', 'preparing', 'ready', 'out_for_delivery', 'delivered', 'cancelled'],
             default: 'pending',
         },
+        assignedTo: {
+            type: Schema.Types.ObjectId,
+            ref: 'ResturentUser',
+        },
+        createdBy: {
+            type: Schema.Types.ObjectId,
+            ref: 'ResturentUser',
+        },
+        priority: {
+            type: String,
+            enum: ['normal', 'urgent'],
+            default: 'normal',
+        },
+        startedAt: Date,
+        readyAt: Date,
+        deliveredAt: Date,
         subTotal: {
             type: Number,
             required: [true, 'Sub-total is required'],
@@ -201,7 +223,7 @@ const orderSchema = new Schema<IOrder>(
 
 // ─── Indexes ─────────────────────────────────────────────────────────────────
 orderSchema.index({ user: 1, createdAt: -1 });
-orderSchema.index({ restaurant: 1, orderStatus: 1 });
+orderSchema.index({ branchId: 1, orderStatus: 1 });
 orderSchema.index({ stripePaymentIntentId: 1 }, { sparse: true });
 orderSchema.index({ stripeCheckoutSessionId: 1 }, { sparse: true });
 orderSchema.index({ orderCode: 1 }, { unique: true });

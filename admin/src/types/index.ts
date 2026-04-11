@@ -1,5 +1,6 @@
-
 // Type definitions for the admin dashboard
+import { IBranch } from './branch';
+export * from './branch';
 
 export interface ApiResponse<T> {
   success: boolean;
@@ -14,7 +15,7 @@ export interface ApiError {
   stack?: string;
 }
 
-export type ViewState = 'dashboard' | 'orders' | 'products' | 'categories' | 'bookings' | 'booking-management' | 'chefs' | 'customers' | 'reviews' | 'analytics' | 'settings';
+export type ViewState = 'dashboard' | 'orders' | 'products' | 'categories' | 'bookings' | 'booking-management' | 'branches' | 'chefs' | 'customers' | 'reviews' | 'analytics' | 'settings' | 'kitchen' | 'waiter' | 'delivery' | 'staff';
 
 export type OrderStatus = 'pending' | 'accepted' | 'preparing' | 'ready' | 'out_for_delivery' | 'delivered' | 'cancelled';
 export type PaymentStatus = 'pending' | 'completed' | 'failed';
@@ -36,10 +37,16 @@ export interface Order {
   _id: string;
   orderCode: string;
   user?: {
+    _id: string;
     name: string;
     email: string;
     phone?: string;
   };
+  branchId: string | IBranch;
+  orderType: 'dinein' | 'takeaway' | 'online';
+  tableNumber?: string;
+  customerName?: string;
+  phone?: string;
   items: OrderItem[];
   deliveryAddress: {
     street: string;
@@ -51,9 +58,18 @@ export interface Order {
   tax: number;
   deliveryFee: number;
   totalAmount: number;
+  paymentMethod: 'COD' | 'STRIPE' | 'BANK';
   paymentStatus: PaymentStatus;
+  isPaid: boolean;
+  paidAt?: string;
   orderStatus: OrderStatus;
   specialInstructions?: string;
+  assignedTo?: string | UserData;
+  createdBy?: string | UserData;
+  priority: 'normal' | 'urgent';
+  startedAt?: string;
+  readyAt?: string;
+  deliveredAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -92,6 +108,7 @@ export interface IMenuItem {
     url: string;
     public_id: string;
   };
+  stock?: number;
   isAvailable?: boolean;
   featured?: boolean;
   isDeal?: boolean;
@@ -192,7 +209,8 @@ export interface UserData {
   _id: string;
   name: string;
   email: string;
-  role: 'user' | 'admin';
+  role: 'user' | 'admin' | 'manager' | 'kitchen' | 'delivery' | 'waiter';
+  branchId?: string;
   avatar?: {
     url: string;
     public_id: string;

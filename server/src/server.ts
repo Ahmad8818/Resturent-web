@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { createApp } from './app';
 import connectDb from './config/connectDb';
+import { validateDefaultTenancy } from './utils/tenancyValidator';
 
 const PORT = process.env.PORT || 3000;
 
@@ -11,6 +12,7 @@ const app = createApp();
 const startServer = async () => {
     try {
         await connectDb();
+        await validateDefaultTenancy();
         app.listen(PORT, () => {
             console.log(`\n🍽️  Restaurant API running on http://localhost:${PORT}`);
             console.log(`🌍  Environment: ${process.env.NODE_ENV || 'development'}\n`);
