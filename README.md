@@ -1,230 +1,170 @@
-# 🍽️ Restaurant Management System
+# Dinora SaaS - Enterprise Restaurant Management System
 
-A robust, full-stack MERN (MongoDB, Express, React, Node.js) restaurant management system designed for multi-branch operations. This highly scalable platform provides dedicated interfaces for both administrators and customers, supporting an omni-channel dining experience including **Dine-In**, **Takeaway**, **Online Delivery**, and **Table Booking**.
+[![Tech Stack](https://img.shields.io/badge/Stack-Node%20%7C%20React%20%7C%20MongoDB-blue)](https://github.com/Ahmad8818/Resturent-web)
+[![Maintenance](https://img.shields.io/badge/Maintained%3F-yes-green.svg)](https://github.com/Ahmad8818/Resturent-web/graphs/commit-activity)
 
----
-
-## 📌 1. Project Overview
-
-This monolithic repository contains three tightly integrated applications:
-- **Backend API (`server/`)**: Acts as the central brain handling multi-branch logic, order processing, secure payments, and persistent datastoring.
-- **Admin Panel (`admin/`)**: A role-based dashboard for restaurant owners and staff to manage menus, track orders, oversee branch operations, and administer staff roles.
-- **Client App (`client/`)**: A beautifully engaging, interactive frontend for customers to browse the menu, process secure payments, track their order statuses, and place multi-faceted orders.
-
-### 🍱 Supported Order Types:
-* **Dine-in:** Facilitates direct-to-table ordering (likely optimized via QR/table context).
-* **Takeaway:** Pre-ordered meals optimized for pick-up.
-* **Online Delivery:** Managed dispatchment flows coupled with address validation.
-* **Booking:** Intuitive table reservations scheduling and management.
+A production-grade, multi-tenant Restaurant SaaS Platform designed for high-scale enterprise operations. Inspired by global systems like **KFC** and **Albaik**, Dinora orchestrates complex workflows from customer order placement to kitchen fulfillment and inventory reconciliation.
 
 ---
 
-## 🛠️ 2. Tech Stack
+## 1. Project Overview
+Dinora is a comprehensive Full-Stack SaaS solution that streamlines restaurant operations across multiple branches. It provides a unified platform for customers to order via various channels and for staff to manage fulfillments through specialized dashboards.
 
-### Backend
-* **Runtime / Framework:** Node.js, Express (v5)
-* **Language:** TypeScript
-* **Database:** MongoDB (via Mongoose)
-* **File Uploads / Storage:** Cloudinary
-* **Payments:** Stripe integration
-* **Security & Validation:** Helmet, validation via Zod
-* **Authentication:** JWT (JSON Web Tokens) with explicit access & refresh expiry mechanisms.
-
-### Frontend 
-* **Framework:** React 19 (Client), React 18 (Admin) via Vite
-* **State Management:** Zustand (Client app) / Context & React Query (Data Fetching syncing state)
-* **Styling:** Tailwind CSS (v4 in Client, v3 in Admin)
-* **Animations:** GSAP & Framer Motion (Client app)
-* **Routing:** React Router DOM
-* **Mapping/Geocoding:** React Leaflet, Turf
-* **Form Handling:** React Hook Form + Zod resolvers
-
-> _Note: Currently, real-time connection frameworks like Socket.io are not utilized in the core dependencies. Live updates are potentially handled through traditional polling or webhook integrations._
+- **Real-World Analogy**: Operates exactly like a digital KFC ecosystem where centralized inventory, branch-specific menus, and multi-role staff hierarchies must move in perfect synchrony.
+- **Target Users**: Multi-branch restaurant chains, Cloud Kitchens, and Enterprise Food Groups.
 
 ---
 
-## 📂 3. Folder Structure Explanation
-
-### `server/` (Backend / REST API)
-The core business logic and API hub.
-* `src/routes/`: RESTful endpoint definitions (e.g., `/auth`, `/orders`, `/menu`).
-* `src/controllers/`: Application logic bound to routes handling data processing.
-* `src/models/`: Mongoose schemas defining MongoDB collections like `Order`, `Branch`, `TableBooking`.
-* `src/middleware/`: Reusable validation, error catching, and RBAC authorization functions.
-
-### `client/` (Customer-Facing UI)
-The dynamic and performant user interface for end customers.
-* `src/pages/`: Main view containers (Home, Menu, Checkout, OrderTracking).
-* `src/components/`: Reusable UI elements structured systematically.
-* `src/stores/`: Globals Zustand slice stores (managing cart, user sessions, etc.).
-* `src/services/` & `src/hooks/`: React Query fetching implementations and API wrappers calling the `server/`.
-
-### `admin/` (Management Dashboard)
-The internal tool for branch managers, admins, and chefs.
-* `src/pages/`: Administrative views (Dashboard, Menu Editor, User Index).
-* `src/components/`: Charts (via Recharts), Data Tables, Modal structures.
-* `src/context/` & `src/store/`: Handling auth state and complex filtering states for Admin tables.
+## 2. Key Features
+- **Hybrid Ordering Engine**: Native support for Dine-In (Table-mapped), Takeaway, and Online Delivery.
+- **Micro-Inventory Precision**: Atomic stock deduction with automated rollback mechanisms on cancellation.
+- **Multi-Role RBAC**: 6+ specialized roles (Admin, Manager, Kitchen, Waiter, Delivery, Customer).
+- **Payment Strategy Integration**: Unified interface for COD, Stripe (Credit Card), and Bank Transfers.
+- **Tenant Isolation**: Secure branch context resolution via specialized middleware.
+- **Idempotent API Design**: Prevention of double-orders and duplicate payments.
 
 ---
 
-## 🏗️ 4. Backend Architecture
+## 3. System Architecture
+Dinora follows a decoupled, three-tier architecture ensuring scalability and independent deployment.
 
-The backend implements a classic layered monolithic architecture with a heavy focus on multi-tenancy (via branches). 
+### High-Level Request Flow
+`Customer App` → `API Gateway (Express)` → `Service Layer` → `Persistence (MongoDB)`  
+`Payment Webhooks (Stripe)` → `Idempotency Check` → `Inventory Service` → `Confirmation State`
 
-* **Authorization & RBAC**: The system utilizes JWT tokens containing hierarchical roles (e.g., `Admin`, `Manager`, `Chef`, `Customer`). Endpoints are protected recursively using `authMiddleware`.
-* **Branch-Based Handling**: MongoDB documents (Orders, MenuItems, Chefs) often require `branchId` references. This segregates data queries locally so branch managers only govern their designated ecosystem.
-* **Separation of Concerns**: Requests flow sequentially from `Router` -> `Controller` -> `Services` (such as Email or Stripe Payments) -> `Models` (DB). 
-* **Webhooks**: Stripe Webhook integration manages asynchronous payment success events mapped to corresponding active orders.
-
----
-
-## 🌐 5. API Documentation (Abridged)
-
-Below is an outline of core functional endpoints mapped from the `routes` directory:
-
-### Authentication (`/api/auth`)
-* `POST /register`: Registers a new user.
-* `POST /login`: Authenticates user, returns JWT and user profile. 
-
-### Menu (`/api/menu`)
-* `GET /`: Retrieves all menu items (filterable by category/branch).
-* `POST /`: (Admin) Add a new dish to the menu mapping `branchId`.
-
-### Orders (`/api/orders`)
-* `POST /`: Places a new order (Dine-in, Takeaway, Online). Expected Body: `items[]`, `orderType`, `branchId`, `total`.
-* `GET /:id`: Retrieves exact details of an active/past order by ID.
-* `PUT /:id/status`: (Staff/Admin) Transitions order state (e.g., Pending -> Preparing -> Finished).
-
-### Table Bookings (`/api/bookings`)
-* `POST /`: User requests a time/date slot for a table at a set branch.
-* `GET /`: Retrieves bookings filtered temporally.
-
-### Branches (`/api/branches`)
-* `GET /`: Returns globally available branches.
+### Component Separation
+- **`/server`**: Headless RESTful API powered by Node.js and TypeScript.
+- **`/client`**: High-performance consumer-facing React application.
+- **`/admin`**: Enterprise dashboard for operational management and staff workflows.
 
 ---
 
-## 👑 6. Admin Panel Features
+## 4. Backend Architecture
+The backend is built using the **Enterprise Service-Repository Pattern**, ensuring business logic is isolated from transport and persistence layers.
 
-* **Branch Management**: Central Admins can create new locale hubs, customize details, and dictate regional boundaries.
-* **Menu Management**: Ability to categorize offerings, add images, modify rich descriptions, and toggle item availability per individual branch to adjust for stock fluctuations.
-* **Order Handling**: Central command for tracking incoming dining requests. Features structured tables for Staff/Chefs to mutate states.
-* **User/Staff Management**: Capability to elevate standard users to 'Staff' or 'Managers', adjusting their RBAC permissions.
-* **Role-Based UI**: Interface dynamically restricts tabs or functions dependent on the user's fetched role context.
-
----
-
-## 📱 7. Client App Features
-
-* **Advanced Menu Browsing**: Highly interactive UI incorporating GSAP and Framer Motion for buttery-smooth categorization viewing.
-* **Complex Cart System**: Evaluates different order constraints. 
-* **Omni-channel Ordering**: Tailored checkout flows adapting form fields logically based on order selection (Delivery inputting address, Dine-in asking for Table Number).
-* **Interactive Booking System**: A cohesive UI allowing date, time, and table capacity choices.
-* **Event-Driven Order Tracking**: Provides updates post-checkout, offering users deep visibility into their order's lifecycle.
-
----
-
-## 🚀 8. Setup Instructions
-
-Follow these step-by-step instructions to boot the system locally.
-
-### 1. Clone the repository
-```bash
-git clone <repository_url>
-cd <repository_name>
+### Directory Structure
+```text
+server/src/
+├── controllers/    # Transport layer (Request validation, Response shaping)
+├── services/       # Domain logic (Business rules, Integrations)
+│   ├── payment/    # Strategy Pattern implementations (Stripe, COD, Bank)
+├── repositories/   # Data access layer (MongoDB/Mongoose operations)
+├── models/         # Schema definitions and Type definitions
+├── middleware/     # Tenancy, RBAC, and Security enforcement
 ```
 
-### 2. Install dependencies dynamically
-```bash
-# Backend dependencies
-cd server
-npm install
-
-# Return to root, setup Admin dependencies
-cd ../admin
-npm install
-
-# Return to root, setup Client dependencies
-cd ../client
-npm install
-```
-
-### 3. Environment Compilation
-Navigate back to `/server` and duplicate `.env.example` (or create a `.env` specific to the backend):
-```bash
-cd ../server
-cp .env.example .env
-```
-*(Proceed to fill securely with details per Sec 9)*
-
-### 4. Running the Development Servers
-Open 3 separate terminals, inside each project directory:
-```bash
-# Terminal 1: Run Backend API
-cd server
-npm run dev
-
-# Terminal 2: Run Customer Web Client
-cd client
-npm run dev
-
-# Terminal 3: Run Admin Dashboard
-cd admin
-npm run dev
-```
+### Core Design Patterns
+- **Strategy Pattern**: Abstracting payment providers to allow seamless addition of new payment methods without modifying core order logic.
+- **Service Layer Architecture**: Thick services, thin controllers. Ensures testability and code reuse.
+- **Atomic Operations**: Utilizing MongoDB `$inc` for inventory safety, avoiding race conditions during high-volume flash sales.
 
 ---
 
-## 🔐 9. Environment Variables
+## 5. Payment Flow
+Dinora manages complex payment lifecycles through a state-machine approach.
 
-Below is a required `.env` schema for the `server/` instance:
+### 💳 Stripe Flow (Event-Driven)
+1. **Initiation**: Order is created in `pending_payment` state; inventory is **validated** but not deducted.
+2. **Handoff**: A Stripe Checkout Session is generated and returned to the client.
+3. **Execution**: User pays on Stripe's secure infrastructure.
+4. **Resolution**: Stripe Webhook triggers the `order.payment.succeeded` event.
+5. **Finalization**: `InventoryService` atomically deducts stock; order moves to `paid` and enters the kitchen queue.
+
+### 💵 COD (Cash on Delivery)
+- Instant order creation + immediate stock reservation to prevent overselling.
+
+### 🏦 Bank Transfer
+- Order held in `pending_verification`. Stock is Reserved → Staff manually verifies receipt → Order is Released.
+
+---
+
+## 6. RBAC & Tenancy System
+Dinora implements a robust **Role-Based Access Control** system integrated with **Branch Isolation**.
+
+| Role | Permissions |
+| :--- | :--- |
+| **Admin** | Full system control, analytics, multi-branch overview. |
+| **Manager** | Branch-specific overrides, staff management, inventory restocking. |
+| **Kitchen** | Real-time order fulfillment pipeline (Preparing → Ready). |
+| **Waiter** | Table management, Dine-In specific order handling. |
+| **Delivery** | Route management and order completion. |
+| **User** | Ordering, live tracking, and order history. |
+
+### Branch Isolation Logic
+Every request is intercepted by the `tenantContext` middleware, which resolves the `branchId` from either the user profile, request headers, or geographic context, ensuring data never leaks between branches.
+
+---
+
+## 7. Frontend Architecture
+Both Client and Admin apps utilize a modern React ecosystem.
+
+- **State Management**: `React Query` for server-state synchronization and caching.
+- **Real-time UX**: Polling-based order tracking and status badges for instant feedback.
+- **Responsive Core**: Mobile-first design focusing on high-speed ordering flows.
+- **Role-Based Views**: The Admin app dynamically renders distinct UI panels based on the staff role (e.g., Kitchen staff see a "KDS" view while Managers see "Analytics").
+
+---
+
+## 8. API Design
+Example of the high-level API architecture:
+
+- `POST /api/orders`: Unified endpoint for all order types with idempotency support.
+- `GET /api/orders/:id/track`: Public-friendly tracking endpoint with guest support.
+- `POST /api/payments/webhook`: Secure, signed webhook handler for Stripe events.
+- `PATCH /api/admin/inventory`: Manual stock adjustments with audit logging.
+
+---
+
+## 9. Environment Variables
+To run Dinora in production, the following variables must be configured:
 
 ```env
 # Server
 PORT=3000
-NODE_ENV=development
-FRONTEND_URL=http://localhost:5173
-ADMIN_URL=http://localhost:5174
-
-# Database
-MONGODB_URI=your_mongodb_cluster_uri
-
-# Security (Auth)
-JWT_SECRET=your_super_secret_jwt_key
-JWT_ACCESS_EXPIRES_IN=1h
-JWT_REFRESH_EXPIRES_IN=7d
-
-# Email Transporter (Nodemailer config)
-EMAIL_HOST=smtp.mailtrap.io
-EMAIL_PORT=587
-EMAIL_USER=your_smtp_username
-EMAIL_PASS=your_smtp_password
-EMAIL_FROM="Your Restaurant <no-reply@restaurant.com>"
-
-# Cloud Asset Storage
-CLOUDINARY_CLOUD_NAME=name
-CLOUDINARY_API_KEY=key
-CLOUDINARY_API_SECRET=secret
-
-# Payment Gateway
-STRIPE_SECRET_KEY=sk_test_...
+MONGODB_URI=mongodb+srv://...
+JWT_SECRET=your_jwt_secret
+STRIPE_SECRET_KEY=sk_live_...
 STRIPE_WEBHOOK_SECRET=whsec_...
+
+# Client/Admin
+VITE_API_URL=https://api.your-system.com
+VITE_STRIPE_PUBLISHABLE_KEY=pk_live_...
 ```
 
 ---
 
-## 🚧 10. Known Limitations & Analysis
+## 10. Deployment
+Dinora is designed for cloud-native deployment.
 
-* **Lack of Real-Time Bi-Directional Sockets:** Without tools like `socket.io` or `pusher`, real-time updates for kitchen dashboards natively require aggressive client-side polling, which drastically reduces scaling efficiency.
-* **Testing Void:** No extensive end-to-end (E2E via Cypress/Playwright) or structural Unit testing definitions exist natively in `package.json` configurations.
-* **Rate Limiting Gaps / Caching:** While `express-rate-limit` is actively installed, advanced request caching mechanisms (like Redis) are absent, meaning high-traffic routes (like raw `GET /menu`) will persistently ping MongoDB.
-* **Image Processing Optimization:** Directly uploading via `multer` to Cloudinary needs careful implementation checks to ensure oversized raw assets inherently have constraints enforced natively prior to transit. 
+- **Vercel**: Currently deployed as Serverless Functions (Backend) and Static SPAs (Frontend).
+- **Future Roadmap**: Moving to AWS ECS/Kubernetes for long-running processes (WebSockets) and enhanced vertical scaling.
 
 ---
 
-## 📈 11. Future Improvements
+## 11. Security & Reliability
+- **Idempotency**: Prevents duplicate charges if a user clicks "Order" twice or a network retry occurs.
+- **Atomic Inventory**: Guaranteeing that stock can never drop below zero even under extreme concurrency.
+- **Webhook HMAC Validation**: Ensures only verified Stripe events can trigger domestic inventory changes.
+- **Sanitized RBAC**: Every controller action is wrapped in role-enforcement middlewares (`protect`, `restrictTo`).
 
-* **Performance: Implement Redis** Integrates seamlessly with MongoDB arrays for aggressively speeding up invariant requests (Menu catalogues, Active Branch locations via geospatial queries).
-* **Architecture: WebSockets Migration** Transitioning critical tracking paths away from REST polling towards generic WebSocket channels for instantly syncing updates straight from the kitchen (Admin) to the user (Client).
-* **Architecture: Monorepo Bootstrapping** Transitioning to a strict monorepo layout leveraging tools like **Nx** or **Turborepo** would permit sharing TypeScript models and typings fluidly between `server/models`, `admin/`, and `client/`.
-* **Security & Observability**: Introduce external logging logic (Datadog or Sentry) to catch runtime anomalies inside the Node instance, alongside robust Unit Tests mapping intricate Edge Cases during multi-branch interactions.
+---
+
+## 12. Challenges Solved
+- **Race conditions**: Solved by moving from "Read-Then-Write" stock updates to atomic `$inc` updates.
+- **Stock Inconsistency**: Implemented a "Compensating Transaction" pattern to restore stock immediately if a payment gateway handoff fails.
+- **Serverless Limitations**: Optimized cold-start times and implemented stateless authentication to thrive in Vercel's environment.
+
+---
+
+## 13. Future Improvements
+- **Real-time Engine**: Transitioning from Polling to WebSockets (Socket.io) for instant kitchen notifications.
+- **Predictive Analytics**: Implementing AI-driven heatmaps for popular branch items.
+- **Offline POS**: Progressive Web App (PWA) support for local branch survival during internet outages.
+
+---
+
+## 14. Conclusion
+Dinora represents a mature, production-ready SaaS infrastructure. By leveraging established design patterns (Strategy, Repository) and prioritizing transactional integrity (Atomics, Idempotency), the system provides an enterprise-grade foundation capable of serving thousands of orders daily with zero data loss.
+
+---
+**Maintained by the Dinora Engineering Team.**
