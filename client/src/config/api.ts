@@ -1,6 +1,7 @@
 import axios, { AxiosInstance, InternalAxiosRequestConfig, AxiosError, AxiosResponse } from 'axios';
 
-const baseURL = import.meta.env.VITE_BASE_URL || 'http://localhost:3000';
+const baseURL = import.meta.env.VITE_BASE_URL
+// || 'http://localhost:3000';
 
 const api: AxiosInstance = axios.create({
   baseURL,
@@ -98,4 +99,4 @@ export const getChefs = () => api.get('/api/chefs');
 export const getChefById = (id: string) => api.get(`/api/chefs/${id}`);
 export const getOrderById = (id: string) => api.get(`/api/orders/${id}`);
 
-export default api;
+export default api;
