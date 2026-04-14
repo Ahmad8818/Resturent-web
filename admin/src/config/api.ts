@@ -2,12 +2,6 @@ import axios, { AxiosInstance, InternalAxiosRequestConfig, AxiosError, AxiosResp
 
 let baseURL = import.meta.env.VITE_API_URL || import.meta.env.VITE_BASE_URL || 'http://localhost:3000/api';
 
-// Strip trailing /api to prevent double-pathing (e.g. /api/api/...)
-// because API endpoints in the app already start with /api
-if (baseURL.endsWith('/api')) {
-  baseURL = baseURL.slice(0, -4);
-}
-
 const api: AxiosInstance = axios.create({
   baseURL,
   withCredentials: true
