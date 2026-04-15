@@ -12,8 +12,8 @@ export class UserRepository {
         return UserModel.create(data);
     }
 
-    static async findAll(): Promise<IUser[]> {
-        return UserModel.find().sort({ createdAt: -1 }).lean<IUser[]>();
+    static async findAll(filter: any = {}): Promise<IUser[]> {
+        return UserModel.find(filter).sort({ createdAt: -1 }).lean<IUser[]>();
     }
 
     static async findById(id: string): Promise<IUser | null> {
@@ -24,9 +24,10 @@ export class UserRepository {
         return UserModel.findById(id).select('+password');
     }
 
-    static async search(query: string): Promise<IUser[]> {
+    static async search(query: string, filter: any = {}): Promise<IUser[]> {
         if (!query) return [];
         return UserModel.find({
+            ...filter,
             $or: [
                 { name:  { $regex: query, $options: 'i' } },
                 { email: { $regex: query, $options: 'i' } },

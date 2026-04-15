@@ -1,9 +1,10 @@
-import React, { useState, useContext } from 'react';
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Grid, Calendar, Clock, RefreshCw,
   Plus, LayoutGrid, List, ChevronLeft
 } from 'lucide-react';
-import { AppContext } from '../store/AppContext';
+
 import { ITable, TableType, TableStatus } from '../types';
 import { Modal } from '../components/Modal';
 import { FormField } from '../components/FormField';
@@ -11,7 +12,7 @@ import { Alert } from '../components/Alert';
 import { useTablesWithStatus, useCreateTable, useSeedTables } from '../hooks/table';
 
 export const BookingManagementView = () => {
-  const { setCurrentView } = useContext(AppContext);
+  const navigate = useNavigate();
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [isModalOpen, setModalOpen] = useState(false);
@@ -53,7 +54,7 @@ export const BookingManagementView = () => {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <button
-            onClick={() => setCurrentView('bookings')}
+            onClick={() => navigate('/admin/bookings')}
             className="flex items-center text-gray-400 hover:text-white transition-colors mb-2 text-sm"
           >
             <ChevronLeft className="w-4 h-4 mr-1" />

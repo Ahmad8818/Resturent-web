@@ -11,11 +11,13 @@ import {
 } from 'recharts';
 
 import { CanAccess } from '../components/CanAccess';
+import { useAuth } from '../context/AuthContext';
 import { useDashboardStats } from '../hooks/dashboard';
 import { useOrdersQuery } from '../hooks/order';
 import { Order } from '../types';
 
 export const DashboardView = () => {
+  const { user: currentUser } = useAuth();
   const { data: statsData, isLoading: isStatsLoading } = useDashboardStats();
   const { data: orders = [], isLoading: isOrdersLoading } = useOrdersQuery({ limit: 5 });
 
@@ -37,10 +39,10 @@ export const DashboardView = () => {
       color: 'from-indigo-400 to-purple-500' 
     },
     { 
-      label: 'Active Customers', 
-      value: statsData?.userCount || '0', 
-      trend: '-2.4%', 
-      isUp: false, 
+      label: currentUser?.role === 'manager' ? 'Branch Staff' : 'Active Customers', 
+      value: currentUser?.role === 'manager' ? (statsData?.staffCount || '0') : (statsData?.userCount || '0'), 
+      trend: '+2.4%', 
+      isUp: true, 
       icon: Users, 
       color: 'from-pink-400 to-rose-500' 
     },

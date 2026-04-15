@@ -8,6 +8,7 @@ import {
     getAvailabilityDetails,
     createBookingWithValidation,
 } from '../services/bookingService';
+import { enforceBranchScope } from '../utils/security';
 
 // ─── GET /api/bookings/available ───────────────────────────────────────────────
 export const getAvailableBookings = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
@@ -232,13 +233,13 @@ export const getAllBookings = asyncHandler(async (req: Request, res: Response) =
     const status = req.query.status as string | undefined;
     const branchId = req.branchId;
 
-    const query: any = {};
+    let query: any = {};
     if (status) {
         query.status = status;
     }
-    if (branchId) {
-        query.branchId = branchId;
-    }
+    
+    // Apply strict role-based branch scoping
+    query = enforceBranchScope(query, req.user);
 
     const [total, bookings] = await Promise.all([
         TableBookingModel.countDocuments(query),

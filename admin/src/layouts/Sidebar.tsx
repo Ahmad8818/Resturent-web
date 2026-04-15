@@ -1,4 +1,5 @@
 import React, { useContext } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, ShoppingBag, Utensils, Grid, CalendarDays, MapPin,
   ChefHat, Users, Star, TrendingUp, Settings,
@@ -6,29 +7,67 @@ import {
 } from 'lucide-react';
 import { AppContext } from '../store/AppContext';
 import { useAuth } from '../context/AuthContext';
-import { ViewState } from '../types';
 import { GradientText } from '../components/ui/Cards';
 
 export const Sidebar = () => {
-  const { currentView, setCurrentView, isSidebarOpen, setSidebarOpen } = useContext(AppContext);
+  const { isSidebarOpen, setSidebarOpen } = useContext(AppContext);
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
 
-  const allNavItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['admin', 'manager'] },
-    { id: 'orders', label: 'Orders', icon: ShoppingBag, roles: ['admin', 'manager', 'waiter', 'kitchen'] },
-    { id: 'kitchen', label: 'Kitchen Panel', icon: ChefHat, roles: ['admin', 'manager', 'kitchen'] },
-    { id: 'waiter', label: 'Waiter View', icon: ClipboardList, roles: ['admin', 'manager', 'waiter'] },
-    { id: 'delivery', label: 'Delivery Panel', icon: Truck, roles: ['admin', 'manager', 'delivery'] },
-    { id: 'products', label: 'Products', icon: Utensils, roles: ['admin', 'manager'] },
-    { id: 'categories', label: 'Categories', icon: Grid, roles: ['admin', 'manager'] },
-    { id: 'bookings', label: 'Bookings', icon: CalendarDays, roles: ['admin', 'manager'] },
-    { id: 'branches', label: 'Branches', icon: MapPin, roles: ['admin'] },
-    { id: 'staff', label: 'Staff Management', icon: UserPlus, roles: ['admin', 'manager'] },
-    { id: 'customers', label: 'Customers', icon: Users, roles: ['admin'] },
-    { id: 'analytics', label: 'Analytics', icon: TrendingUp, roles: ['admin'] },
-  ];
+  // Derive active view from the URL pathname
+  const activeView = location.pathname.split('/').pop() || 'dashboard';
 
-  const navItems = allNavItems.filter(item => item.roles.includes(user?.role || ''));
+  const menuByRole: Record<string, any[]> = {
+    admin: [
+      { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { id: 'orders', label: 'Orders', icon: ShoppingBag },
+      { id: 'kitchen', label: 'Kitchen Panel', icon: ChefHat },
+      { id: 'waiter', label: 'Waiter View', icon: ClipboardList },
+      { id: 'delivery', label: 'Delivery Panel', icon: Truck },
+      { id: 'products', label: 'Products', icon: Utensils },
+      { id: 'categories', label: 'Categories', icon: Grid },
+      { id: 'bookings', label: 'Bookings', icon: CalendarDays },
+      { id: 'branches', label: 'Branches', icon: MapPin },
+      { id: 'staff', label: 'Staff Management', icon: UserPlus },
+      { id: 'customers', label: 'Customers', icon: Users },
+      { id: 'analytics', label: 'Analytics', icon: TrendingUp },
+    ],
+    manager: [
+      { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { id: 'orders', label: 'Orders', icon: ShoppingBag },
+      { id: 'kitchen', label: 'Kitchen Panel', icon: ChefHat },
+      { id: 'waiter', label: 'Waiter View', icon: ClipboardList },
+      { id: 'delivery', label: 'Delivery Panel', icon: Truck },
+      { id: 'products', label: 'Products', icon: Utensils },
+      { id: 'categories', label: 'Categories', icon: Grid },
+      { id: 'bookings', label: 'Bookings', icon: CalendarDays },
+      { id: 'staff', label: 'Staff Management', icon: UserPlus },
+    ],
+    kitchen: [
+      { id: 'orders', label: 'Orders', icon: ShoppingBag },
+      { id: 'kitchen', label: 'Kitchen Panel', icon: ChefHat },
+    ],
+    waiter: [
+      { id: 'orders', label: 'Orders', icon: ShoppingBag },
+      { id: 'waiter', label: 'Waiter View', icon: ClipboardList },
+    ],
+    delivery: [
+      { id: 'delivery', label: 'Delivery Panel', icon: Truck },
+    ]
+  };
+
+  const navItems = menuByRole[user?.role || 'user'] || [];
+
+  const handleNavClick = (id: string) => {
+    navigate(`/admin/${id}`);
+    setSidebarOpen(false);
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login');
+  };
 
   return (
     <>
@@ -57,11 +96,11 @@ export const Sidebar = () => {
           <p className="px-2 text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4">Management</p>
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = currentView === item.id;
+            const isActive = activeView === item.id;
             return (
               <button
                 key={item.id}
-                onClick={() => { setCurrentView(item.id as ViewState); setSidebarOpen(false); }}
+                onClick={() => handleNavClick(item.id)}
                 className={`w-full flex items-center px-3 py-3 rounded-xl transition-all duration-200 group ${
                   isActive
                     ? 'bg-white/10 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)]'
@@ -78,14 +117,19 @@ export const Sidebar = () => {
 
         {/* Bottom Actions */}
         <div className="p-4 border-t border-white/5 space-y-2">
-          <button
-            onClick={() => setCurrentView('settings')}
-            className={`w-full flex items-center px-3 py-3 rounded-xl transition-all ${currentView === 'settings' ? 'bg-white/10 text-white' : 'text-gray-400 hover:bg-white/5 hover:text-gray-200'}`}
+          {user?.role === 'admin' && (
+            <button
+              onClick={() => handleNavClick('settings')}
+              className={`w-full flex items-center px-3 py-3 rounded-xl transition-all ${activeView === 'settings' ? 'bg-white/10 text-white' : 'text-gray-400 hover:bg-white/5 hover:text-gray-200'}`}
+            >
+              <Settings className="w-5 h-5 mr-3" />
+              <span className="font-medium">Settings</span>
+            </button>
+          )}
+          <button 
+            onClick={handleLogout}
+            className="w-full flex items-center px-3 py-3 rounded-xl text-red-400 hover:bg-red-500/10 transition-all"
           >
-            <Settings className="w-5 h-5 mr-3" />
-            <span className="font-medium">Settings</span>
-          </button>
-          <button className="w-full flex items-center px-3 py-3 rounded-xl text-red-400 hover:bg-red-500/10 transition-all">
             <LogOut className="w-5 h-5 mr-3" />
             <span className="font-medium">Logout</span>
           </button>

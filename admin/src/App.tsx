@@ -1,8 +1,7 @@
-
 import React, { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { AppContext } from './store/AppContext';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { ProtectedRoute } from './routes/ProtectedRoute';
 import { ViewState } from './types';
 import { Sidebar } from './layouts/Sidebar';
@@ -29,41 +28,44 @@ import VerifyEmailPage from './pages/VerifyEmailPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import UnauthorizedPage from './pages/UnauthorizedPage';
-import { Grid, CalendarDays, Users, Star, Settings } from 'lucide-react';
+import { Settings } from 'lucide-react';
 import LoginPage from './pages/LoginPage';
 import { Toaster } from 'react-hot-toast';
 
+// Smart Redirector for the index page based on role
+const RoleBasedRedirect = () => {
+    const { user, isAuthenticated } = useAuth();
+    if (!isAuthenticated || !user) return <Navigate to="/login" replace />;
+    
+    switch (user.role) {
+        case 'admin':
+        case 'manager':
+            return <Navigate to="/admin/dashboard" replace />;
+        case 'kitchen':
+            return <Navigate to="/admin/kitchen" replace />;
+        case 'waiter':
+            return <Navigate to="/admin/waiter" replace />;
+        case 'delivery':
+            return <Navigate to="/admin/delivery" replace />;
+        default:
+            return <Navigate to="/login" replace />;
+    }
+};
+
 // Dashboard Layout Component
 const DashboardLayout = () => {
-  const [currentView, setCurrentView] = useState<ViewState>('dashboard');
+  const location = useLocation();
+  // Extract the view from the URL path, e.g., /admin/kitchen -> kitchen
+  const pathView = location.pathname.split('/').pop() as ViewState || 'dashboard';
+  
+  const [currentView, setCurrentView] = useState<ViewState>(pathView);
   const [isSidebarOpen, setSidebarOpen] = useState(false);
 
-  // Close sidebar on route change in mobile
+  // Sync state with URL to not break legacy components reading currentView
   useEffect(() => {
-    setSidebarOpen(false);
-  }, [currentView]);
-
-  const renderView = () => {
-    switch (currentView) {
-      case 'dashboard': return <DashboardView />;
-      case 'orders': return <OrdersView />;
-      case 'products': return <ProductsView />;
-      case 'analytics': return <AnalyticsView />;
-      case 'chefs': return <ChefsView />;
-      case 'categories': return <CategoriesView />;
-      case 'bookings': return <BookingsView />;
-      case 'booking-management': return <BookingManagementView />;
-      case 'branches': return <BranchesView />;
-      case 'customers': return <CustomersView />;
-      case 'reviews': return <ReviewsView />;
-      case 'kitchen': return <KitchenView />;
-      case 'waiter': return <WaiterView />;
-      case 'delivery': return <DeliveryView />;
-      case 'staff': return <StaffManagementView />;
-      case 'settings': return <GenericConstructionView title="Settings" icon={Settings} description="Configure restaurant hours, payment gateways, tax rates, and administrative roles." />;
-      default: return <DashboardView />;
-    }
-  };
+     setCurrentView(pathView);
+     setSidebarOpen(false);
+  }, [pathView]);
 
   return (
     <AppContext.Provider value={{ currentView, setCurrentView, isSidebarOpen, setSidebarOpen, theme: 'dark' }}>
@@ -79,7 +81,7 @@ const DashboardLayout = () => {
 
           <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 custom-scrollbar">
             <div className="max-w-7xl mx-auto">
-              {renderView()}
+              <Outlet />
             </div>
           </main>
         </div>
@@ -122,14 +124,33 @@ export default function App() {
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/unauthorized" element={<UnauthorizedPage />} />
 
-            <Route
-              path="/"
-              element={
-                <ProtectedRoute>
-                  <DashboardLayout />
-                </ProtectedRoute>
-              }
-            />
+            {/* Smart Root Redirect */}
+            <Route path="/" element={<RoleBasedRedirect />} />
+
+            <Route path="/admin" element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
+              {/* Admins & Managers */}
+              <Route path="dashboard" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><DashboardView /></ProtectedRoute>} />
+              <Route path="products" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><ProductsView /></ProtectedRoute>} />
+              <Route path="categories" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><CategoriesView /></ProtectedRoute>} />
+              <Route path="bookings" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><BookingsView /></ProtectedRoute>} />
+              <Route path="booking-management" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><BookingManagementView /></ProtectedRoute>} />
+              <Route path="staff" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><StaffManagementView /></ProtectedRoute>} />
+              
+              {/* Admin Only */}
+              <Route path="branches" element={<ProtectedRoute allowedRoles={['admin']}><BranchesView /></ProtectedRoute>} />
+              <Route path="customers" element={<ProtectedRoute allowedRoles={['admin']}><CustomersView /></ProtectedRoute>} />
+              <Route path="reviews" element={<ProtectedRoute allowedRoles={['admin']}><ReviewsView /></ProtectedRoute>} />
+              <Route path="chefs" element={<ProtectedRoute allowedRoles={['admin']}><ChefsView /></ProtectedRoute>} />
+              <Route path="analytics" element={<ProtectedRoute allowedRoles={['admin']}><AnalyticsView /></ProtectedRoute>} />
+              <Route path="settings" element={<ProtectedRoute allowedRoles={['admin']}><GenericConstructionView title="Settings" icon={Settings} description="Configure restaurant hours, payment gateways, tax rates, and administrative roles." /></ProtectedRoute>} />
+
+              {/* Shared with Staff */}
+              <Route path="orders" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'kitchen', 'waiter']}><OrdersView /></ProtectedRoute>} />
+              <Route path="kitchen" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'kitchen']}><KitchenView /></ProtectedRoute>} />
+              <Route path="waiter" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'waiter']}><WaiterView /></ProtectedRoute>} />
+              <Route path="delivery" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'delivery']}><DeliveryView /></ProtectedRoute>} />
+            </Route>
+
             <Route
               path="/account"
               element={
@@ -139,8 +160,8 @@ export default function App() {
               }
             />
 
-            {/* Catch all - redirect to login */}
-            <Route path="*" element={<Navigate to="/login" replace />} />
+            {/* Catch all - redirect to smart redirector */}
+            <Route path="*" element={<RoleBasedRedirect />} />
           </Routes>
         </AuthProvider>
       </Router>

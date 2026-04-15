@@ -144,5 +144,10 @@ userSchema.methods.comparePassword = async function (
     return bcrypt.compare(candidatePassword, this.password);
 };
 
+// ─── Indexes ────────────────────────────────────────────────────────────────
+userSchema.index({ branchId: 1, role: 1 });
+userSchema.index({ email: 1 });
+userSchema.index({ status: 1 });
+
 const UserModel = mongoose.model<IUser>('ResturentUser', userSchema);
 export default UserModel;

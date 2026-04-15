@@ -14,12 +14,31 @@ const LoginPage: React.FC = () => {
     const [formErrors, setFormErrors] = useState<{ email?: string; password?: string }>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
 
+    const getRoleRoute = (role: string) => {
+        switch (role) {
+            case 'admin':
+            case 'manager':
+                return '/admin/dashboard';
+            case 'kitchen':
+                return '/admin/kitchen';
+            case 'waiter':
+                return '/admin/waiter';
+            case 'delivery':
+                return '/admin/delivery';
+            default:
+                return '/login';
+        }
+    };
+
     // Redirect if already authenticated
     useEffect(() => {
-        if (isAuthenticated && user?.role === 'admin') {
-            navigate('/');
+        if (isAuthenticated && user) {
+            if (user.role === 'user') {
+                setFormErrors({ email: 'Only staff can access this panel' });
+            } else {
+                navigate(getRoleRoute(user.role));
+            }
         }
-        
     }, [isAuthenticated, user, navigate]);
 
     // Clear error message
@@ -62,10 +81,10 @@ const LoginPage: React.FC = () => {
         try {
             setIsSubmitting(true);
             const userData = await login(formData.email, formData.password);
-            if (userData.role === 'admin') {
-                navigate('/');
+            if (userData.role === 'user') {
+                 setFormErrors({ email: 'Only staff can access this panel' });
             } else {
-                setFormErrors({ email: 'Only admin users can access this panel' });
+                 navigate(getRoleRoute(userData.role));
             }
         } catch (err:any) {
             // Error is handled by useAuth hook
@@ -85,12 +104,11 @@ const LoginPage: React.FC = () => {
             
             const userData = await googleLogin(idToken);
             
-            if (userData.role === 'admin') {
-                navigate('/');
-            } else {
-                setFormErrors({ email: 'Only admin users can access this panel' });
-                // Logout from firebase as well to be clean
+            if (userData.role === 'user') {
+                setFormErrors({ email: 'Only staff can access this panel' });
                 await auth.signOut();
+            } else {
+                navigate(getRoleRoute(userData.role));
             }
         } catch (err: any) {
             console.error('Google login error:', err);
@@ -123,7 +141,7 @@ const LoginPage: React.FC = () => {
                                 </svg>
                             </div>
                             <h1 className="text-3xl font-bold text-white mb-2">Welcome Back</h1>
-                            <p className="text-gray-300 text-sm">Sign in to your admin dashboard</p>
+                            <p className="text-gray-300 text-sm">Sign in to your staff dashboard</p>
                         </div>
 
                         {/* Error message */}
@@ -255,7 +273,7 @@ const LoginPage: React.FC = () => {
                 </div>
 
                 {/* Bottom decorative text */}
-                <p className="text-center text-gray-500 text-xs mt-6">Admin Access Only • Secure Login</p>
+                <p className="text-center text-gray-500 text-xs mt-6">Staff Portal • Secure Login</p>
             </div>
 
             {/* Add animation keyframes */}

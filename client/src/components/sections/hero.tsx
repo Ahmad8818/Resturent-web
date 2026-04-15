@@ -41,16 +41,16 @@ export function Hero() {
             <div className="absolute inset-0 z-0 bg-zinc-950">
                 {/* Multi-layered gradient with animation */}
                 <div className="absolute inset-0 gradient-animate opacity-40" />
-                
+
                 {/* Dark premium background with glassmorphism glow */}
                 <div className="absolute inset-0 z-0">
                     <div className="absolute top-1/4 -left-64 w-[500px] h-[500px] bg-primary/30 rounded-full blur-[120px] animate-pulse will-change-transform" />
                     <div className="absolute top-1/2 -right-64 w-[600px] h-[600px] bg-orange-600/20 rounded-full blur-[150px]" style={{ animation: 'float 8s ease-in-out infinite' }} />
                     <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[800px] h-[300px] bg-primary/20 rounded-full blur-[100px]" />
-                    
+
                     {/* Noise overlay for texture depth */}
                     <div className="absolute inset-0 opacity-[0.05]" style={{ backgroundImage: 'url("data:image/svg+xml,%3Csvg viewBox=%220 0 200 200%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cfilter id=%22noiseFilter%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%220.65%22 numOctaves=%223%22 stitchTiles=%22stitch%22/%3E%3C/filter%3E%3Crect width=%22100%25%22 height=%22100%25%22 filter=%22url(%23noiseFilter)%22/%3E%3C/svg%3E")' }} />
-                    
+
                     {/* Depth overlay */}
                     <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/10 to-black/30" />
                 </div>
@@ -86,7 +86,7 @@ export function Hero() {
                             <div className="flex flex-col sm:flex-row gap-4 pt-4">
                                 <a href="#menu" className="group">
                                     <Button size="lg" className="w-full sm:w-auto h-14 px-8 text-lg font-semibold bg-gradient-to-r from-primary to-orange-500 hover:from-primary/90 hover:to-orange-500/90 shadow-[0_0_30px_rgba(255,165,0,0.3)] hover:shadow-[0_0_40px_rgba(255,165,0,0.5)] transition-all duration-300 border-0">
-                                        Order Now
+                                        View Menu
                                         <ArrowRight className="ml-2 w-5 h-5 group-hover:translate-x-1 transition-transform" />
                                     </Button>
                                 </a>
@@ -96,12 +96,12 @@ export function Hero() {
                                         Book a Table
                                     </Button>
                                 </Link>
-                                <a href="#menu" className="group hidden sm:block">
+                                {/* <a href="#menu" className="group hidden sm:block">
                                     <Button variant="ghost" size="lg" className="h-14 px-6 text-gray-300 hover:text-white hover:bg-white/5 transition-all duration-300">
                                         <UtensilsCrossed className="mr-2 w-5 h-5" />
                                         View Menu
                                     </Button>
-                                </a>
+                                </a> */}
                             </div>
 
                             {/* Trust badges / stats */}
@@ -179,8 +179,9 @@ export function Hero() {
                                     transition={{ duration: 3.5, repeat: Infinity, ease: "easeInOut", delay: 1.5 }}
                                     className="absolute top-10 left-10 px-4 py-2 glass-intense rounded-xl shadow-2xl flex items-center gap-2 will-change-transform"
                                 >
-                                    <div className="text-primary font-bold">100%</div>
-                                    <div className="text-xs text-gray-300 leading-tight">Premium<br />Beef</div>
+                                    {/* <div className="text-primary font-bold">hotest</div> */}
+                                    <div className="text-xs text-gray-300 leading-tight">hotest<br /></div>
+                                    <div className="text-primary font-bold">deals</div>
                                 </motion.div>
                             </motion.div>
                         </AnimatePresence>

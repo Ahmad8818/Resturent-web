@@ -7,7 +7,7 @@ import { SearchFilter, FilterSelect } from '../components/Filters';
 import { Alert } from '../components/Alert';
 import { Pagination } from '../components/Pagination';
 import { CanAccess } from '../components/CanAccess';
-import { useUsersQuery, useUpdateUserStatus, useUpdateUserRole, useDeleteUser } from '../hooks/user';
+import { useUsersQuery, useUpdateUserStatus, useUpdateUser, useDeleteUser } from '../hooks/user';
 import { UserData as ICustomer } from '../types';
 
 export const CustomersView = () => {
@@ -18,6 +18,7 @@ export const CustomersView = () => {
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
 
   const { data: response, isLoading, error } = useUsersQuery({
+    role: 'user',
     search: searchQuery,
     status: statusFilter,
     page: currentPage,
@@ -25,11 +26,11 @@ export const CustomersView = () => {
   });
 
   const updateStatusMutation = useUpdateUserStatus();
-  const updateRoleMutation = useUpdateUserRole();
+  const updateRoleMutation = useUpdateUser();
   const deleteMutation = useDeleteUser();
 
-  const customers = response?.data?.users || (Array.isArray(response?.data) ? response.data : []);
-  const totalItems = response?.data?.total || customers.length;
+  const customers = response?.users || [];
+  const totalItems = response?.total || customers.length;
   const itemsPerPage = 15;
   const totalPages = Math.ceil(totalItems / itemsPerPage);
 
@@ -43,7 +44,7 @@ export const CustomersView = () => {
 
   const handleRoleChange = (id: string, role: 'user' | 'admin') => {
     if (window.confirm(`Are you sure you want to change this user's role to ${role}?`)) {
-      updateRoleMutation.mutate({ id, role }, {
+      updateRoleMutation.mutate({ id, data: { role } }, {
         onSuccess: () => {
           if (selectedCustomer?._id === id) setSelectedCustomer({ ...selectedCustomer, role });
         }

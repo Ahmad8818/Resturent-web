@@ -4,15 +4,15 @@ import { useAuth } from '../hooks/useAuth';
 
 interface ProtectedRouteProps {
     children: React.ReactNode;
-    requiredRole?: 'admin' | 'user' | 'manager' | 'kitchen' | 'delivery' | 'waiter' | ('admin' | 'user' | 'manager' | 'kitchen' | 'delivery' | 'waiter')[];
+    allowedRoles?: ('admin' | 'user' | 'manager' | 'kitchen' | 'delivery' | 'waiter')[];
 }
 
 /**
  * ProtectedRoute component to guard authenticated routes
  * Redirects to login if user is not authenticated
- * Can optionally require specific role
+ * Can optionally require specific roles
  */
-export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRole }) => {
+export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowedRoles }) => {
     const { isAuthenticated, user, isLoading } = useAuth();
 
     if (isLoading) {
@@ -30,9 +30,8 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
         return <Navigate to="/login" replace />;
     }
 
-    if (requiredRole) {
-        const roles = Array.isArray(requiredRole) ? requiredRole : [requiredRole];
-        if (user && !roles.includes(user.role)) {
+    if (allowedRoles && allowedRoles.length > 0) {
+        if (user && !allowedRoles.includes(user.role as any)) {
             return <Navigate to="/unauthorized" replace />;
         }
     }

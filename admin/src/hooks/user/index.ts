@@ -7,7 +7,7 @@ import toast from 'react-hot-toast';
 export const USER_QUERY_KEY = ['users'];
 
 export const useUsersQuery = (params?: Record<string, string | number>) => {
-  return useQuery<ApiResponse<{ users: ICustomer[]; total: number }>>({
+  return useQuery<{ users: ICustomer[]; total: number }>({
     queryKey: [...USER_QUERY_KEY, params],
     queryFn: () => customerService.getAllCustomers(params),
   });
@@ -32,20 +32,20 @@ export const useUpdateUserStatus = () => {
   });
 };
 
-export const useUpdateUserRole = () => {
+export const useUpdateUser = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ id, role }: { id: string; role: 'user' | 'admin' }) => {
-      const response = await customerService.updateUserRole(id, role);
+    mutationFn: async ({ id, data }: { id: string; data: any }) => {
+      const response = await customerService.updateUser(id, data);
       return response.data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: USER_QUERY_KEY });
-      toast.success('User role updated');
+      toast.success('User updated successfully');
     },
     onError: (error: Error | any) => {
-      const message = error?.response?.data?.message || error.message || 'Failed to update role';
+      const message = error?.response?.data?.message || error.message || 'Failed to update user';
       toast.error(message);
     },
   });

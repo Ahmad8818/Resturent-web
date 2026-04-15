@@ -18,8 +18,9 @@ export const useDashboardStats = () => {
 
       return {
         orderStats,
-        userCount: usersResponse.data.total,
+        userCount: usersResponse.users.filter((u: any) => u.role === 'user').length,
         menuCount: menuItems.length,
+        staffCount: usersResponse.users.filter((u: any) => u.role !== 'user' && u.role !== 'admin').length,
       };
     },
     staleTime: 5 * 60 * 1000,

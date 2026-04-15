@@ -84,6 +84,7 @@ export interface DashboardStats {
   orderStats: OrderStats;
   userCount: number;
   menuCount: number;
+  staffCount?: number;
 }
 
 export interface ICategory {

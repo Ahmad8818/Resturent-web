@@ -11,9 +11,10 @@ const USER_API = '/users';
 
 export const customerService = {
   // Get all users
-  getAllCustomers: async (params?: Record<string, string | number>): Promise<ApiResponse<{ users: ICustomer[]; total: number }>> => {
-    const response = await api.get<ApiResponse<{ users: ICustomer[]; total: number }>>(USER_API, { params });
-    return response.data;
+  getAllCustomers: async (params?: Record<string, string | number>): Promise<{ users: ICustomer[]; total: number }> => {
+    const response = await api.get<ApiResponse<ICustomer[]>>(USER_API, { params });
+    const users = response.data.data || [];
+    return { users, total: users.length };
   },
 
   // Get single user
@@ -28,9 +29,9 @@ export const customerService = {
     return response.data;
   },
 
-  // Update user role
-  updateUserRole: async (id: string, role: 'user' | 'admin'): Promise<ApiResponse<ICustomer>> => {
-    const response = await api.patch<ApiResponse<ICustomer>>(`${USER_API}/${id}/role`, { role });
+  // Update user generically
+  updateUser: async (id: string, updateData: any): Promise<ApiResponse<ICustomer>> => {
+    const response = await api.patch<ApiResponse<ICustomer>>(`${USER_API}/${id}/update`, updateData);
     return response.data;
   },
 
