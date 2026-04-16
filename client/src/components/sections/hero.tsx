@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import AnimatedContent from '@/components/common/animated-content';
-import { ArrowRight, UtensilsCrossed, CalendarDays } from 'lucide-react';
+import { ArrowRight, CalendarDays } from 'lucide-react';
 
 const HERO_IMAGES = [
     {
