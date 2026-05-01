@@ -4,8 +4,10 @@ import { GlassCard, StatusBadge } from '../components/ui/Cards';
 import { StatusDropdown } from '../components/ui/StatusDropdown';
 import { CanAccess } from '../components/CanAccess';
 import { Modal } from '../components/Modal';
-import { Order, OrderStatus } from '../types';
-import { useLiveOrders, useUpdateOrderStatus } from '../hooks/order';
+import { Order, OrderStatus, UserData } from '../types';
+import { useLiveOrders, useUpdateOrderStatus, useAssignChef } from '../hooks/order';
+import { useUsersQuery } from '../hooks/user';
+import toast from 'react-hot-toast';
 
 export const OrdersView = () => {
   const [filter, setFilter] = useState('All');
@@ -14,6 +16,12 @@ export const OrdersView = () => {
 
   const { data: orders = [], isLoading, error, refetch } = useLiveOrders();
   const updateStatusMutation = useUpdateOrderStatus();
+  const assignChefMutation = useAssignChef();
+  const { data: usersData } = useUsersQuery();
+
+  const chefs = useMemo(() => {
+    return (usersData?.users || []).filter(u => ['chef', 'kitchen'].includes(u.role));
+  }, [usersData]);
 
   const prevCountRef = React.useRef(0);
 
@@ -71,7 +79,7 @@ export const OrdersView = () => {
         </div>
 
         <div className="flex gap-2 bg-white/5 p-1 rounded-xl border border-white/10 overflow-x-auto max-w-full no-scrollbar print:hidden">
-          {['All', 'pending', 'accepted', 'preparing', 'ready', 'out_for_delivery', 'delivered', 'cancelled'].map(status => (
+          {['All', 'CREATED', 'CONFIRMED', 'PREPARING', 'READY', 'SERVED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED', 'CANCELLED'].map(status => (
             <button
               key={status}
               onClick={() => setFilter(status)}
@@ -146,30 +154,83 @@ export const OrdersView = () => {
                     </td>
 
                     <td className="p-4 print:hidden">
-                      <CanAccess requiredRole="admin" fallback={<StatusBadge status={order.orderStatus} />}>
+                      <CanAccess requiredRole={['admin', 'manager']} fallback={<StatusBadge status={order.orderStatus} />}>
                         <div className="flex items-center gap-2">
                           <StatusBadge status={order.orderStatus} />
                           {updateStatusMutation.isPending && updateStatusMutation.variables?.id === order._id ? (
                             <Loader className="w-4 h-4 animate-spin text-indigo-500 m-auto" />
                           ) : (
                             <div className="flex flex-wrap gap-2 ml-4">
-                              {order.orderStatus === 'pending' && (
+                              {order.orderStatus === 'CREATED' && (
                                 <>
-                                  <button onClick={() => handleStatusChange(order._id, 'accepted')} className="bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-green-500/20 transition-all">Accept</button>
-                                  <button onClick={() => handleStatusChange(order._id, 'cancelled')} className="bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-500 px-3 py-1 rounded text-xs font-semibold transition-all">Cancel</button>
+                                  <button onClick={() => handleStatusChange(order._id, 'CONFIRMED')} className="bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-green-500/20 transition-all">Accept</button>
+                                  <button onClick={() => handleStatusChange(order._id, 'CANCELLED')} className="bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-500 px-3 py-1 rounded text-xs font-semibold transition-all">Cancel</button>
                                 </>
                               )}
-                              {order.orderStatus === 'accepted' && (
-                                <button onClick={() => handleStatusChange(order._id, 'preparing')} className="bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-indigo-500/20 transition-all">Start Preparing</button>
+                              {order.orderStatus === 'CONFIRMED' && (
+                                <div className="flex flex-col gap-2">
+                                  <div className="flex gap-2">
+                                    <select
+                                      className="bg-white border border-white/10 rounded px-2 py-1 text-xs text-black"
+                                      onChange={(e) => assignChefMutation.mutate({ orderId: order._id, chefId: e.target.value })}
+                                      value={order.chefAssignment?.chefId ? (typeof order.chefAssignment.chefId === 'string' ? order.chefAssignment.chefId : order.chefAssignment.chefId._id) : ''}
+                                    >
+                                      <option value="">Assign Chef...</option>
+                                      {chefs.map(chef => {
+                                        const isOnDuty = chef.onDuty !== false; // default true if undefined
+                                        const isFull = (chef.activeOrdersCount || 0) >= (chef.maxCapacity || 2);
+                                        const isUnavailable = !isOnDuty || isFull;
+                                        return (
+                                          <option
+                                            key={chef._id}
+                                            value={chef._id}
+                                            disabled={isUnavailable}
+                                          >
+                                            {isOnDuty ? '🟢' : '🔴'} {chef.name} — {chef.activeOrdersCount || 0}/{chef.maxCapacity || 2}
+                                            {!isOnDuty ? ' (Off Duty)' : isFull ? ' (Full)' : ' (Available)'}
+                                          </option>
+                                        );
+                                      })}
+                                    </select>
+                                    <button
+                                      onClick={() => assignChefMutation.mutate({ orderId: order._id })}
+                                      className="bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 px-3 py-1 rounded text-xs font-bold hover:bg-indigo-500/30 transition-all"
+                                    >
+                                      Auto
+                                    </button>
+                                  </div>
+                                  {order.chefAssignment?.chefId && (
+                                    <button onClick={() => handleStatusChange(order._id, 'PREPARING')} className="bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-indigo-500/20 transition-all">Start Preparing</button>
+                                  )}
+                                </div>
                               )}
-                              {order.orderStatus === 'preparing' && (
-                                <button onClick={() => handleStatusChange(order._id, 'ready')} className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-blue-500/20 transition-all">Mark as Ready</button>
+                              {order.orderStatus === 'PREPARING' && (
+                                <button onClick={() => handleStatusChange(order._id, 'READY')} className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-blue-500/20 transition-all">Mark as Ready</button>
                               )}
-                              {order.orderStatus === 'ready' && (
+                              {order.orderStatus === 'READY' && (
                                 <>
-                                  <button onClick={() => handleStatusChange(order._id, 'out_for_delivery')} className="bg-purple-500 hover:bg-purple-600 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-purple-500/20 transition-all">Out for Delivery</button>
-                                  <button onClick={() => handleStatusChange(order._id, 'delivered')} className="bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-green-500/20 transition-all">Picked Up</button>
+                                  {order.orderType === 'online' && (
+                                    <button onClick={() => handleStatusChange(order._id, 'OUT_FOR_DELIVERY')} className="bg-purple-500 hover:bg-purple-600 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-purple-500/20 transition-all">Out for Delivery</button>
+                                  )}
+                                  {order.orderType === 'takeaway' && (
+                                    <button onClick={() => handleStatusChange(order._id, 'PICKED_UP')} className="bg-orange-500 hover:bg-orange-600 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-orange-500/20 transition-all">Mark as Picked Up</button>
+                                  )}
+                                  {order.orderType === 'dinein' && (
+                                    <button onClick={() => handleStatusChange(order._id, 'SERVED')} className="bg-teal-500 hover:bg-teal-600 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-teal-500/20 transition-all">Mark as Served</button>
+                                  )}
                                 </>
+                              )}
+                              {order.orderStatus === 'SERVED' && order.orderType === 'dinein' && (
+                                <button onClick={() => handleStatusChange(order._id, 'COMPLETED')} className="bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-emerald-500/20 transition-all">Complete Order</button>
+                              )}
+                              {order.orderStatus === 'PICKED_UP' && order.orderType === 'takeaway' && (
+                                <button onClick={() => handleStatusChange(order._id, 'COMPLETED')} className="bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-emerald-500/20 transition-all">Complete Order</button>
+                              )}
+                              {order.orderStatus === 'OUT_FOR_DELIVERY' && order.orderType === 'online' && (
+                                <button onClick={() => handleStatusChange(order._id, 'DELIVERED')} className="bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-green-500/20 transition-all">Mark as Delivered</button>
+                              )}
+                              {order.orderStatus === 'DELIVERED' && order.orderType === 'online' && (
+                                <button onClick={() => handleStatusChange(order._id, 'COMPLETED')} className="bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-emerald-500/20 transition-all">Complete Order</button>
                               )}
                             </div>
                           )}

@@ -27,7 +27,7 @@ export const handleStripeWebhook = asyncHandler(async (req: Request, res: Respon
         switch (event.type) {
             case 'checkout.session.completed': {
                 const sessionPayload = event.data.object as any;
-                
+
                 // 1. RE-FETCH SESSION FROM STRIPE (Security: Source of Truth)
                 const session = await stripe.checkout.sessions.retrieve(sessionPayload.id, {
                     expand: ['payment_intent']
@@ -63,13 +63,13 @@ export const handleStripeWebhook = asyncHandler(async (req: Request, res: Respon
                     await InventoryService.validateStockForOrder(order);
                 } catch (stockError: any) {
                     console.error(`[Webhook] CRITICAL: Stock validation failed for ${orderCode} AFTER payment.`);
-                    
+
                     // AUTO-REFUND Logic
                     if (session.payment_intent) {
-                        const piId = typeof session.payment_intent === 'string' 
-                            ? session.payment_intent 
+                        const piId = typeof session.payment_intent === 'string'
+                            ? session.payment_intent
                             : (session.payment_intent as any).id;
-                        
+
                         await stripe.refunds.create({
                             payment_intent: piId,
                             reason: 'requested_by_customer', // Best fit for stock issues
@@ -80,7 +80,8 @@ export const handleStripeWebhook = asyncHandler(async (req: Request, res: Respon
 
                     // Mark Order Fail
                     order.paymentStatus = 'failed';
-                    order.orderStatus = 'cancelled'; // Or a dedicated 'failed_inventory' status
+                    order.orderStatus = 'CANCELLED';
+                    order.statusHistory.push({ status: 'CANCELLED', time: new Date() });
                     await order.save();
                     return res.status(200).json({ received: true });
                 }
@@ -93,11 +94,13 @@ export const handleStripeWebhook = asyncHandler(async (req: Request, res: Respon
                 order.paymentStatus = 'paid';
                 order.isPaid = true;
                 order.paidAt = new Date();
-                order.stripePaymentIntentId = typeof session.payment_intent === 'string' 
-                    ? session.payment_intent 
+                order.stripePaymentIntentId = typeof session.payment_intent === 'string'
+                    ? session.payment_intent
                     : (session.payment_intent as any).id;
                 order.stripeCheckoutSessionId = session.id;
-                
+                order.orderStatus = 'CONFIRMED';
+                order.statusHistory.push({ status: 'CONFIRMED', time: new Date() });
+
                 await order.save();
                 console.log(`[Webhook] SUCCESS: Order ${orderCode} finalized.`);
                 break;

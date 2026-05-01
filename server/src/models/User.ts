@@ -12,7 +12,11 @@ export interface IUser extends Document {
     name: string;
     email: string;
     password: string;
-    role: 'user' | 'admin' | 'manager' | 'kitchen' | 'delivery' | 'waiter';
+    role: 'user' | 'admin' | 'manager' | 'kitchen' | 'chef' | 'delivery' | 'waiter';
+    activeOrdersCount: number;
+    maxCapacity: number;
+    onDuty: boolean;
+    isAvailable: boolean;
     branchId?: Types.ObjectId;
     phone?: string;
     avatar?: {
@@ -68,8 +72,24 @@ const userSchema = new Schema<IUser>(
         },
         role: {
             type: String,
-            enum: ['user', 'admin', 'manager', 'kitchen', 'delivery', 'waiter'],
+            enum: ['user', 'admin', 'manager', 'kitchen', 'chef', 'delivery', 'waiter'],
             default: 'user',
+        },
+        activeOrdersCount: {
+            type: Number,
+            default: 0,
+        },
+        maxCapacity: {
+            type: Number,
+            default: 2,
+        },
+        onDuty: {
+            type: Boolean,
+            default: false,
+        },
+        isAvailable: {
+            type: Boolean,
+            default: true,
         },
         branchId: {
             type: Schema.Types.ObjectId,

@@ -101,7 +101,7 @@ export const CheckoutForm: React.FC = () => {
         window.location.href = response.data.data.url;
       } else {
         // Redirect to local tracking
-        navigate(`/order-tracking/${response.data.data.orderCode || response.data.data._id}`);
+        navigate(`/order-tracking/${response.data.order?.orderCode || response.data.data?.orderCode || response.data.data?._id}`);
       }
     } catch (error: any) {
       const errorMsg = error.response?.data?.message || error.message || 'Failed to place order';

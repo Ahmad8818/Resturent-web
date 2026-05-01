@@ -10,94 +10,138 @@
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export type OrderStatus =
-    | 'pending'
-    | 'accepted'
-    | 'preparing'
-    | 'ready'
-    | 'out_for_delivery'
-    | 'delivered'
-    | 'cancelled';
+    | 'CREATED'
+    | 'CONFIRMED'
+    | 'PREPARING'
+    | 'READY'
+    | 'SERVED'
+    | 'PICKED_UP'
+    | 'OUT_FOR_DELIVERY'
+    | 'DELIVERED'
+    | 'COMPLETED'
+    | 'CANCELLED';
 
 export interface TransitionResult {
     allowed: boolean;
     reason?: string;
 }
 
-// ─── Transition Table ─────────────────────────────────────────────────────────
-
-/**
- * Strict, one-step-at-a-time lifecycle.
- * Terminal states (delivered, cancelled) have no outgoing transitions.
- *
- * pending → accepted → preparing → ready → out_for_delivery → delivered
- *   ↓           ↓          ↓         ↓
- * cancelled  cancelled  cancelled  delivered (takeaway/dine-in shortcut)
- */
-const VALID_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
-    pending:          ['accepted', 'cancelled'],
-    accepted:         ['preparing', 'cancelled'],
-    preparing:        ['ready',    'cancelled'],
-    ready:            ['out_for_delivery', 'delivered'],
-    out_for_delivery: ['delivered'],
-    delivered:        [],
-    cancelled:        [],
-} as const;
+export const statusFlow = {
+    dinein: ["CREATED", "CONFIRMED", "PREPARING", "READY", "SERVED", "COMPLETED"],
+    takeaway: ["CREATED", "CONFIRMED", "PREPARING", "READY", "PICKED_UP", "COMPLETED"],
+    online: ["CREATED", "CONFIRMED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"]
+};
 
 // ─── State Machine Functions ──────────────────────────────────────────────────
 
 /**
- * Checks whether a status transition is permitted.
+ * Checks whether a status transition is permitted based on order type.
  *
  * @param current - The order's current OrderStatus.
  * @param next    - The desired next OrderStatus.
+ * @param orderType - The type of order (dinein, takeaway, online).
  * @returns       TransitionResult { allowed: boolean, reason?: string }
  */
-export function canTransition(current: OrderStatus, next: OrderStatus): TransitionResult {
-    const allowed = VALID_TRANSITIONS[current];
+export function canTransition(
+    current: OrderStatus, 
+    next: OrderStatus, 
+    orderType: 'dinein' | 'takeaway' | 'online'
+): TransitionResult {
+    if (next === 'CANCELLED') {
+        const terminalStates: OrderStatus[] = ['COMPLETED', 'CANCELLED'];
+        if (terminalStates.includes(current)) {
+            return {
+                allowed: false,
+                reason: `Cannot cancel an order that is already ${current}.`,
+            };
+        }
+        return { allowed: true };
+    }
 
-    if (!allowed) {
+    const flow = statusFlow[orderType];
+    if (!flow) {
         return {
             allowed: false,
-            reason:  `Unknown current status: '${current}'.`,
+            reason: `Invalid order type: ${orderType}`,
         };
     }
 
-    if (!allowed.includes(next)) {
+    const currentIndex = flow.indexOf(current);
+    const nextIndex = flow.indexOf(next);
+
+    if (currentIndex === -1) {
         return {
             allowed: false,
-            reason:  `Cannot move order from '${current}' to '${next}'. ` +
-                     `Allowed next states: [${allowed.join(', ') || 'none'}].`,
+            reason: `Current status '${current}' is not valid for order type '${orderType}'.`,
         };
     }
 
-    return { allowed: true };
+    if (nextIndex === -1) {
+        return {
+            allowed: false,
+            reason: `Target status '${next}' is not valid for order type '${orderType}'.`,
+        };
+    }
+
+    if (nextIndex === currentIndex + 1) {
+        return { allowed: true };
+    }
+
+    if (nextIndex <= currentIndex) {
+        return {
+            allowed: false,
+            reason: `Cannot go backward from '${current}' to '${next}'.`,
+        };
+    }
+
+    return {
+        allowed: false,
+        reason: `Cannot skip statuses. Next allowed status: '${flow[currentIndex + 1]}'.`,
+    };
 }
 
 /**
  * Returns all valid next states from the current state.
- * Useful for admin UIs that need to render a dropdown of options.
  */
-export function getNextStates(current: OrderStatus): readonly OrderStatus[] {
-    return VALID_TRANSITIONS[current] ?? [];
+export function getNextStates(
+    current: OrderStatus, 
+    orderType: 'dinein' | 'takeaway' | 'online'
+): OrderStatus[] {
+    const flow = statusFlow[orderType];
+    if (!flow) return [];
+
+    const currentIndex = flow.indexOf(current);
+    const nextStates: OrderStatus[] = [];
+
+    if (currentIndex !== -1 && currentIndex < flow.length - 1) {
+        nextStates.push(flow[currentIndex + 1] as OrderStatus);
+    }
+
+    // Cancellation is always an option unless terminal
+    if (current !== 'COMPLETED' && current !== 'CANCELLED') {
+        nextStates.push('CANCELLED');
+    }
+
+    return nextStates;
 }
 
 /**
- * Returns true if the status is a terminal state (no further transitions).
+ * Returns true if the status is a terminal state.
  */
 export function isTerminalStatus(status: OrderStatus): boolean {
-    return VALID_TRANSITIONS[status]?.length === 0;
+    return status === 'COMPLETED' || status === 'CANCELLED';
 }
 
 /**
- * Returns true if the order's stock was already deducted
- * (i.e. the order progressed past 'pending' into the kitchen).
- * Used by the expired-order cleanup job to decide whether a rollback is needed.
+ * Returns true if the order's stock was already deducted.
  */
 export const STOCK_DEDUCTED_STATUSES: readonly OrderStatus[] = [
-    'accepted',
-    'preparing',
-    'ready',
-    'out_for_delivery',
+    'CONFIRMED',
+    'PREPARING',
+    'READY',
+    'SERVED',
+    'PICKED_UP',
+    'OUT_FOR_DELIVERY',
 ] as const;
 
 export function hadStockDeducted(status: OrderStatus): boolean {

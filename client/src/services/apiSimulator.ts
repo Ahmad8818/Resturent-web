@@ -34,7 +34,7 @@ export const buildOrderPayload = (params: Omit<OrderPayload, 'orderId' | 'timest
         ...params,
         orderId: uuidv4(),
         timestamp: new Date().toISOString(),
-        status: 'pending'
+        status: 'CREATED'
     };
 
     console.log('[OrderPayload] Composition complete:', payload.orderId);

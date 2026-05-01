@@ -34,6 +34,14 @@ export class MenuRepository {
         return q.exec();
     }
 
+    /**
+     * Fetch items by IDs with no availability or branch filter.
+     * Used only to build human-readable error messages.
+     */
+    static async findByIds(ids: string[]): Promise<IMenuItem[]> {
+        return MenuItemModel.find({ _id: { $in: ids } }).lean<IMenuItem[]>();
+    }
+
     /** All available items with optional ApiFeatures query. */
     static async findAllAvailable(filter: Record<string, unknown> = {}): Promise<IMenuItem[]> {
         return MenuItemModel

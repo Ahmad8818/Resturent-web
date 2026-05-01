@@ -106,10 +106,15 @@ export const login = asyncHandler(async (req: Request, res: Response, next: Next
     const accessToken = generateAccessToken(user._id.toString());
     const refreshToken = generateRefreshToken(user._id.toString());
 
-    await UserModel.findByIdAndUpdate(user._id, {
+    const kitchenRoles = ['kitchen', 'chef'];
+    const updateOnLogin: Record<string, any> = {
         last_login_date: new Date(),
         refresh_token: refreshToken,
-    });
+    };
+    if (kitchenRoles.includes(user.role)) {
+        updateOnLogin.onDuty = true;
+    }
+    await UserModel.findByIdAndUpdate(user._id, updateOnLogin);
 
     res.cookie('accessToken', accessToken, cookieOptions);
     res.cookie('refreshToken', refreshToken, cookieOptions);
@@ -124,6 +129,7 @@ export const login = asyncHandler(async (req: Request, res: Response, next: Next
                 email: user.email,
                 role: user.role,
                 avatar: user.avatar,
+                onDuty: user.role === 'kitchen' || user.role === 'chef' ? true : user.onDuty,
             },
             accessToken,
         },
@@ -134,7 +140,12 @@ export const login = asyncHandler(async (req: Request, res: Response, next: Next
 export const logout = asyncHandler(async (req: Request, res: Response) => {
     const userId = req.user?._id;
     if (userId) {
-        await UserModel.findByIdAndUpdate(userId, { refresh_token: '' });
+        const updateOnLogout: Record<string, any> = { refresh_token: '' };
+        const kitchenRoles = ['kitchen', 'chef'];
+        if (req.user && kitchenRoles.includes(req.user.role)) {
+            updateOnLogout.onDuty = false;
+        }
+        await UserModel.findByIdAndUpdate(userId, updateOnLogout);
     }
 
     res.clearCookie('accessToken', cookieOptions);
@@ -364,7 +375,28 @@ export const refreshToken = asyncHandler(async (req: Request, res: Response, nex
                 email: user.email,
                 role: user.role,
                 avatar: user.avatar,
+                onDuty: user.onDuty,
             }
         },
+    });
+});
+
+// ─── PATCH /api/auth/toggle-duty ──────────────────────────────────────────────
+export const toggleDuty = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const user = await UserModel.findById(req.user?._id);
+    if (!user) return next(new AppError('User not found.', 404));
+
+    const allowedRoles = ['kitchen', 'chef'];
+    if (!allowedRoles.includes(user.role)) {
+        return next(new AppError('Only kitchen/chef staff can toggle duty status.', 403));
+    }
+
+    user.onDuty = !user.onDuty;
+    await user.save({ validateBeforeSave: false });
+
+    res.status(200).json({
+        success: true,
+        message: `You are now ${user.onDuty ? 'On Duty 🟢' : 'Off Duty 🔴'}.`,
+        data: { onDuty: user.onDuty },
     });
 });

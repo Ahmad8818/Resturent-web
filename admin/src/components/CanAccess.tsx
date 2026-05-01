@@ -1,9 +1,11 @@
 import React from 'react';
 import { useAuth } from '../hooks/useAuth';
 
+type AllowedRole = 'admin' | 'manager' | 'kitchen' | 'chef' | 'waiter' | 'delivery' | 'user';
+
 interface CanAccessProps {
   children: React.ReactNode;
-  requiredRole?: 'admin' | 'user' | ('admin' | 'user')[];
+  requiredRole?: AllowedRole | AllowedRole[];
   fallback?: React.ReactNode;
 }
 
@@ -23,7 +25,7 @@ export const CanAccess: React.FC<CanAccessProps> = ({
 
   const roles = Array.isArray(requiredRole) ? requiredRole : [requiredRole];
 
-  if (roles.includes(user.role)) {
+  if (roles.includes(user.role as AllowedRole)) {
     return <>{children}</>;
   }
 

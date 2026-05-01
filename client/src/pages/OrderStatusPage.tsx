@@ -4,7 +4,8 @@ import api from '@/config/api';
 import { useQuery } from '@tanstack/react-query';
 import {
   ShoppingBag, ArrowLeft, RefreshCw, AlertCircle,
-  Clock, CheckCircle2, ChefHat, PackageCheck, Truck, XCircle, ChevronRight, Navigation
+  Clock, CheckCircle2, ChefHat, PackageCheck, Truck, XCircle, ChevronRight, Navigation,
+  Utensils
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { OrderStatus } from '@/types/order';
@@ -40,13 +41,16 @@ interface IOrder {
 }
 
 const STATUS_CONFIG: Record<string, { label: string, color: string, Icon: any }> = {
-  pending:          { label: 'Pending',    color: 'bg-orange-100 text-orange-600 border-orange-200', Icon: Clock },
-  accepted:         { label: 'Accepted',   color: 'bg-blue-100 text-blue-600 border-blue-200',     Icon: CheckCircle2 },
-  preparing:        { label: 'Preparing',  color: 'bg-indigo-100 text-indigo-600 border-indigo-200', Icon: ChefHat },
-  ready:            { label: 'Ready',      color: 'bg-purple-100 text-purple-600 border-purple-200', Icon: PackageCheck },
-  out_for_delivery: { label: 'On the Way', color: 'bg-blue-100 text-blue-600 border-blue-200',      Icon: Truck },
-  delivered:        { label: 'Delivered',  color: 'bg-green-100 text-green-600 border-green-200',    Icon: CheckCircle2 },
-  cancelled:        { label: 'Cancelled',  color: 'bg-red-100 text-red-600 border-red-200',        Icon: XCircle },
+  CREATED: { label: 'Created', color: 'bg-yellow-100 text-yellow-600 border-yellow-200', Icon: Clock },
+  CONFIRMED: { label: 'Confirmed', color: 'bg-blue-100 text-blue-600 border-blue-200', Icon: CheckCircle2 },
+  PREPARING: { label: 'Preparing', color: 'bg-orange-100 text-orange-600 border-orange-200', Icon: ChefHat },
+  READY: { label: 'Ready', color: 'bg-green-100 text-green-600 border-green-200', Icon: PackageCheck },
+  SERVED: { label: 'Served', color: 'bg-indigo-100 text-indigo-600 border-indigo-200', Icon: Utensils },
+  PICKED_UP: { label: 'Picked Up', color: 'bg-indigo-100 text-indigo-600 border-indigo-200', Icon: PackageCheck },
+  OUT_FOR_DELIVERY: { label: 'On the Way', color: 'bg-blue-100 text-blue-600 border-blue-200', Icon: Truck },
+  DELIVERED: { label: 'Delivered', color: 'bg-green-100 text-green-600 border-green-200', Icon: CheckCircle2 },
+  COMPLETED: { label: 'Completed', color: 'bg-slate-900 text-white border-slate-950', Icon: CheckCircle2 },
+  CANCELLED: { label: 'Cancelled', color: 'bg-red-100 text-red-600 border-red-200', Icon: XCircle },
 };
 
 // ─── Skeleton ──────────────────────────────────────────────────────────────────
@@ -81,11 +85,11 @@ export const OrderStatusPage: React.FC = () => {
   const navigate = useNavigate();
 
   // 1. Fetch all user orders with React Query
-  const { 
-    data: orders = [] as IOrder[], 
-    isLoading: isFetching, 
-    error, 
-    refetch 
+  const {
+    data: orders = [] as IOrder[],
+    isLoading: isFetching,
+    error,
+    refetch
   } = useQuery({
     queryKey: ['myOrders', user?._id],
     queryFn: async () => {
@@ -136,10 +140,10 @@ export const OrderStatusPage: React.FC = () => {
   }
 
   const sortedOrders = [...orders].sort((a, b) => {
-    const activeStatuses = ['pending', 'accepted', 'preparing', 'ready', 'out_for_delivery'];
+    const activeStatuses = ['CREATED', 'CONFIRMED', 'PREPARING', 'READY', 'SERVED', 'PICKED_UP', 'OUT_FOR_DELIVERY'];
     const isAActive = activeStatuses.includes(a.orderStatus);
     const isBActive = activeStatuses.includes(b.orderStatus);
-    
+
     if (isAActive && !isBActive) return -1;
     if (!isAActive && isBActive) return 1;
     return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
@@ -147,7 +151,7 @@ export const OrderStatusPage: React.FC = () => {
 
   // Find the latest non-delivered order
   const latestNonDeliveredOrder = sortedOrders.find(
-    order => order.orderStatus !== 'delivered' && order.orderStatus !== 'cancelled'
+    order => order.orderStatus !== 'COMPLETED' && order.orderStatus !== 'DELIVERED' && order.orderStatus !== 'CANCELLED'
   );
 
   return (
@@ -160,7 +164,7 @@ export const OrderStatusPage: React.FC = () => {
             <div className="flex items-center gap-3">
               <h1 className="text-3xl font-black text-slate-900 tracking-tight">My Orders</h1>
               {latestNonDeliveredOrder && (
-                <div 
+                <div
                   onClick={() => navigate(`/track/${latestNonDeliveredOrder.orderCode}`)}
                   className="flex items-center gap-1.5 bg-orange-500 text-white text-[10px] font-black px-2.5 py-1 rounded-full animate-pulse cursor-pointer hover:bg-orange-600 transition-colors shadow-lg shadow-orange-500/20"
                 >
@@ -171,20 +175,20 @@ export const OrderStatusPage: React.FC = () => {
             </div>
             <p className="text-slate-500 text-sm mt-1 font-medium italic text-orange-600/80">Active orders prioritized first</p>
           </div>
-          
+
           <div className="flex items-center gap-3">
             <button
-               onClick={() => navigate('/')}
-               className="flex items-center gap-2 bg-white text-slate-600 px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-bold shadow-sm hover:bg-slate-50 transition-all"
-             >
-               <ArrowLeft size={16} /> Home
-             </button>
-             <button
-               onClick={() => refetch()}
-               className="flex items-center gap-2 bg-white text-orange-500 px-4 py-2.5 rounded-xl border border-orange-100 text-sm font-bold shadow-sm hover:bg-orange-50 transition-all group"
-             >
-               <RefreshCw size={16} className={isFetching ? 'animate-spin' : 'group-active:animate-spin'} /> Refresh
-             </button>
+              onClick={() => navigate('/')}
+              className="flex items-center gap-2 bg-white text-slate-600 px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-bold shadow-sm hover:bg-slate-50 transition-all"
+            >
+              <ArrowLeft size={16} /> Home
+            </button>
+            <button
+              onClick={() => refetch()}
+              className="flex items-center gap-2 bg-white text-orange-500 px-4 py-2.5 rounded-xl border border-orange-100 text-sm font-bold shadow-sm hover:bg-orange-50 transition-all group"
+            >
+              <RefreshCw size={16} className={isFetching ? 'animate-spin' : 'group-active:animate-spin'} /> Refresh
+            </button>
           </div>
         </div>
 
@@ -228,8 +232,8 @@ export const OrderStatusPage: React.FC = () => {
                   {sortedOrders.map((order) => {
                     const status = STATUS_CONFIG[order.orderStatus] || STATUS_CONFIG.pending;
                     const StatusIcon = status.Icon;
-                    const isNonDelivered = order.orderStatus !== 'delivered' && order.orderStatus !== 'cancelled';
-                    
+                    const isNonDelivered = order.orderStatus !== 'COMPLETED' && order.orderStatus !== 'DELIVERED' && order.orderStatus !== 'CANCELLED';
+
                     return (
                       <tr key={order._id} className="hover:bg-slate-50/50 transition-colors group">
                         <td className="px-6 py-5">
@@ -291,8 +295,8 @@ export const OrderStatusPage: React.FC = () => {
               <ShoppingBag size={64} className="text-slate-100 mx-auto mb-4" />
               <h2 className="text-2xl font-bold text-slate-800 mb-2">No orders found</h2>
               <p className="text-slate-500 mb-8 max-w-sm mx-auto">It looks like you haven't placed any orders yet. Ready to try our delicious food?</p>
-              <button 
-                onClick={() => navigate('/')} 
+              <button
+                onClick={() => navigate('/')}
                 className="bg-orange-500 hover:bg-orange-600 text-white font-bold px-10 py-4 rounded-3xl transition-all shadow-xl shadow-orange-500/30 hover:-translate-y-1"
               >
                 Start Ordering
@@ -300,11 +304,11 @@ export const OrderStatusPage: React.FC = () => {
             </div>
           )}
         </div>
-        
+
         {/* Help section */}
         <div className="bg-orange-500/5 border border-orange-200/50 rounded-2xl p-6 flex items-start gap-4">
           <div className="w-10 h-10 rounded-xl bg-orange-100 flex items-center justify-center flex-shrink-0">
-             <AlertCircle size={20} className="text-orange-500" />
+            <AlertCircle size={20} className="text-orange-500" />
           </div>
           <div>
             <h3 className="font-bold text-slate-800 text-sm">Need help with an order?</h3>

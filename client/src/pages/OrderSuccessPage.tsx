@@ -83,9 +83,9 @@ const OrderSuccessPage: React.FC = () => {
                         <div className="grid grid-cols-4 gap-2 max-w-md mx-auto mb-10">
                             {[
                                 { icon: CreditCard, label: 'Payment', active: isPaid },
-                                { icon: Package, label: 'Confirmed', active: status === 'accepted' || isPaid },
-                                { icon: Clock, label: 'Preparing', active: status === 'preparing' },
-                                { icon: MapPin, label: 'Tracking', active: false },
+                                { icon: Package, label: 'Confirmed', active: status === 'CONFIRMED' || isPaid },
+                                { icon: Clock, label: 'Preparing', active: status === 'PREPARING' },
+                                { icon: MapPin, label: 'Tracking', active: status === 'READY' },
                             ].map((step, i) => (
                                 <div key={i} className="flex flex-col items-center">
                                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${step.active ? 'bg-indigo-600 text-white shadow-lg' : 'bg-gray-100 text-gray-400'}`}>

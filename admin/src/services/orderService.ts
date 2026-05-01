@@ -17,7 +17,7 @@ export const orderService = {
     return response.data.data;
   },
 
-  // Update order status (admin only)
+  // Update order status (admin/manager)
   updateOrderStatus: async (orderId: string, newStatus: string): Promise<ApiResponse<Order>> => {
     const response = await api.patch<ApiResponse<Order>>(`${ORDER_API}/${orderId}/status`, { orderStatus: newStatus });
     return response.data;
@@ -28,4 +28,43 @@ export const orderService = {
     const response = await api.get<ApiResponse<OrderStats>>(`${ORDER_API}/stats`);
     return response.data.data;
   },
+
+  // Chef Assignment
+  assignChef: async (orderId: string, chefId?: string): Promise<ApiResponse<Order>> => {
+    const response = await api.post<ApiResponse<Order>>(`${ORDER_API}/${orderId}/assign-chef`, { chefId });
+    return response.data;
+  },
+
+  // Kitchen Actions
+  acceptOrder: async (orderId: string): Promise<ApiResponse<Order>> => {
+    const response = await api.patch<ApiResponse<Order>>(`${ORDER_API}/${orderId}/accept`);
+    return response.data;
+  },
+
+  startPreparing: async (orderId: string): Promise<ApiResponse<Order>> => {
+    const response = await api.patch<ApiResponse<Order>>(`${ORDER_API}/${orderId}/start-preparing`);
+    return response.data;
+  },
+
+  markReady: async (orderId: string): Promise<ApiResponse<Order>> => {
+    const response = await api.patch<ApiResponse<Order>>(`${ORDER_API}/${orderId}/mark-ready`);
+    return response.data;
+  },
+
+  rejectOrder: async (orderId: string): Promise<ApiResponse<Order>> => {
+    const response = await api.patch<ApiResponse<Order>>(`${ORDER_API}/${orderId}/reject`);
+    return response.data;
+  },
+
+  serveOrder: async (orderId: string): Promise<ApiResponse<Order>> => {
+    const response = await api.patch<ApiResponse<Order>>(`${ORDER_API}/${orderId}/serve`);
+    return response.data;
+  },
+
+  // Toggle chef on-duty / off-duty status
+  toggleDuty: async (): Promise<ApiResponse<{ onDuty: boolean }>> => {
+    const response = await api.patch<ApiResponse<{ onDuty: boolean }>>('/auth/toggle-duty');
+    return response.data;
+  },
 };
+

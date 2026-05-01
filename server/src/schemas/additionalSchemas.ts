@@ -372,7 +372,18 @@ export type CreateOrderInput = z.infer<typeof createOrderSchema>;
  * Updating order status
  */
 export const updateOrderStatusSchema = z.object({
-    orderStatus: z.enum(['pending', 'preparing', 'ready', 'out_for_delivery', 'delivered', 'cancelled']),
+    orderStatus: z.enum([
+        'CREATED',
+        'CONFIRMED',
+        'PREPARING',
+        'READY',
+        'SERVED',
+        'PICKED_UP',
+        'OUT_FOR_DELIVERY',
+        'DELIVERED',
+        'COMPLETED',
+        'CANCELLED',
+    ]),
 });
 
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
@@ -463,7 +474,18 @@ export type MenuFilterQueryInput = z.infer<typeof menuFilterQuerySchema>;
  * GET /api/orders?status=pending&startDate=2024-03-01&endDate=2024-03-10
  */
 export const orderFilterQuerySchema = z.object({
-    status: z.enum(['pending', 'preparing', 'ready', 'out_for_delivery', 'delivered', 'cancelled']).optional(),
+    status: z.enum([
+        'CREATED',
+        'CONFIRMED',
+        'PREPARING',
+        'READY',
+        'SERVED',
+        'PICKED_UP',
+        'OUT_FOR_DELIVERY',
+        'DELIVERED',
+        'COMPLETED',
+        'CANCELLED',
+    ]).optional(),
     startDate: z
         .string()
         .datetime()

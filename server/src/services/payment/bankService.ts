@@ -7,7 +7,7 @@ export class BankService implements IPaymentService {
         order: IOrder,
         payload?: { receiptBuffer?: Buffer }
     ): Promise<PaymentHandlerResponse> {
-        
+
         // 1. If physical buffer is provided, upload it to Cloudinary
         if (payload?.receiptBuffer) {
             const uploadResult = await uploadImage(payload.receiptBuffer, 'bank-transfers');

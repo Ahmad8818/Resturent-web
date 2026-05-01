@@ -75,7 +75,7 @@ class OrderStatusPoller {
                 }
 
                 // Stop polling if order reaches a final state
-                if (orderStatus === 'delivered' || orderStatus === 'cancelled') {
+                if (orderStatus === 'DELIVERED' || orderStatus === 'COMPLETED' || orderStatus === 'CANCELLED') {
                     console.log(`[OrderPoller] Order reached final status: ${orderStatus}. Stopping polling.`);
                     this.stopPolling();
                 }

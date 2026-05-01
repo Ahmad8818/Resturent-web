@@ -8,17 +8,38 @@ import { ReceiptModal, ReceiptData } from '@/components/common/ReceiptModal';
 import { getOrderById } from '@/config/api';
 import { useOrderTypeStore } from '@/stores/useOrderTypeStore';
 
-const statusSteps: { status: OrderStatus; label: string; icon: any }[] = [
-    { status: 'accepted', label: 'Accepted', icon: CheckCircle2 },
-    { status: 'preparing', label: 'Preparing', icon: Utensils },
-    { status: 'ready', label: 'Ready', icon: Package },
-    { status: 'out_for_delivery', label: 'On the Way', icon: Truck },
-    { status: 'delivered', label: 'Delivered', icon: CheckCircle2 },
-];
+const statusFlowConfig: Record<string, { status: OrderStatus; label: string; icon: any }[]> = {
+    dinein: [
+        { status: 'CREATED', label: 'Accepted', icon: Clock },
+        { status: 'CONFIRMED', label: 'Confirmed', icon: CheckCircle2 },
+        { status: 'PREPARING', label: 'Preparing', icon: Utensils },
+        { status: 'READY', label: 'Ready', icon: Package },
+        { status: 'SERVED', label: 'Served', icon: Utensils },
+        { status: 'COMPLETED', label: 'Completed', icon: CheckCircle2 },
+    ],
+    takeaway: [
+        { status: 'CREATED', label: 'Accepted', icon: Clock },
+        { status: 'CONFIRMED', label: 'Confirmed', icon: CheckCircle2 },
+        { status: 'PREPARING', label: 'Preparing', icon: Utensils },
+        { status: 'READY', label: 'Ready', icon: Package },
+        { status: 'PICKED_UP', label: 'Picked Up', icon: Package },
+        { status: 'COMPLETED', label: 'Completed', icon: CheckCircle2 },
+    ],
+    online: [
+        { status: 'CREATED', label: 'Accepted', icon: Clock },
+        { status: 'CONFIRMED', label: 'Confirmed', icon: CheckCircle2 },
+        { status: 'PREPARING', label: 'Preparing', icon: Utensils },
+        { status: 'READY', label: 'Ready', icon: Package },
+        { status: 'OUT_FOR_DELIVERY', label: 'On the Way', icon: Truck },
+        { status: 'DELIVERED', label: 'Delivered', icon: CheckCircle2 },
+        { status: 'COMPLETED', label: 'Completed', icon: CheckCircle2 },
+    ],
+};
 
 export function OrderTracking() {
     const { id } = useParams<{ id: string }>();
-    const [status, setStatus] = useState<OrderStatus>('pending');
+    const [status, setStatus] = useState<OrderStatus>('CREATED');
+    const [orderType, setOrderType] = useState<'dinein' | 'takeaway' | 'online'>('online');
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [showReceipt, setShowReceipt] = useState(false);
     const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
@@ -39,6 +60,8 @@ export function OrderTracking() {
                     const response = await getOrderById(id);
                     if (response.data.success && response.data.data) {
                         const order = response.data.data;
+                        setOrderType(order.orderType);
+                        setStatus(order.orderStatus);
                         
                         // Map backend order to ReceiptData
                         const mappedData: ReceiptData = {
@@ -77,7 +100,7 @@ export function OrderTracking() {
     }, [id]);
 
     useEffect(() => {
-        if (status === 'delivered') {
+        if (status === 'COMPLETED' || status === 'DELIVERED') {
             const timer = setTimeout(() => {
                 // Clear order type and show popup on home page
                 clearOrderType();
@@ -95,6 +118,7 @@ export function OrderTracking() {
         setTimeout(() => setIsRefreshing(false), 800);
     };
 
+    const statusSteps = statusFlowConfig[orderType] || statusFlowConfig.online;
     const currentStep = statusSteps.findIndex((s) => s.status === status);
 
     return (
@@ -164,13 +188,16 @@ export function OrderTracking() {
                     <div className="mt-16 flex flex-col md:flex-row gap-4 items-center justify-center pt-8 border-t border-gray-50">
                         <div className="flex-1 p-6 bg-primary/5 rounded-2xl border border-primary/10 w-full">
                             <p className="text-secondary font-medium">
-                                {status === 'pending' && 'We are processing your order...'}
-                                {status === 'accepted' && 'Your order has been confirmed!'}
-                                {status === 'preparing' && 'Our chefs are working their magic...'}
-                                {status === 'ready' && 'Your order is ready for pickup/delivery!'}
-                                {status === 'out_for_delivery' && 'Your food is on its way to you!'}
-                                {status === 'delivered' && 'Enjoy your meal! Bonus points if you leave a review.'}
-                                {status === 'cancelled' && 'This order has been cancelled.'}
+                                {status === 'CREATED' && 'We have received your order...'}
+                                {status === 'CONFIRMED' && 'Your order has been confirmed!'}
+                                {status === 'PREPARING' && 'Our chefs are working their magic...'}
+                                {status === 'READY' && 'Your order is ready!'}
+                                {status === 'SERVED' && 'Your food has been served. Enjoy!'}
+                                {status === 'PICKED_UP' && 'You have picked up your order!'}
+                                {status === 'OUT_FOR_DELIVERY' && 'Your food is on its way to you!'}
+                                {status === 'DELIVERED' && 'Your order has been delivered!'}
+                                {status === 'COMPLETED' && 'Order completed. Enjoy your meal!'}
+                                {status === 'CANCELLED' && 'This order has been cancelled.'}
                             </p>
                         </div>
                         

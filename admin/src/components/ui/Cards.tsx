@@ -14,10 +14,16 @@ export const GradientText: React.FC<{ children: React.ReactNode; className?: str
 
 export const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
   const styles: Record<string, string> = {
-    Pending: 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20',
-    Preparing: 'bg-blue-500/10 text-blue-500 border-blue-500/20',
-    Ready: 'bg-orange-500/10 text-orange-500 border-orange-500/20',
-    Delivered: 'bg-green-500/10 text-green-500 border-green-500/20',
+    CREATED: 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20',
+    CONFIRMED: 'bg-blue-500/10 text-blue-500 border-blue-500/20',
+    PREPARING: 'bg-orange-500/10 text-orange-600 border-orange-500/20',
+    READY: 'bg-green-500/10 text-green-500 border-green-500/20',
+    SERVED: 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20',
+    PICKED_UP: 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20',
+    OUT_FOR_DELIVERY: 'bg-blue-500/10 text-blue-500 border-blue-500/20',
+    DELIVERED: 'bg-green-500/10 text-green-500 border-green-500/20',
+    COMPLETED: 'bg-slate-500/10 text-slate-400 border-slate-500/20',
+    CANCELLED: 'bg-red-500/10 text-red-500 border-red-500/20',
     Available: 'bg-green-500/10 text-green-500 border-green-500/20',
     'Out of Stock': 'bg-red-500/10 text-red-500 border-red-500/20',
   };

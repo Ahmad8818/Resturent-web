@@ -8,29 +8,31 @@ export type { IOrder };
 
 // ─── Input shapes accepted by the repository ─────────────────────────────────
 export interface CreateOrderData {
-    user?:               string;
-    branchId:            string;
-    orderCode:           string;
-    items:               IOrder['items'];
-    orderType:           IOrder['orderType'];
-    tableNumber?:        string;
-    customerName?:       string;
-    phone?:              string;
-    deliveryAddress:     IOrder['deliveryAddress'];
-    paymentMethod:       IOrder['paymentMethod'];
-    subTotal:            number;
-    tax:                 number;
-    deliveryFee:         number;
-    totalAmount:         number;
+    user?: string;
+    branchId: string;
+    orderCode: string;
+    items: IOrder['items'];
+    orderType: IOrder['orderType'];
+    tableNumber?: string;
+    customerName?: string;
+    phone?: string;
+    deliveryAddress: IOrder['deliveryAddress'];
+    paymentMethod: IOrder['paymentMethod'];
+    subTotal: number;
+    tax: number;
+    deliveryFee: number;
+    totalAmount: number;
     specialInstructions?: string;
-    expiresAt:           Date;
-    paymentStatus?:      IOrder['paymentStatus'];
+    expiresAt: Date;
+    paymentStatus?: IOrder['paymentStatus'];
+    statusHistory?: IOrder['statusHistory'];
+    waiterFlow?: IOrder['waiterFlow'];
 }
 
 export interface PaginatedResult<T> {
-    items:       T[];
-    total:       number;
-    totalPages:  number;
+    items: T[];
+    total: number;
+    totalPages: number;
     currentPage: number;
 }
 
@@ -40,30 +42,32 @@ export class OrderRepository {
 
     /** Persist a new order document inside an optional session. */
     static async create(
-        data:    CreateOrderData,
+        data: CreateOrderData,
         session?: ClientSession,
     ): Promise<IOrder> {
         const [order] = await OrderModel.create(
             [
                 {
-                    user:                data.user ?? undefined,
-                    branchId:            data.branchId,
-                    orderCode:           data.orderCode,
-                    items:               data.items,
-                    orderType:           data.orderType,
-                    tableNumber:         data.tableNumber,
-                    customerName:        data.customerName,
-                    phone:               data.phone,
-                    deliveryAddress:     data.deliveryAddress,
-                    paymentMethod:       data.paymentMethod,
-                    subTotal:            data.subTotal,
-                    tax:                 data.tax,
-                    deliveryFee:         data.deliveryFee,
-                    totalAmount:         data.totalAmount,
-                    paymentStatus:       'pending',
-                    orderStatus:         'pending',
+                    user: data.user ?? undefined,
+                    branchId: data.branchId,
+                    orderCode: data.orderCode,
+                    items: data.items,
+                    orderType: data.orderType,
+                    tableNumber: data.tableNumber,
+                    customerName: data.customerName,
+                    phone: data.phone,
+                    deliveryAddress: data.deliveryAddress,
+                    paymentMethod: data.paymentMethod,
+                    subTotal: data.subTotal,
+                    tax: data.tax,
+                    deliveryFee: data.deliveryFee,
+                    totalAmount: data.totalAmount,
+                    paymentStatus: 'pending',
+                    orderStatus: 'CREATED',
+                    statusHistory: data.statusHistory ?? [],
                     specialInstructions: data.specialInstructions,
-                    expiresAt:           data.expiresAt,
+                    expiresAt: data.expiresAt,
+                    waiterFlow: data.waiterFlow,
                 },
             ],
             { session: session ?? undefined },
@@ -73,7 +77,7 @@ export class OrderRepository {
 
     /** Find a single order by its Mongoose _id, scoped to a branch. */
     static async findByIdAndBranch(
-        orderId:  string,
+        orderId: string,
         branchId: string,
         session?: ClientSession,
     ): Promise<IOrder | null> {
@@ -84,7 +88,7 @@ export class OrderRepository {
 
     /** Find one order by arbitrary filter. */
     static async findOne(
-        filter:  FilterQuery<IOrder>,
+        filter: FilterQuery<IOrder>,
         session?: ClientSession,
     ): Promise<IOrder | null> {
         const q = OrderModel.findOne(filter);
@@ -106,8 +110,8 @@ export class OrderRepository {
     static async findByIdPopulated(orderId: string): Promise<IOrder | null> {
         return OrderModel
             .findById(orderId)
-            .populate('user',       'name email phone')
-            .populate('branchId',   'name location contactNumber email')
+            .populate('user', 'name email phone')
+            .populate('branchId', 'name location contactNumber email')
             .populate('items.menuItem')
             .exec();
     }
@@ -115,15 +119,15 @@ export class OrderRepository {
     /** Hybrid lookup: find by _id (if valid ObjectId) or orderCode. */
     static async findByIdOrCode(identifier: string): Promise<IOrder | null> {
         const isObjectId = /^[0-9a-fA-F]{24}$/.test(identifier);
-        
-        const filter = isObjectId 
+
+        const filter = isObjectId
             ? { $or: [{ _id: identifier }, { orderCode: identifier }] }
             : { orderCode: identifier };
 
         return OrderModel
             .findOne(filter)
-            .populate('user',       'name email phone')
-            .populate('branchId',   'name location contactNumber email')
+            .populate('user', 'name email phone')
+            .populate('branchId', 'name location contactNumber email')
             .populate('items.menuItem')
             .exec();
     }
@@ -131,8 +135,8 @@ export class OrderRepository {
     /** Paginated list of orders for a specific user. */
     static async findByUser(
         userId: string,
-        page:   number,
-        limit:  number,
+        page: number,
+        limit: number,
     ): Promise<PaginatedResult<IOrder>> {
         const offset = (page - 1) * limit;
         const filter = { user: userId };
@@ -153,13 +157,13 @@ export class OrderRepository {
 
     /** Paginated + searchable list (admin). */
     static async findAll(
-        page:   number,
-        limit:  number,
+        page: number,
+        limit: number,
         search: string,
         customFilter: FilterQuery<IOrder> = {}
     ): Promise<PaginatedResult<IOrder>> {
         const offset = (page - 1) * limit;
-        
+
         // Merge search regex with our RBAC/Branch filter
         const filter = search
             ? { ...customFilter, $or: [{ orderCode: { $regex: search, $options: 'i' } }] }
@@ -169,6 +173,9 @@ export class OrderRepository {
             OrderModel.countDocuments(filter),
             OrderModel.find(filter)
                 .populate('user', 'name email phone')
+                .populate('chefAssignment.chefId', 'name onDuty activeOrdersCount maxCapacity')
+                .populate('waiterFlow.createdBy', 'name')
+                .populate('waiterFlow.servedBy', 'name')
                 .sort({ createdAt: -1 })
                 .skip(offset)
                 .limit(limit)
@@ -187,8 +194,8 @@ export class OrderRepository {
         const raw = await OrderModel.find({
             paymentStatus: 'pending',
             paymentMethod: { $in: ['STRIPE', 'BANK'] },
-            expiresAt:     { $lt: new Date() },
-            orderStatus:   { $in: statusIn },
+            expiresAt: { $lt: new Date() },
+            orderStatus: { $in: statusIn },
         }).lean().exec();
         return raw as unknown as IOrder[];
     }
@@ -199,17 +206,17 @@ export class OrderRepository {
             {
                 paymentStatus: 'pending',
                 paymentMethod: { $in: ['STRIPE', 'BANK'] },
-                expiresAt:     { $lt: new Date() },
-                orderStatus:   { $ne: 'cancelled' },
+                expiresAt: { $lt: new Date() },
+                orderStatus: { $ne: 'CANCELLED' },
             },
-            { $set: { orderStatus: 'cancelled', paymentStatus: 'failed' } },
+            { $set: { orderStatus: 'CANCELLED', paymentStatus: 'failed' } },
         );
         return result.modifiedCount;
     }
 
     /** Save changes to an existing order document. */
     static async save(
-        order:   IOrder,
+        order: IOrder,
         session?: ClientSession,
     ): Promise<IOrder> {
         return order.save({ session });
@@ -222,11 +229,11 @@ export class OrderRepository {
             {
                 $group: {
                     _id: {
-                        year:  { $year:  '$createdAt' },
+                        year: { $year: '$createdAt' },
                         month: { $month: '$createdAt' },
                     },
-                    totalRevenue:  { $sum: '$totalAmount' },
-                    totalOrders:   { $sum: 1 },
+                    totalRevenue: { $sum: '$totalAmount' },
+                    totalOrders: { $sum: 1 },
                     avgOrderValue: { $avg: '$totalAmount' },
                 },
             },

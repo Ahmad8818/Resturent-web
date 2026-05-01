@@ -13,7 +13,7 @@ export const DeliveryView = () => {
   const { user } = useAuth();
   const { data: orders = [], isLoading } = useOrdersQuery({
     assignedTo: user?._id || '',
-    orderStatus: 'ready,out_for_delivery'
+    orderStatus: 'READY,OUT_FOR_DELIVERY,DELIVERED'
   });
   const updateStatus = useUpdateOrderStatus();
 
@@ -21,8 +21,9 @@ export const DeliveryView = () => {
     updateStatus.mutate({ id: orderId, status });
   };
 
-  const pendingDeliveries = orders.filter(o => o.orderStatus === 'ready');
-  const activeDeliveries = orders.filter(o => o.orderStatus === 'out_for_delivery');
+  const pendingDeliveries = orders.filter(o => o.orderStatus === 'READY');
+  const activeDeliveries = orders.filter(o => o.orderStatus === 'OUT_FOR_DELIVERY');
+  const deliveredButNotCompleted = orders.filter(o => o.orderStatus === 'DELIVERED');
 
   if (isLoading) {
     return (
@@ -41,7 +42,7 @@ export const DeliveryView = () => {
 
       {/* Task Tabs/Groups */}
       <div className="space-y-6">
-        {/* Active Deliveries - High Priority */}
+        {/* Active Deliveries - In Progress */}
         {activeDeliveries.length > 0 && (
           <div className="space-y-4">
             <h2 className="text-sm font-bold text-indigo-400 uppercase tracking-widest flex items-center gap-2">
@@ -51,8 +52,27 @@ export const DeliveryView = () => {
               <DeliveryCard 
                 key={order._id} 
                 order={order} 
-                onDeliver={() => handleStatusUpdate(order._id, 'delivered')}
+                onDeliver={() => handleStatusUpdate(order._id, 'DELIVERED')}
                 isUpdating={updateStatus.isPending}
+                label="Mark Delivered"
+              />
+            ))}
+          </div>
+        )}
+
+        {/* Delivered but not Completed */}
+        {deliveredButNotCompleted.length > 0 && (
+          <div className="space-y-4">
+            <h2 className="text-sm font-bold text-green-400 uppercase tracking-widest flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4" /> Delivered ({deliveredButNotCompleted.length})
+            </h2>
+            {deliveredButNotCompleted.map(order => (
+              <DeliveryCard 
+                key={order._id} 
+                order={order} 
+                onDeliver={() => handleStatusUpdate(order._id, 'COMPLETED')}
+                isUpdating={updateStatus.isPending}
+                label="Complete Order"
               />
             ))}
           </div>
@@ -67,7 +87,7 @@ export const DeliveryView = () => {
             <DeliveryCard 
               key={order._id} 
               order={order} 
-              onDeliver={() => handleStatusUpdate(order._id, 'out_for_delivery')}
+              onDeliver={() => handleStatusUpdate(order._id, 'OUT_FOR_DELIVERY')}
               isUpdating={updateStatus.isPending}
               label="Start Delivery"
             />
@@ -145,8 +165,10 @@ const DeliveryCard = ({ order, onDeliver, isUpdating, label = "Mark Delivered" }
               onClick={onDeliver}
               disabled={isUpdating}
               className={`flex-[2] py-3 text-xs font-black rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg active:scale-95 ${
-                order.orderStatus === 'ready' 
+                order.orderStatus === 'READY' 
                 ? 'bg-gradient-to-r from-amber-500 to-orange-600 text-white' 
+                : order.orderStatus === 'DELIVERED'
+                ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white'
                 : 'bg-gradient-to-r from-indigo-500 to-purple-600 text-white'
               }`}
            >

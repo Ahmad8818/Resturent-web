@@ -3,7 +3,7 @@ import {
     register, verifyEmail, login, logout,
     forgotPassword, resetPassword,
     getMe, updateProfile, updateAvatar,
-    googleAuth, refreshToken,
+    googleAuth, refreshToken, toggleDuty,
 } from '../controllers/authController';
 import protect from '../middleware/protect';
 import upload from '../middleware/multer';
@@ -32,5 +32,6 @@ router.post('/logout', protect, logout);
 router.get('/me', protect, getMe);
 router.patch('/update-profile', protect, validate(updateProfileSchema), updateProfile);
 router.patch('/update-avatar', protect, upload.single('avatar'), updateAvatar);
+router.patch('/toggle-duty', protect, toggleDuty);
 
 export default router;

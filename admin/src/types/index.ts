@@ -17,7 +17,7 @@ export interface ApiError {
 
 export type ViewState = 'dashboard' | 'orders' | 'products' | 'categories' | 'bookings' | 'booking-management' | 'branches' | 'chefs' | 'customers' | 'reviews' | 'analytics' | 'settings' | 'kitchen' | 'waiter' | 'delivery' | 'staff';
 
-export type OrderStatus = 'pending' | 'accepted' | 'preparing' | 'ready' | 'out_for_delivery' | 'delivered' | 'cancelled';
+export type OrderStatus = 'CREATED' | 'CONFIRMED' | 'PREPARING' | 'READY' | 'SERVED' | 'PICKED_UP' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'COMPLETED' | 'CANCELLED';
 export type PaymentStatus = 'pending' | 'completed' | 'failed';
 export type TableType = 'couple' | 'friends' | 'family' | 'business';
 export type TableStatus = 'available' | 'booked' | 'upcoming';
@@ -63,13 +63,26 @@ export interface Order {
   isPaid: boolean;
   paidAt?: string;
   orderStatus: OrderStatus;
+  statusHistory?: Array<{ status: OrderStatus; time: string; note?: string }>;
   specialInstructions?: string;
+  chefAssignment?: {
+    chefId?: string | UserData;
+    assignedAt?: string;
+    acceptedAt?: string;
+    startedPreparingAt?: string;
+    readyAt?: string;
+  };
   assignedTo?: string | UserData;
   createdBy?: string | UserData;
   priority: 'normal' | 'urgent';
   startedAt?: string;
   readyAt?: string;
   deliveredAt?: string;
+  waiterFlow?: {
+    createdBy: string | UserData;
+    servedBy?: string | UserData;
+    servedAt?: string;
+  };
   createdAt: string;
   updatedAt: string;
 }
@@ -210,8 +223,12 @@ export interface UserData {
   _id: string;
   name: string;
   email: string;
-  role: 'user' | 'admin' | 'manager' | 'kitchen' | 'delivery' | 'waiter';
+  role: 'user' | 'admin' | 'manager' | 'kitchen' | 'chef' | 'delivery' | 'waiter';
   branchId?: string;
+  activeOrdersCount?: number;
+  maxCapacity?: number;
+  onDuty?: boolean;
+  isAvailable?: boolean;
   avatar?: {
     url: string;
     public_id: string;

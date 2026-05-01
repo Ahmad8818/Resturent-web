@@ -12,11 +12,11 @@ const mongoId = z
 const normalisePaymentMethod = (raw: string): string => {
     const map: Record<string, string> = {
         cash_on_delivery: 'COD',
-        cod:              'COD',
-        stripe:           'STRIPE',
-        card:             'STRIPE',
-        bank_transfer:    'BANK',
-        bank:             'BANK',
+        cod: 'COD',
+        stripe: 'STRIPE',
+        card: 'STRIPE',
+        bank_transfer: 'BANK',
+        bank: 'BANK',
     };
     return map[raw?.toLowerCase()] ?? raw;
 };
@@ -28,10 +28,10 @@ export const orderItemSchema = z.object({
     quantity: z
         .number()
         .int('Quantity must be a whole number.')
-        .min(1,   'Quantity must be at least 1.')
+        .min(1, 'Quantity must be at least 1.')
         .max(100, 'Quantity cannot exceed 100.'),
     spiceLevel: z.string().optional(),
-    addons:     z.array(z.string()).optional(),
+    addons: z.array(z.string()).optional(),
 });
 
 export const createOrderSchema = z.object({
@@ -43,16 +43,16 @@ export const createOrderSchema = z.object({
         .enum(['dinein', 'takeaway', 'online'])
         .default('online'),
 
-    tableNumber:  z.string().optional(),
+    tableNumber: z.string().optional(),
     customerName: z.string().optional(),
-    phone:        z.string().optional(),
+    phone: z.string().optional(),
 
     deliveryAddress: z.object({
-        street:  z.string().optional(),
-        city:    z.string().optional(),
-        state:   z.string().optional(),
+        street: z.string().optional(),
+        city: z.string().optional(),
+        state: z.string().optional(),
         zipCode: z.string().optional(),
-    }).default({}),
+    }).optional().default({}),
 
     paymentMethod: z
         .string()
@@ -70,8 +70,10 @@ export const createOrderSchema = z.object({
 
     orderCode: z
         .string()
-        .min(1, 'Order code cannot be empty.'),
+        .min(1, 'Order code cannot be empty.')
+        .optional(),
 
+    branchId: mongoId.optional(),
     restaurantId: mongoId.optional(),
 });
 
@@ -81,8 +83,16 @@ export type CreateOrderBody = z.infer<typeof createOrderSchema>;
 
 export const updateOrderStatusSchema = z.object({
     orderStatus: z.enum([
-        'pending', 'accepted', 'preparing', 'ready',
-        'out_for_delivery', 'delivered', 'cancelled',
+        'CREATED',
+        'CONFIRMED',
+        'PREPARING',
+        'READY',
+        'SERVED',
+        'PICKED_UP',
+        'OUT_FOR_DELIVERY',
+        'DELIVERED',
+        'COMPLETED',
+        'CANCELLED',
     ]),
     restaurantId: mongoId.optional(),
 });
@@ -92,7 +102,7 @@ export type UpdateOrderStatusBody = z.infer<typeof updateOrderStatusSchema>;
 // ─── verifyBankTransfer ───────────────────────────────────────────────────────
 
 export const verifyBankTransferSchema = z.object({
-    isApproved:   z.boolean(),
+    isApproved: z.boolean(),
     restaurantId: mongoId.optional(),
 });
 
@@ -101,8 +111,8 @@ export type VerifyBankTransferBody = z.infer<typeof verifyBankTransferSchema>;
 // ─── getOrders (query) ────────────────────────────────────────────────────────
 
 export const getOrdersQuerySchema = z.object({
-    page:   z.coerce.number().int().positive().default(1),
-    limit:  z.coerce.number().int().positive().max(100).default(10),
+    page: z.coerce.number().int().positive().default(1),
+    limit: z.coerce.number().int().positive().max(100).default(10),
     search: z.string().optional(),
 });
 

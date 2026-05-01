@@ -8,7 +8,7 @@ async function migrate() {
         console.log('Connected to MongoDB');
 
         const db = client.db();
-        const branchId = '69d7fb7580e2c321dafc7862'; // Valid Branch ID
+        const branchId = '69deb0e9daf0e34859961806'; // Valid Branch ID
 
         // 1. Migrate Orders
         console.log('Migrating Orders...');

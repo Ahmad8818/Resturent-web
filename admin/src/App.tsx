@@ -34,22 +34,22 @@ import { Toaster } from 'react-hot-toast';
 
 // Smart Redirector for the index page based on role
 const RoleBasedRedirect = () => {
-    const { user, isAuthenticated } = useAuth();
-    if (!isAuthenticated || !user) return <Navigate to="/login" replace />;
-    
-    switch (user.role) {
-        case 'admin':
-        case 'manager':
-            return <Navigate to="/admin/dashboard" replace />;
-        case 'kitchen':
-            return <Navigate to="/admin/kitchen" replace />;
-        case 'waiter':
-            return <Navigate to="/admin/waiter" replace />;
-        case 'delivery':
-            return <Navigate to="/admin/delivery" replace />;
-        default:
-            return <Navigate to="/login" replace />;
-    }
+  const { user, isAuthenticated } = useAuth();
+  if (!isAuthenticated || !user) return <Navigate to="/login" replace />;
+
+  switch (user.role) {
+    case 'admin':
+    case 'manager':
+      return <Navigate to="/admin/dashboard" replace />;
+    case 'kitchen':
+      return <Navigate to="/admin/kitchen" replace />;
+    case 'waiter':
+      return <Navigate to="/admin/waiter" replace />;
+    case 'delivery':
+      return <Navigate to="/admin/delivery" replace />;
+    default:
+      return <Navigate to="/login" replace />;
+  }
 };
 
 // Dashboard Layout Component
@@ -57,14 +57,14 @@ const DashboardLayout = () => {
   const location = useLocation();
   // Extract the view from the URL path, e.g., /admin/kitchen -> kitchen
   const pathView = location.pathname.split('/').pop() as ViewState || 'dashboard';
-  
+
   const [currentView, setCurrentView] = useState<ViewState>(pathView);
   const [isSidebarOpen, setSidebarOpen] = useState(false);
 
   // Sync state with URL to not break legacy components reading currentView
   useEffect(() => {
-     setCurrentView(pathView);
-     setSidebarOpen(false);
+    setCurrentView(pathView);
+    setSidebarOpen(false);
   }, [pathView]);
 
   return (
@@ -135,7 +135,7 @@ export default function App() {
               <Route path="bookings" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><BookingsView /></ProtectedRoute>} />
               <Route path="booking-management" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><BookingManagementView /></ProtectedRoute>} />
               <Route path="staff" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><StaffManagementView /></ProtectedRoute>} />
-              
+
               {/* Admin Only */}
               <Route path="branches" element={<ProtectedRoute allowedRoles={['admin']}><BranchesView /></ProtectedRoute>} />
               <Route path="customers" element={<ProtectedRoute allowedRoles={['admin']}><CustomersView /></ProtectedRoute>} />

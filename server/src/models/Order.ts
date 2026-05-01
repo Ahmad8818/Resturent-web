@@ -18,13 +18,16 @@ export interface IDeliveryAddress {
 }
 
 export type OrderStatus =
-    | 'pending'
-    | 'accepted'
-    | 'preparing'
-    | 'ready'
-    | 'out_for_delivery'
-    | 'delivered'
-    | 'cancelled';
+    | 'CREATED'
+    | 'CONFIRMED'
+    | 'PREPARING'
+    | 'READY'
+    | 'SERVED'
+    | 'PICKED_UP'
+    | 'OUT_FOR_DELIVERY'
+    | 'DELIVERED'
+    | 'COMPLETED'
+    | 'CANCELLED';
 
 export type PaymentMethod = 'COD' | 'STRIPE' | 'BANK';
 export type PaymentStatus = 'pending' | 'paid' | 'failed';
@@ -57,10 +60,28 @@ export interface IOrder extends Document {
     startedAt?: Date;
     readyAt?: Date;
     deliveredAt?: Date;
+    chefAssignment?: {
+        chefId: Types.ObjectId;
+        assignedAt: Date;
+        acceptedAt?: Date;
+        startedPreparingAt?: Date;
+        readyAt?: Date;
+        rejected?: boolean;
+    };
+    waiterFlow: {
+        createdBy: Types.ObjectId;
+        servedBy?: Types.ObjectId;
+        servedAt?: Date;
+    };
     subTotal: number;
     tax: number;
     deliveryFee: number;
     totalAmount: number;
+    statusHistory: {
+        status: string;
+        time: Date;
+        updatedBy?: Types.ObjectId;
+    }[];
     specialInstructions?: string;
     expiresAt?: Date; // For auto-cancellation of unpaid orders
     createdAt: Date;
@@ -86,10 +107,10 @@ const orderItemSchema = new Schema<IOrderItem>(
 
 const deliveryAddressSchema = new Schema<IDeliveryAddress>(
     {
-        street: { type: String, required: true },
-        city: { type: String, required: true },
-        state: { type: String, required: true },
-        zipCode: { type: String, required: true },
+        street: { type: String, required: false },
+        city: { type: String, required: false },
+        state: { type: String, required: false },
+        zipCode: { type: String, required: false },
     },
     { _id: false },
 );
@@ -140,7 +161,7 @@ const orderSchema = new Schema<IOrder>(
         },
         deliveryAddress: {
             type: deliveryAddressSchema,
-            required: [true, 'Delivery address is required'],
+            required: false,
         },
         paymentMethod: {
             type: String,
@@ -171,9 +192,16 @@ const orderSchema = new Schema<IOrder>(
         },
         orderStatus: {
             type: String,
-            enum: ['pending', 'accepted', 'preparing', 'ready', 'out_for_delivery', 'delivered', 'cancelled'],
-            default: 'pending',
+            enum: ['CREATED', 'CONFIRMED', 'PREPARING', 'READY', 'SERVED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED', 'CANCELLED'],
+            default: 'CREATED',
         },
+        statusHistory: [
+            {
+                status: { type: String, required: true },
+                time: { type: Date, default: Date.now },
+                updatedBy: { type: Schema.Types.ObjectId, ref: 'ResturentUser' }
+            },
+        ],
         assignedTo: {
             type: Schema.Types.ObjectId,
             ref: 'ResturentUser',
@@ -190,6 +218,26 @@ const orderSchema = new Schema<IOrder>(
         startedAt: Date,
         readyAt: Date,
         deliveredAt: Date,
+        chefAssignment: {
+            chefId: { type: Schema.Types.ObjectId, ref: 'ResturentUser' },
+            assignedAt: { type: Date, default: Date.now },
+            acceptedAt: Date,
+            startedPreparingAt: Date,
+            readyAt: Date,
+            rejected: { type: Boolean, default: false }
+        },
+        waiterFlow: {
+            createdBy: {
+                type: Schema.Types.ObjectId,
+                ref: 'ResturentUser',
+                required: [true, 'Order must have a creator (waiter)'],
+            },
+            servedBy: {
+                type: Schema.Types.ObjectId,
+                ref: 'ResturentUser',
+            },
+            servedAt: Date,
+        },
         subTotal: {
             type: Number,
             required: [true, 'Sub-total is required'],
@@ -226,6 +274,7 @@ orderSchema.index({ user: 1, createdAt: -1 });
 orderSchema.index({ branchId: 1, orderStatus: 1 });
 orderSchema.index({ stripePaymentIntentId: 1 }, { sparse: true });
 orderSchema.index({ stripeCheckoutSessionId: 1 }, { sparse: true });
+orderSchema.index({ 'chefAssignment.chefId': 1 }, { sparse: true });
 orderSchema.index({ orderCode: 1 }, { unique: true });
 
 const OrderModel = mongoose.model<IOrder>('ResturentOrder', orderSchema);

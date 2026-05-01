@@ -17,27 +17,32 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
         specialInstructions,
         orderCode,
         restaurantId,
+        branchId: bodyBranchId,
         orderType,
         tableNumber,
         customerName,
         phone,
     } = req.body;
 
-    // Idempotency check (controller concern — not service)
-    const idempotencyKey = (req.headers['idempotency-key'] as string) || `order-${orderCode}`;
-    const existing = await IdempotencyModel.findOne({ key: idempotencyKey });
-    if (existing) {
-        return res.status(200).json({
-            success: true,
-            message: 'Order already processed (idempotency hit).',
-            data: existing.responsePayload,
-        });
+    // Idempotency check: only if orderCode is provided, otherwise skip to prevent "order-undefined" collision
+    const idempotencyKey = (req.headers['idempotency-key'] as string) || (orderCode ? `order-${orderCode}` : null);
+
+    if (idempotencyKey) {
+        const existing = await IdempotencyModel.findOne({ key: idempotencyKey });
+        if (existing) {
+            return res.status(200).json({
+                success: true,
+                message: 'Order already processed (idempotency hit).',
+                data: existing.responsePayload,
+            });
+        }
     }
 
     const paymentResponse = await OrderService.createBulletproofOrder({
         userId: req.user?._id?.toString(),
+        userObject: req.user, // Pass the full user object for role-based tracking
         orderCode,
-        branchId: req.branchId as string,
+        branchId: (req.branchId || bodyBranchId || restaurantId) as string,
         items,
         deliveryAddress,
         paymentMethod: paymentMethod as 'COD' | 'STRIPE' | 'BANK',
@@ -49,11 +54,13 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
         receiptBuffer: req.file?.buffer,
     });
 
-    await IdempotencyModel.create({
-        key: idempotencyKey,
-        responsePayload: paymentResponse,
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-    });
+    if (idempotencyKey) {
+        await IdempotencyModel.create({
+            key: idempotencyKey,
+            responsePayload: paymentResponse,
+            expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        });
+    }
 
     res.status(201).json({
         success: true,
@@ -159,4 +166,15 @@ export const cleanupExpiredOrders = asyncHandler(async (_req: Request, res: Resp
 export const getOrderStats = asyncHandler(async (req: Request, res: Response) => {
     const stats = await OrderService.getOrderStats(req.user);
     res.status(200).json(new ApiResponse('Order stats fetched.', stats));
+});
+
+// ─── PATCH /api/orders/:id/serve (waiter) ──────────────────────────────────────
+export const serveOrder = asyncHandler(async (req: Request, res: Response) => {
+    const updated = await OrderService.serveOrder(
+        req.params.id as string,
+        req.user!._id.toString(),
+        req.branchId as string
+    );
+
+    res.status(200).json(new ApiResponse('Order marked as served.', updated));
 });

@@ -101,11 +101,10 @@ export const Sidebar = () => {
               <button
                 key={item.id}
                 onClick={() => handleNavClick(item.id)}
-                className={`w-full flex items-center px-3 py-3 rounded-xl transition-all duration-200 group ${
-                  isActive
+                className={`w-full flex items-center px-3 py-3 rounded-xl transition-all duration-200 group ${isActive
                     ? 'bg-white/10 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)]'
                     : 'text-gray-400 hover:bg-white/5 hover:text-gray-200'
-                }`}
+                  }`}
               >
                 <Icon className={`w-5 h-5 mr-3 transition-colors ${isActive ? 'text-indigo-400' : 'group-hover:text-indigo-400'}`} />
                 <span className="font-medium">{item.label}</span>
@@ -126,7 +125,7 @@ export const Sidebar = () => {
               <span className="font-medium">Settings</span>
             </button>
           )}
-          <button 
+          <button
             onClick={handleLogout}
             className="w-full flex items-center px-3 py-3 rounded-xl text-red-400 hover:bg-red-500/10 transition-all"
           >

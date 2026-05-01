@@ -41,7 +41,7 @@ const INITIAL_FORM_DATA: ProductFormData = {
   isDeal: false,
   dealPrice: 0,
   spicy: '',
-  stock: 9999,
+  stock: 100,
 };
 
 export const AddProductModal: React.FC<AddProductModalProps> = ({ isOpen, onClose, product }) => {
@@ -111,7 +111,7 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({ isOpen, onClos
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     const submitData = new FormData();
     submitData.append('name', formData.name);
     submitData.append('description', formData.description);
@@ -125,7 +125,7 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({ isOpen, onClos
     submitData.append('isDeal', String(formData.isDeal));
     if (formData.isDeal && formData.dealPrice) submitData.append('dealPrice', String(formData.dealPrice));
     if (formData.spicy) submitData.append('spicy', formData.spicy);
-    
+
     if (imageFile) {
       submitData.append('image', imageFile);
     }
@@ -161,7 +161,7 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({ isOpen, onClos
 
           <form onSubmit={handleSubmit} className="p-6 space-y-6 max-h-[calc(100vh-200px)] overflow-y-auto custom-scrollbar">
             <h2 className="text-xl font-bold text-white">{isEdit ? 'Edit Product' : 'Add New Product'}</h2>
-            
+
             <div className="space-y-3">
               <label className="text-sm font-semibold text-gray-300">Product Image *</label>
               <div className="relative">

@@ -2,7 +2,7 @@ export type OrderType = 'dine-in' | 'delivery';
 
 export type PaymentMethod = 'cod' | 'stripe' | 'bank_transfer';
 
-export type OrderStatus = 'pending' | 'accepted' | 'preparing' | 'ready' | 'out_for_delivery' | 'delivered' | 'cancelled';
+export type OrderStatus = 'CREATED' | 'CONFIRMED' | 'PREPARING' | 'READY' | 'SERVED' | 'PICKED_UP' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'COMPLETED' | 'CANCELLED';
 
 export type PaymentStatus = 'pending' | 'completed' | 'failed';
 

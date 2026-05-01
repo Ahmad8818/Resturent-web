@@ -102,10 +102,10 @@ export function CheckoutPage() {
         // ─── AUTHENTICATION GATE ───
         // TAKEAWAY & ONLINE orders require authentication FIRST
         // DINE-IN orders bypass authentication (guest checkout allowed)
-        
+
         // Check authentication based on FORM DATA type (not store)
         const requiresAuth = data.type === 'takeaway' || data.type === 'online';
-        
+
         if (requiresAuth && !isAuthenticated) {
             toast.error('Please login to continue with this order type');
             navigate(`/login?redirect=/checkout`);
@@ -145,7 +145,7 @@ export function CheckoutPage() {
             orderCode: orderId,
             items: orderItems,
             orderType: data.type,
-            branchId: '69d7fb7580e2c321dafc7862', // Main Branch ID
+            branchId: '69deb0e9daf0e34859961806', // Main Branch ID
             paymentMethod: data.paymentMethod === 'cod' ? 'COD' : (data.paymentMethod === 'stripe' ? 'STRIPE' : 'BANK'),
         };
 
@@ -214,10 +214,12 @@ export function CheckoutPage() {
             console.log('[Checkout] Order created successfully:', response.data);
             toast.success('Order placed successfully!', { id: 'order_status' });
 
+            const generatedOrderCode = response.data.order.orderCode;
+
             // Prepare receipt data
             const pricing = useCartStore.getState().calculatePricing();
             const newReceiptData: ReceiptData = {
-                id: orderId,
+                id: generatedOrderCode,
                 date: new Date().toLocaleString(),
                 type: data.type as any,
                 customerName: data.receiverName || user?.name || 'Guest',
@@ -231,9 +233,9 @@ export function CheckoutPage() {
             };
 
             setReceiptData(newReceiptData);
-            setPendingOrderId(orderId);
+            setPendingOrderId(generatedOrderCode);
             setShowReceipt(true);
-            
+
             // Note: Navigation and cleanup will happen when the modal is closed
             setIsSubmitting(false);
         } catch (error: any) {
@@ -273,20 +275,20 @@ export function CheckoutPage() {
                             {orderType === 'takeaway' ? 'Takeaway Order' : 'Online Delivery Order'}
                         </h2>
                         <p className="text-gray-600 mb-8">
-                            {orderType === 'takeaway' 
-                                ? 'To place a takeaway order, please login to your account first.' 
+                            {orderType === 'takeaway'
+                                ? 'To place a takeaway order, please login to your account first.'
                                 : 'To place an online delivery order, please login to your account first.'}
                         </p>
                         <div className="flex flex-col gap-4">
-                            <Button 
-                                className="w-full py-3 bg-primary text-secondary font-bold rounded-xl" 
+                            <Button
+                                className="w-full py-3 bg-primary text-secondary font-bold rounded-xl"
                                 onClick={() => navigate(`/login?redirect=/checkout`)}
                             >
                                 Login to Continue
                             </Button>
-                            <Button 
-                                variant="outline" 
-                                className="w-full py-3 border-primary text-primary font-bold rounded-xl" 
+                            <Button
+                                variant="outline"
+                                className="w-full py-3 border-primary text-primary font-bold rounded-xl"
                                 onClick={() => navigate('/')}
                             >
                                 Return to Menu
@@ -342,8 +344,8 @@ export function CheckoutPage() {
                                         <Info className="text-primary" /> Contact Information
                                     </h3>
                                     <p className="text-sm text-gray-600 mb-6">
-                                        {orderType === 'takeaway' 
-                                            ? '(Required for Takeaway pickup and order confirmation)' 
+                                        {orderType === 'takeaway'
+                                            ? '(Required for Takeaway pickup and order confirmation)'
                                             : '(Required for delivery and contact purposes)'}
                                     </p>
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -354,17 +356,17 @@ export function CheckoutPage() {
                                         </div>
                                         <div className="space-y-2">
                                             <label className="text-sm font-bold text-gray-500">Email Address * <span className="text-xs text-gray-400">(Not editable)</span></label>
-                                            <input 
-                                                {...register('email')} 
-                                                disabled 
-                                                className="w-full text-black p-4 bg-gray-100 border border-gray-200 rounded-xl cursor-not-allowed opacity-75" 
-                                                placeholder="john@example.com" 
+                                            <input
+                                                {...register('email')}
+                                                disabled
+                                                className="w-full text-black p-4 bg-gray-100 border border-gray-200 rounded-xl cursor-not-allowed opacity-75"
+                                                placeholder="john@example.com"
                                             />
                                             {errors.email && <p className="text-red-500 text-xs">{errors.email.message}</p>}
                                         </div>
                                         <div className="space-y-2 md:col-span-2">
                                             <label className="text-sm font-bold text-gray-500">Phone Number *</label>
-                                            <input { ...register('phoneNumber') } className="w-full text-black p-4 bg-gray-50 border border-gray-100 rounded-xl focus:border-primary focus:outline-none" placeholder="+92 300 1234567" />
+                                            <input {...register('phoneNumber')} className="w-full text-black p-4 bg-gray-50 border border-gray-100 rounded-xl focus:border-primary focus:outline-none" placeholder="+92 300 1234567" />
                                             {errors.phoneNumber && <p className="text-red-500 text-xs">{errors.phoneNumber.message}</p>}
                                         </div>
                                     </div>
@@ -446,11 +448,11 @@ export function CheckoutPage() {
                     </div>
                 </div>
             </div>
-            
-            <ReceiptModal 
-                isOpen={showReceipt} 
-                onClose={handleReceiptClose} 
-                data={receiptData} 
+
+            <ReceiptModal
+                isOpen={showReceipt}
+                onClose={handleReceiptClose}
+                data={receiptData}
             />
         </div>
     );

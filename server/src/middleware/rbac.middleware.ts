@@ -9,8 +9,8 @@ import { OrderStatus } from '../domain/order/order.state-machine';
 export const enforceBranchScope = (req: Request, query: any = {}) => {
     if (!req.user) return query;
     
-    // Admins can see everything unless they specify a branch
-    if (req.user.role === 'admin') {
+    // Admins and managers can see everything (managers are branch-scoped via req.branchId already)
+    if (req.user.role === 'admin' || req.user.role === 'manager') {
         return query;
     }
 
@@ -30,9 +30,9 @@ export const enforceBranchScope = (req: Request, query: any = {}) => {
  * This is an overlay on top of the domain state machine.
  */
 const ROLE_TRANSITION_MATRIX: Record<string, OrderStatus[] | 'ALL'> = {
-    kitchen: ['preparing', 'ready'],
-    delivery: ['out_for_delivery', 'delivered'],
-    waiter: [], // Waiters can create but not usually advance flow (or maybe only to 'accepted')
+    kitchen: ['PREPARING', 'READY'],
+    waiter: ['SERVED', 'PICKED_UP', 'COMPLETED'],
+    delivery: ['OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED'],
     manager: 'ALL',
     admin: 'ALL'
 };

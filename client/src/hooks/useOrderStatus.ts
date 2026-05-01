@@ -6,7 +6,7 @@ import { orderService } from '@/services/order.service';
  * Replaces complex socket logic with reliable, production-ready REST polling.
  */
 export const useOrderStatus = (orderCode: string | null) => {
-    const [status, setStatus] = useState<string>('pending');
+    const [status, setStatus] = useState<string>('CREATED');
     const [isPaid, setIsPaid] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [isPolling, setIsPolling] = useState(false);
@@ -18,7 +18,7 @@ export const useOrderStatus = (orderCode: string | null) => {
             const response = await orderService.getOrderStatus(orderCode);
             if (response.success && response.data) {
                 const newStatus = response.data.orderStatus;
-                const paid = response.data.isPaid || newStatus === 'paid' || newStatus === 'accepted';
+                const paid = response.data.isPaid || newStatus === 'paid' || newStatus === 'CONFIRMED' || newStatus === 'PREPARING';
 
                 setStatus(newStatus);
                 setIsPaid(paid);
