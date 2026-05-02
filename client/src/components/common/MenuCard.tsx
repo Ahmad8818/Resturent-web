@@ -18,14 +18,15 @@ export function MenuCard({ item, index = 0 }: MenuCardProps) {
         e.preventDefault();
         e.stopPropagation();
         
-        // Map backend schema to cart item
+        // Map backend schema to cart item with normalized ID
         const cartItem = {
-            id: item._id,
+            id: String(item._id),  // Ensure ID is always a string
             name: item.name,
             price: item.isDeal && item.dealPrice ? item.dealPrice : item.price,
             quantity: 1,
             image: item.image?.url || '',
         };
+        console.log('[MenuCard] Adding to cart:', cartItem);
         addItem(cartItem);
         toast.success(`${item.name} added to cart!`);
         setIsCartOpen(false);
@@ -110,10 +111,10 @@ export function MenuCard({ item, index = 0 }: MenuCardProps) {
                                     whileInView={{ opacity: 1 }}
                                     className="text-2xl font-bold text-secondary font-heading"
                                 >
-                                    ${displayPrice.toFixed(2)}
+                                    ₨{displayPrice.toFixed(2)}
                                 </motion.span>
                                 {originalPrice && (
-                                    <span className="text-sm text-gray-400 line-through">${originalPrice.toFixed(2)}</span>
+                                    <span className="text-sm text-gray-400 line-through">₨{originalPrice.toFixed(2)}</span>
                                 )}
                             </div>
                         </div>

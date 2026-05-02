@@ -97,9 +97,9 @@ const menuItemSchema = new Schema<IMenuItem, IMenuItemModel>(
             default: true,
         },
         stock: {
-            type:    Number,
+            type: Number,
             default: 9999,          // Treat as 'uncapped' until inventory is actively managed
-            min:     [0, 'Stock cannot be negative'],
+            min: [0, 'Stock cannot be negative'],
         },
         featured: {
             type: Boolean,
@@ -142,7 +142,7 @@ menuItemSchema.index({ branchId: 1, isAvailable: 1, stock: 1 });
 menuItemSchema.pre('save', function (next) {
     if (this.isModified('stock') && this.stock <= 0) {
         this.isAvailable = false;
-        this.stock       = 0;   // clamp — never go negative
+        this.stock = 0;   // clamp — never go negative
     }
     next();
 });
@@ -176,6 +176,21 @@ menuItemSchema.statics.calcAverageRatings = async function (
         });
     }
 };
+
+// const MenuItemModel = mongoose.model<IMenuItem, IMenuItemModel>('MenuItem', menuItemSchema);
+// export default MenuItemModel;
+//     if (stats.length > 0) {
+//         await (this as IMenuItemModel).findByIdAndUpdate(menuItemId, {
+//             ratingsQuantity: stats[0].nRating,
+//             averageRating: stats[0].avgRating,
+//         });
+//     } else {
+//         await (this as IMenuItemModel).findByIdAndUpdate(menuItemId, {
+//             ratingsQuantity: 0,
+//             averageRating: 0,
+//         });
+//     }
+// };
 
 const MenuItemModel = mongoose.model<IMenuItem, IMenuItemModel>('MenuItem', menuItemSchema);
 export default MenuItemModel;

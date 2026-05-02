@@ -136,7 +136,7 @@ export function ReceiptModal({ isOpen, onClose, data }: ReceiptModalProps) {
                                             <div className="flex items-center gap-2 text-zinc-500">
                                                 <CheckCircle size={14} /> <span>Deposit Paid</span>
                                             </div>
-                                            <div className="text-right font-bold text-primary">${data.deposit?.toFixed(2)}</div>
+                                            <div className="text-right font-bold text-primary">₨{data.deposit?.toFixed(2)}</div>
                                         </div>
                                     </div>
                                 ) : (
@@ -154,7 +154,7 @@ export function ReceiptModal({ isOpen, onClose, data }: ReceiptModalProps) {
                                                     <tr key={i}>
                                                         <td className="py-3 font-medium">{item.name}</td>
                                                         <td className="py-3 text-center text-zinc-500">{item.quantity}</td>
-                                                        <td className="py-3 text-right font-bold">${(item.price * item.quantity).toFixed(2)}</td>
+                                                        <td className="py-3 text-right font-bold">₨{(item.price * item.quantity).toFixed(2)}</td>
                                                     </tr>
                                                 ))}
                                             </tbody>
@@ -163,15 +163,15 @@ export function ReceiptModal({ isOpen, onClose, data }: ReceiptModalProps) {
                                         <div className="space-y-2 pt-4 border-t border-zinc-50">
                                             <div className="flex justify-between text-xs text-zinc-500">
                                                 <span>Subtotal</span>
-                                                <span className="font-bold">${data.subtotal?.toFixed(2)}</span>
+                                                <span className="font-bold">₨{data.subtotal?.toFixed(2)}</span>
                                             </div>
                                             <div className="flex justify-between text-xs text-zinc-500">
                                                 <span>Tax (15%)</span>
-                                                <span className="font-bold">${data.tax?.toFixed(2)}</span>
+                                                <span className="font-bold">₨{data.tax?.toFixed(2)}</span>
                                             </div>
                                             <div className="flex justify-between text-xl font-black text-secondary pt-2">
                                                 <span>Total</span>
-                                                <span className="text-primary">${data.total?.toFixed(2)}</span>
+                                                <span className="text-primary">₨{data.total?.toFixed(2)}</span>
                                             </div>
                                         </div>
                                     </div>

@@ -127,7 +127,7 @@ export function Navbar() {
             <AnimatedContent direction="vertical" distance={-50} className="max-w-7xl mx-auto flex items-center justify-between">
                 {/* Logo */}
                 <Link to="/" className="text-3xl font-heading text-white hover:text-primary transition-colors z-50 relative">
-                    Feane
+                    Dinora
                 </Link>
 
                 {/* Desktop Navigation */}

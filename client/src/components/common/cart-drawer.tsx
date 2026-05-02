@@ -107,7 +107,7 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                                 <div className="flex-1">
                                     <h4 className="font-bold text-secondary text-lg">{item.name}</h4>
                                     <p className="text-primary font-bold text-xl">
-                                        ${(item.price * item.quantity).toFixed(2)}
+                                        ₨{(item.price * item.quantity).toFixed(2)}
                                     </p>
                                     <div className="mt-4 flex items-center gap-4">
                                         <div className="flex items-center bg-gray-100 rounded-xl p-1 border border-gray-200">
@@ -145,19 +145,19 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                         <div className="space-y-3 pb-4">
                             <div className="flex justify-between text-gray-500 font-medium">
                                 <span>Subtotal</span>
-                                <span>${pricing.subtotal.toFixed(2)}</span>
+                                <span>₨{pricing.subtotal.toFixed(2)}</span>
                             </div>
                             <div className="flex justify-between text-gray-500 font-medium">
                                 <span>Tax (15%)</span>
-                                <span>${pricing.tax.toFixed(2)}</span>
+                                <span>₨{pricing.tax.toFixed(2)}</span>
                             </div>
                             <div className="flex justify-between text-gray-500 font-medium">
                                 <span>Delivery Fee</span>
-                                <span>{pricing.deliveryFee === 0 ? <span className="text-green-500 font-bold">Free</span> : `$${pricing.deliveryFee.toFixed(2)}`}</span>
+                                <span>{pricing.deliveryFee === 0 ? <span className="text-green-500 font-bold">Free</span> : `₨${pricing.deliveryFee.toFixed(2)}`}</span>
                             </div>
                             <div className="flex justify-between text-2xl font-bold text-secondary pt-2 border-t border-gray-100 mt-2">
                                 <span>Grand Total</span>
-                                <span className="text-primary">${pricing.total.toFixed(2)}</span>
+                                <span className="text-primary">₨{pricing.total.toFixed(2)}</span>
                             </div>
                         </div>
                         <Button className="w-full py-6 text-xl rounded-2xl shadow-xl shadow-primary/20" size="md" onClick={handleGoToCheckout}>

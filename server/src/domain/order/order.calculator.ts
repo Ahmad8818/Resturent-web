@@ -29,7 +29,7 @@ export type OrderType = 'online' | 'dinein' | 'takeaway';
 const TAX_RATE = 0.15;
 
 /** Flat delivery fee for online orders; free for dine-in and takeaway. */
-const ONLINE_DELIVERY_FEE = 3.00;
+const ONLINE_DELIVERY_FEE = 300.00;
 
 // ─── Calculator ───────────────────────────────────────────────────────────────
 
@@ -49,6 +49,16 @@ export function calculateOrderTotals(
     const tax         = round2(subTotal * TAX_RATE);
     const deliveryFee = orderType === 'online' ? ONLINE_DELIVERY_FEE : 0.00;
     const totalAmount = round2(subTotal + tax + deliveryFee);
+
+    // DEBUG: Log calculation details
+    console.log('[OrderCalculator] Calculation Details:', {
+        items: items.map(i => ({ price: i.price, quantity: i.quantity, lineTotal: i.price * i.quantity })),
+        subTotal,
+        tax,
+        deliveryFee,
+        totalAmount,
+        orderType
+    });
 
     return { subTotal, tax, deliveryFee, totalAmount };
 }

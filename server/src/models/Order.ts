@@ -68,8 +68,8 @@ export interface IOrder extends Document {
         readyAt?: Date;
         rejected?: boolean;
     };
-    waiterFlow: {
-        createdBy: Types.ObjectId;
+    waiterFlow?: {
+        createdBy?: Types.ObjectId;
         servedBy?: Types.ObjectId;
         servedAt?: Date;
     };
@@ -230,7 +230,7 @@ const orderSchema = new Schema<IOrder>(
             createdBy: {
                 type: Schema.Types.ObjectId,
                 ref: 'ResturentUser',
-                required: [true, 'Order must have a creator (waiter)'],
+                required: false,
             },
             servedBy: {
                 type: Schema.Types.ObjectId,

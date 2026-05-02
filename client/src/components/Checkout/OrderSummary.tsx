@@ -10,7 +10,7 @@ interface OrderSummaryProps {
 export function OrderSummary({ orderType, isSubmitting }: OrderSummaryProps) {
     const { items, calculatePricing } = useCartStore();
 
-    // Get pricing which includes the flat $3 delivery fee for online orders
+    // Get pricing which includes the flat ₨300 delivery fee for online orders
     const basePricing = calculatePricing();
 
     // Delivery fee is already included in calculatePricing for online orders
@@ -24,7 +24,7 @@ export function OrderSummary({ orderType, isSubmitting }: OrderSummaryProps) {
                 {items.map((item) => (
                     <div key={item.id} className="flex justify-between text-sm py-2 border-b border-white/10">
                         <span className="text-gray-300">{item.name} <span className="text-primary ml-1">x{item.quantity}</span></span>
-                        <span className="font-medium">${(item.price * item.quantity).toFixed(2)}</span>
+                        <span className="font-medium">₨{(item.price * item.quantity).toFixed(2)}</span>
                     </div>
                 ))}
             </div>
@@ -32,30 +32,30 @@ export function OrderSummary({ orderType, isSubmitting }: OrderSummaryProps) {
             <div className="space-y-3 pt-4 border-t border-white/20">
                 <div className="flex justify-between text-gray-400 text-sm">
                     <span>Subtotal</span>
-                    <span>${basePricing.subtotal.toFixed(2)}</span>
+                    <span>₨{basePricing.subtotal.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-gray-400 text-sm">
                     <span>Tax (15%)</span>
-                    <span>${basePricing.tax.toFixed(2)}</span>
+                    <span>₨{basePricing.tax.toFixed(2)}</span>
                 </div>
 
                 {orderType === 'online' && (
                     <div className="flex justify-between text-gray-400 text-sm">
                         <span>Delivery Fee</span>
-                        <span>${basePricing.deliveryFee.toFixed(2)}</span>
+                        <span>₨{basePricing.deliveryFee.toFixed(2)}</span>
                     </div>
                 )}
 
                 {basePricing.discount > 0 && (
                     <div className="flex justify-between text-green-400 text-sm">
                         <span>Discount</span>
-                        <span>-${basePricing.discount.toFixed(2)}</span>
+                        <span>-₨{basePricing.discount.toFixed(2)}</span>
                     </div>
                 )}
 
                 <div className="flex justify-between text-2xl font-bold pt-6 border-t border-white/10 mt-4">
                     <span>Total</span>
-                    <span className="text-primary">${finalTotal.toFixed(2)}</span>
+                    <span className="text-primary">₨{finalTotal.toFixed(2)}</span>
                 </div>
             </div>
 

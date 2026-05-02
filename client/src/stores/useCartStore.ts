@@ -16,7 +16,7 @@ interface CartStore {
 }
 
 const TAX_RATE = 0.15; // 15%
-const ONLINE_DELIVERY_FEE = 3.00; // Flat $3 delivery fee for online orders
+const ONLINE_DELIVERY_FEE = 300.00; // Flat ₨300 delivery fee for online orders
 
 export const useCartStore = create<CartStore>()(
     persist(
@@ -25,32 +25,60 @@ export const useCartStore = create<CartStore>()(
 
             addItem: (item) => {
                 set((state) => {
-                    const existing = state.items.find((i) => i.id === item.id);
+                    // Normalize ID to ensure consistent matching
+                    const normalizedId = String(item.id).trim();
+                    const existing = state.items.find((i) => String(i.id).trim() === normalizedId);
+                    
+                    console.log('[CartStore] Adding Item:', { 
+                        name: item.name, 
+                        id: item.id,
+                        normalizedId,
+                        existingItem: existing ? `Yes (qty: ${existing.quantity})` : 'No'
+                    });
+
                     if (existing) {
-                        return {
-                            items: state.items.map((i) =>
-                                i.id === item.id ? { ...i, quantity: i.quantity + 1 } : i
-                            ),
-                        };
+                        const updated = state.items.map((i) =>
+                            String(i.id).trim() === normalizedId 
+                                ? { ...i, quantity: i.quantity + 1 } 
+                                : i
+                        );
+                        console.log('[CartStore] Updated existing item quantity to:', existing.quantity + 1);
+                        return { items: updated };
                     }
-                    return {
-                        items: [...state.items, { ...item, quantity: 1 }],
-                    };
+                    const newState = [...state.items, { ...item, quantity: 1 }];
+                    console.log('[CartStore] Added new item with quantity 1');
+                    return { items: newState };
                 });
             },
 
             removeItem: (id) => {
-                set((state) => ({
-                    items: state.items.filter((i) => i.id !== id),
-                }));
+                set((state) => {
+                    const normalizedId = String(id).trim();
+                    console.log('[CartStore] Removing item:', { id, normalizedId });
+                    return {
+                        items: state.items.filter((i) => String(i.id).trim() !== normalizedId),
+                    };
+                });
             },
 
             updateQuantity: (id, delta) => {
-                set((state) => ({
-                    items: state.items.map((i) =>
-                        i.id === id ? { ...i, quantity: Math.max(1, i.quantity + delta) } : i
-                    ),
-                }));
+                set((state) => {
+                    const normalizedId = String(id).trim();
+                    const updated = state.items.map((i) => {
+                        if (String(i.id).trim() === normalizedId) {
+                            const newQty = Math.max(1, i.quantity + delta);
+                            console.log('[CartStore] Updated quantity:', { 
+                                itemName: i.name,
+                                id: i.id,
+                                oldQty: i.quantity,
+                                newQty 
+                            });
+                            return { ...i, quantity: newQty };
+                        }
+                        return i;
+                    });
+                    return { items: updated };
+                });
             },
 
             clearCart: () => set({ items: [] }),
@@ -59,21 +87,24 @@ export const useCartStore = create<CartStore>()(
                 const items = get().items;
                 const orderType = useOrderTypeStore.getState().orderType;
                 
-                const subtotal = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
+                const subtotal = items.reduce((acc, item) => {
+                    const lineTotal = item.price * item.quantity;
+                    console.log(`[CartStore] Price Calc: ${item.name} (₨${item.price} × ${item.quantity}) = ₨${lineTotal}`);
+                    return acc + lineTotal;
+                }, 0);
+                
                 const tax = subtotal * TAX_RATE;
-                
-                // Flat $3 delivery fee for online orders only, free for dinein/takeaway
                 const deliveryFee = orderType === 'online' ? ONLINE_DELIVERY_FEE : 0;
-                
                 const discount = 0; 
                 const total = subtotal + tax + deliveryFee - discount;
 
-                console.log('[Pricing] Order-Type Logic:', {
-                    type: orderType,
-                    subtotal,
+                console.log('[CartStore] Final Pricing:', {
+                    itemCount: items.length,
+                    subtotal: subtotal.toFixed(2),
                     tax: tax.toFixed(2),
-                    delivery: deliveryFee.toFixed(2),
-                    total: total.toFixed(2)
+                    deliveryFee: deliveryFee.toFixed(2),
+                    total: total.toFixed(2),
+                    orderType
                 });
 
                 return {

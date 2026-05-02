@@ -11,26 +11,39 @@ export class StripeService implements IPaymentService {
         order: IOrder
     ): Promise<PaymentHandlerResponse> {
         try {
-            const lineItems = order.items.map((item) => ({
-                price_data: {
-                    currency: 'usd',
-                    product_data: {
-                        name: item.name,
-                        images: item.image ? [item.image] : [],
-                        metadata: {
-                            orderItemId: item.menuItem.toString(),
-                        }
+            // DEBUG: Log order items before creating Stripe session
+            console.log('[StripeService] Order Items:', order.items);
+            console.log('[StripeService] Order Totals:', {
+                subTotal: order.subTotal,
+                tax: order.tax,
+                deliveryFee: order.deliveryFee,
+                totalAmount: order.totalAmount
+            });
+
+            const lineItems = order.items.map((item) => {
+                const lineItem = {
+                    price_data: {
+                        currency: 'pkr',
+                        product_data: {
+                            name: item.name,
+                            images: item.image ? [item.image] : [],
+                            metadata: {
+                                orderItemId: item.menuItem.toString(),
+                            }
+                        },
+                        unit_amount: Math.round(item.price * 100),
                     },
-                    unit_amount: Math.round(item.price * 100),
-                },
-                quantity: item.quantity,
-            }));
+                    quantity: item.quantity,
+                };
+                console.log(`[StripeService] Line Item: ${item.name} x${item.quantity} @ ₨${item.price}`);
+                return lineItem;
+            });
 
             // Tax & Delivery
             if (order.tax > 0) {
                 lineItems.push({
                     price_data: { 
-                        currency: 'usd', 
+                        currency: 'pkr', 
                         product_data: { 
                             name: 'Tax',
                             images: [],
@@ -40,12 +53,13 @@ export class StripeService implements IPaymentService {
                     },
                     quantity: 1,
                 });
+                console.log(`[StripeService] Line Item: Tax @ ₨${order.tax}`);
             }
 
             if (order.deliveryFee > 0) {
                 lineItems.push({
                     price_data: { 
-                        currency: 'usd', 
+                        currency: 'pkr', 
                         product_data: { 
                             name: 'Delivery Fee',
                             images: [],
@@ -55,7 +69,11 @@ export class StripeService implements IPaymentService {
                     },
                     quantity: 1,
                 });
+                console.log(`[StripeService] Line Item: Delivery Fee @ ₨${order.deliveryFee}`);
             }
+
+            console.log('[StripeService] Total Line Items for Stripe:', lineItems.length);
+            console.log('[StripeService] Final Order Total:', order.totalAmount);
 
             const stripeSession = await stripe.checkout.sessions.create({
                 payment_method_types: ['card'],

@@ -82,6 +82,10 @@ export const CheckoutForm: React.FC = () => {
         restaurantId: localStorage.getItem('tenantId') || 'DEFAULT',
       };
 
+      // DEBUG: Log cart items with quantities before sending
+      console.log('[CheckoutForm] Cart Items Sent to Backend:', payload.items);
+      console.log('[CheckoutForm] Pricing Calculation:', { subtotal, tax, deliveryFee, total: grandTotal });
+
       const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
       const endpoint = data.paymentMethod === 'card' ? '/orders/stripe-checkout' : '/orders';
 
@@ -254,7 +258,7 @@ export const CheckoutForm: React.FC = () => {
                       <p className="text-gray-500 text-xs">Qty: {item.quantity}</p>
                     </div>
                   </div>
-                  <p className="font-bold text-gray-900 flex-shrink-0">${(item.price * item.quantity).toFixed(2)}</p>
+                  <p className="font-bold text-gray-900 flex-shrink-0">₨{(item.price * item.quantity).toFixed(2)}</p>
                 </div>
               ))}
             </div>
@@ -262,23 +266,23 @@ export const CheckoutForm: React.FC = () => {
             <div className="space-y-3 py-4 border-t border-b border-gray-200 text-sm">
               <div className="flex justify-between text-gray-600">
                 <span>Subtotal</span>
-                <span className="font-semibold text-gray-900">${subTotal.toFixed(2)}</span>
+                <span className="font-semibold text-gray-900">₨{subTotal.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-gray-600">
                 <span>Tax (15%)</span>
-                <span className="font-semibold text-gray-900">${tax.toFixed(2)}</span>
+                <span className="font-semibold text-gray-900">₨{tax.toFixed(2)}</span>
               </div>
               {orderType === 'online' && (
                 <div className="flex justify-between text-gray-600">
                   <span>Delivery Fee</span>
-                  <span className="font-semibold text-gray-900">{deliveryFee === 0 ? <span className="text-green-600 font-bold uppercase text-[10px] bg-green-100 px-2 py-0.5 rounded-full">Free</span> : `$${deliveryFee.toFixed(2)}`}</span>
+                  <span className="font-semibold text-gray-900">{deliveryFee === 0 ? <span className="text-green-600 font-bold uppercase text-[10px] bg-green-100 px-2 py-0.5 rounded-full">Free</span> : `₨${deliveryFee.toFixed(2)}`}</span>
                 </div>
               )}
             </div>
 
             <div className="flex justify-between py-6">
               <span className="text-xl font-black text-gray-900">Total</span>
-              <span className="text-2xl font-black text-indigo-600">${grandTotal.toFixed(2)}</span>
+              <span className="text-2xl font-black text-indigo-600">₨{grandTotal.toFixed(2)}</span>
             </div>
 
             <button
@@ -295,7 +299,7 @@ export const CheckoutForm: React.FC = () => {
               ) : (
                 <>
                   <ShieldCheck className="w-5 h-5 mr-2" />
-                  Place Order • ${(grandTotal).toFixed(2)}
+                  Place Order • ₨{(grandTotal).toFixed(2)}
                 </>
               )}
             </button>

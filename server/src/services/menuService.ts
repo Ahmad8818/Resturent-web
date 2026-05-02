@@ -9,7 +9,7 @@ export class MenuService {
     static async getAllMenuItems(query: Record<string, string>) {
         // ApiFeatures wraps the Mongoose query builder — requires the raw model query
         const baseQuery = MenuItemModel.find({ isAvailable: true }).populate('category', 'name image');
-        const features  = new ApiFeatures(baseQuery, query)
+        const features = new ApiFeatures(baseQuery, query)
             .filter()
             .search()
             .sort()

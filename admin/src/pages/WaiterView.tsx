@@ -55,11 +55,15 @@ export const WaiterView = () => {
     })
     : menuItems;
 
+  // Safely resolve menuItem (which may be a string ID or a populated IMenuItem object)
+  const getItemId = (menuItem: string | IMenuItem): string =>
+    typeof menuItem === 'string' ? menuItem : menuItem._id;
+
   const addToCart = (item: IMenuItem) => {
     setCart(prev => {
-      const existing = prev.find(i => i.menuItem === item._id);
+      const existing = prev.find(i => getItemId(i.menuItem) === item._id);
       if (existing) {
-        return prev.map(i => i.menuItem === item._id ? { ...i, quantity: i.quantity + 1 } : i);
+        return prev.map(i => getItemId(i.menuItem) === item._id ? { ...i, quantity: i.quantity + 1 } : i);
       }
       return [...prev, {
         menuItem: item._id,
@@ -72,12 +76,12 @@ export const WaiterView = () => {
   };
 
   const removeFromCart = (itemId: string) => {
-    setCart(prev => prev.filter(i => i.menuItem !== itemId));
+    setCart(prev => prev.filter(i => getItemId(i.menuItem) !== itemId));
   };
 
   const updateQuantity = (itemId: string, delta: number) => {
     setCart(prev => prev.map(i => {
-      if (i.menuItem === itemId) {
+      if (getItemId(i.menuItem) === itemId) {
         const newQty = Math.max(1, i.quantity + delta);
         return { ...i, quantity: newQty };
       }
@@ -237,7 +241,7 @@ export const WaiterView = () => {
                       <div className="h-24 overflow-hidden relative">
                         <img src={item.image?.url} alt={item.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
                         <div className="absolute inset-0 bg-black/20 group-hover:bg-black/0 transition-colors" />
-                        <span className="absolute bottom-2 right-2 px-2 py-1 bg-black/60 backdrop-blur-md rounded-lg text-xs font-black text-white">${item.price}</span>
+                        <span className="absolute bottom-2 right-2 px-2 py-1 bg-black/60 backdrop-blur-md rounded-lg text-xs font-black text-white">₨{item.price}</span>
                       </div>
                       <div className="p-3">
                         <p className="text-sm font-bold text-white line-clamp-1">{item.name}</p>
@@ -264,15 +268,15 @@ export const WaiterView = () => {
 
               <div className="flex-1 overflow-y-auto space-y-3 custom-scrollbar pr-2 -mr-2">
                 {cart.map(item => (
-                  <div key={item.menuItem} className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5 group">
+                  <div key={getItemId(item.menuItem)} className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5 group">
                     <div className="flex-1 min-w-0 pr-3">
                       <p className="text-sm font-bold text-white truncate">{item.name}</p>
-                      <p className="text-xs text-indigo-400 font-black">${(item.price * item.quantity).toFixed(2)}</p>
+                      <p className="text-xs text-indigo-400 font-black">₨{(item.price * item.quantity).toFixed(2)}</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <button onClick={() => updateQuantity(item.menuItem, -1)} className="p-1 rounded-lg bg-white/5 hover:bg-white/10 text-gray-400"><Minus className="w-3 h-3" /></button>
+                      <button onClick={() => updateQuantity(getItemId(item.menuItem), -1)} className="p-1 rounded-lg bg-white/5 hover:bg-white/10 text-gray-400"><Minus className="w-3 h-3" /></button>
                       <span className="text-sm font-black text-white w-4 text-center">{item.quantity}</span>
-                      <button onClick={() => updateQuantity(item.menuItem, 1)} className="p-1 rounded-lg bg-white/5 hover:bg-white/10 text-gray-400"><Plus className="w-3 h-3" /></button>
+                      <button onClick={() => updateQuantity(getItemId(item.menuItem), 1)} className="p-1 rounded-lg bg-white/5 hover:bg-white/10 text-gray-400"><Plus className="w-3 h-3" /></button>
                     </div>
                   </div>
                 ))}
@@ -295,7 +299,7 @@ export const WaiterView = () => {
 
                 <div className="flex justify-between items-end px-1">
                   <span className="text-gray-400 font-bold uppercase text-xs tracking-widest">Grand Total</span>
-                  <span className="text-2xl font-black text-white">${calculateTotal().toFixed(2)}</span>
+                  <span className="text-2xl font-black text-white">₨{calculateTotal().toFixed(2)}</span>
                 </div>
 
                 <button
@@ -340,7 +344,7 @@ export const WaiterView = () => {
                   {order.items.map((item, idx) => (
                     <div key={idx} className="flex justify-between text-xs font-bold">
                       <span className="text-gray-400">{item.quantity}x {item.name}</span>
-                      <span className="text-indigo-400">${(item.price * item.quantity).toFixed(2)}</span>
+                      <span className="text-indigo-400">₨{(item.price * item.quantity).toFixed(2)}</span>
                     </div>
                   ))}
                 </div>

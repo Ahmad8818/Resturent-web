@@ -109,7 +109,7 @@ export const ProductsView = () => {
               <div className="p-5 flex-1 flex flex-col">
                 <div className="flex justify-between items-start mb-2">
                   <h3 className="text-lg font-bold text-white leading-tight">{product.name}</h3>
-                  <span className="text-lg font-bold text-indigo-400">${product.price.toFixed(2)}</span>
+                  <span className="text-lg font-bold text-indigo-400">₨{product.price.toFixed(2)}</span>
                 </div>
                 <div className="flex items-center text-sm text-gray-400 mb-4">
                   <span className="bg-white/10 px-2 py-0.5 rounded text-xs truncate max-w-[120px]">

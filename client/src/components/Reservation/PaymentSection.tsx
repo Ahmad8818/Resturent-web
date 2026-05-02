@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { CreditCard, DollarSign, CheckCircle2, ShieldCheck, Wallet } from 'lucide-react';
+import { CreditCard, IndianRupee, CheckCircle2, ShieldCheck, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useReservationStore } from '@/stores/useReservationStore';
 
@@ -26,12 +26,12 @@ export function PaymentSection({ onConfirm, isSubmitting }: PaymentSectionProps)
                         </div>
                         <div className="flex justify-between items-center py-2 border-b border-white/10">
                             <span className="text-gray-400">Processing Fee</span>
-                            <span className="text-primary font-bold">$0.00</span>
+                            <span className="text-primary font-bold">₨0.00</span>
                         </div>
                         <div className="flex justify-between items-center pt-4">
                             <span className="text-lg font-bold">Total Deposit</span>
                             <div className="flex items-center gap-1 text-3xl font-heading text-primary">
-                                <DollarSign size={24} className="mt-1" />
+                                <IndianRupee size={24} className="mt-1" />
                                 {reservationFee}
                             </div>
                         </div>

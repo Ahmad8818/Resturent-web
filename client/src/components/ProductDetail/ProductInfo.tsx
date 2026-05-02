@@ -14,9 +14,9 @@ export const ProductInfo: React.FC<ProductInfoProps> = ({ product }) => {
     const { addItem, setIsCartOpen } = useCartStore();
 
     const handleAddToCart = () => {
-        // Map Product to CartItem format expected by the global store
+        // Map Product to CartItem format expected by the global store with normalized ID
         addItem({
-            id: product.id,
+            id: String(product.id),  // Ensure ID is always a string
             name: product.name,
             price: product.price,
             image: product.images[0]?.split('/').pop() || 'default.png', // Fallback or extract filename
@@ -64,7 +64,7 @@ export const ProductInfo: React.FC<ProductInfoProps> = ({ product }) => {
                 </div>
             </div>
 
-            <p className="text-3xl font-heading text-primary">${product.price.toFixed(2)}</p>
+            <p className="text-3xl font-heading text-primary">₨{product.price.toFixed(2)}</p>
 
             <div className="border-t border-b border-gray-100 py-6">
                 {/* Updated: Added review count above description */}

@@ -200,7 +200,7 @@ export const OrderStatusPage: React.FC = () => {
                 <p className="text-xs font-black uppercase tracking-widest text-orange-600 mb-1">📍 Track Your Order</p>
                 <h2 className="text-xl font-black text-orange-900 mb-2">Your order is {STATUS_CONFIG[latestNonDeliveredOrder.orderStatus]?.label || 'processing'}!</h2>
                 <p className="text-sm text-orange-800">
-                  Order <span className="font-bold">#{latestNonDeliveredOrder.orderCode}</span> • {latestNonDeliveredOrder.items.length} {latestNonDeliveredOrder.items.length === 1 ? 'item' : 'items'} • ${latestNonDeliveredOrder.totalAmount.toFixed(2)}
+                  Order <span className="font-bold">#{latestNonDeliveredOrder.orderCode}</span> • {latestNonDeliveredOrder.items.length} {latestNonDeliveredOrder.items.length === 1 ? 'item' : 'items'} • ₨{latestNonDeliveredOrder.totalAmount.toFixed(2)}
                 </p>
               </div>
               <button
@@ -253,7 +253,7 @@ export const OrderStatusPage: React.FC = () => {
                           </div>
                         </td>
                         <td className="px-6 py-5">
-                          <span className="text-sm font-black text-slate-900">${order.totalAmount.toFixed(2)}</span>
+                          <span className="text-sm font-black text-slate-900">₨{order.totalAmount.toFixed(2)}</span>
                         </td>
                         <td className="px-6 py-5">
                           <span className="text-[11px] font-mono font-bold bg-slate-100 text-slate-600 px-2 py-1 rounded-md tracking-tighter">

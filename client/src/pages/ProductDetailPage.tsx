@@ -34,7 +34,7 @@ export const ProductDetailPage: React.FC = () => {
     const handleAddToCart = () => {
         if (!product) return;
         addItem({
-            id: product._id,
+            id: String(product._id),  // Ensure ID is always a string
             name: product.name,
             price: product.price,
             image: product.image?.url || '',
@@ -203,7 +203,7 @@ export const ProductDetailPage: React.FC = () => {
                             transition={{ delay: 0.4 }}
                             className="text-3xl font-heading bg-gradient-to-r from-primary to-orange-500 bg-clip-text text-transparent"
                         >
-                            ${product.price.toFixed(2)}
+                            ₨{product.price.toFixed(2)}
                         </motion.p>
 
                         <motion.div 

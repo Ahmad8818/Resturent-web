@@ -4,7 +4,7 @@ import { Toaster } from 'react-hot-toast';
 import { Hero } from '@/components/sections/hero';
 import { Offers } from '@/components/sections/offers';
 import { Menu } from '@/components/sections/menu';
-import { DealsMenu } from '@/components/sections/DealsMenu';
+// import { DealsMenu } from '@/components/sections/DealsMenu';
 import { FeaturedMenu } from '@/components/sections/FeaturedMenu';
 import { About } from '@/components/sections/about';
 // import { Booking } from '@/components/sections/booking';
@@ -43,7 +43,7 @@ function Home() {
     <>
       <Hero />
       <Offers />
-      <DealsMenu />
+      {/* <DealsMenu /> */}
       <FeaturedMenu />
       <Menu />
       <About />

@@ -129,7 +129,7 @@ export function BookTablePage() {
 
             if (bookingRes.data.success) {
                 toast.success('Table booked successfully!');
-                
+
                 // Prepare receipt data
                 const newReceiptData: ReceiptData = {
                     id: bookingRes.data.data._id || Math.random().toString(36).substr(2, 9),
@@ -280,8 +280,8 @@ export function BookTablePage() {
                                                 ))}
                                                 <div className="flex items-center gap-2 ml-2">
                                                     <span className="text-xs font-bold text-gray-400 uppercase">Custom:</span>
-                                                    <input 
-                                                        type="number" 
+                                                    <input
+                                                        type="number"
                                                         min="1"
                                                         value={guestCount > 8 ? guestCount : ''}
                                                         onChange={(e) => setGuestCount(parseInt(e.target.value) || 1)}
@@ -463,9 +463,9 @@ export function BookTablePage() {
                                         <div className="flex-1">
                                             <div className="flex justify-between items-center">
                                                 <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Deposit Fee (5%)</p>
-                                                <p className="text-[10px] text-gray-400 font-medium">Full: ${fullTablePrice.toFixed(0)}</p>
-                                            </div>
-                                            <p className="text-2xl font-heading text-primary">${reservationFee.toFixed(2)}</p>
+                                                    <p className="text-[10px] text-gray-400 font-medium">Full: ₨{fullTablePrice.toFixed(0)}</p>
+                                                </div>
+                                                <p className="text-2xl font-heading text-primary">₨{reservationFee.toFixed(2)}</p>
                                         </div>
                                     </div>
                                 )}
@@ -482,10 +482,10 @@ export function BookTablePage() {
                 </div>
             </div>
 
-            <ReceiptModal 
-                isOpen={showReceipt} 
-                onClose={handleReceiptClose} 
-                data={receiptData} 
+            <ReceiptModal
+                isOpen={showReceipt}
+                onClose={handleReceiptClose}
+                data={receiptData}
             />
         </div>
     );

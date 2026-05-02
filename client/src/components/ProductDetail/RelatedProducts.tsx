@@ -83,7 +83,7 @@ export const RelatedProducts: React.FC<RelatedProductsProps> = ({ currentProduct
                                 </motion.div>
                             </div>
                             <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-sm px-3 py-1 rounded-full text-xs font-bold text-secondary shadow-sm">
-                                ${product.price}
+                                ₨{product.price}
                             </div>
                         </div>
                         <h4 className="font-bold text-secondary group-hover:text-primary transition-colors truncate">

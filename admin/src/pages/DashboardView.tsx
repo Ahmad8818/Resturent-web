@@ -22,37 +22,37 @@ export const DashboardView = () => {
   const { data: orders = [], isLoading: isOrdersLoading } = useOrdersQuery({ limit: 5 });
 
   const stats = [
-    { 
-      label: 'Total Revenue', 
-      value: `$${statsData?.orderStats?.totalRevenue?.toLocaleString() || '0.00'}`, 
-      trend: '+12.5%', 
-      isUp: true, 
-      icon: DollarSign, 
-      color: 'from-emerald-400 to-teal-500' 
+    {
+      label: 'Total Revenue',
+      value: `$${statsData?.orderStats?.totalRevenue?.toLocaleString() || '0.00'}`,
+      trend: '+12.5%',
+      isUp: true,
+      icon: DollarSign,
+      color: 'from-emerald-400 to-teal-500'
     },
-    { 
-      label: 'Total Orders', 
-      value: statsData?.orderStats?.totalOrders || '0', 
-      trend: '+8.2%', 
-      isUp: true, 
-      icon: ShoppingBag, 
-      color: 'from-indigo-400 to-purple-500' 
+    {
+      label: 'Total Orders',
+      value: statsData?.orderStats?.totalOrders || '0',
+      trend: '+8.2%',
+      isUp: true,
+      icon: ShoppingBag,
+      color: 'from-indigo-400 to-purple-500'
     },
-    { 
-      label: currentUser?.role === 'manager' ? 'Branch Staff' : 'Active Customers', 
-      value: currentUser?.role === 'manager' ? (statsData?.staffCount || '0') : (statsData?.userCount || '0'), 
-      trend: '+2.4%', 
-      isUp: true, 
-      icon: Users, 
-      color: 'from-pink-400 to-rose-500' 
+    {
+      label: currentUser?.role === 'manager' ? 'Branch Staff' : 'Active Customers',
+      value: currentUser?.role === 'manager' ? (statsData?.staffCount || '0') : (statsData?.userCount || '0'),
+      trend: '+2.4%',
+      isUp: true,
+      icon: Users,
+      color: 'from-pink-400 to-rose-500'
     },
-    { 
-      label: 'Menu Items', 
-      value: statsData?.menuCount || '0', 
-      trend: '+4.1%', 
-      isUp: true, 
-      icon: Utensils, 
-      color: 'from-amber-400 to-orange-500' 
+    {
+      label: 'Menu Items',
+      value: statsData?.menuCount || '0',
+      trend: '+4.1%',
+      isUp: true,
+      icon: Utensils,
+      color: 'from-amber-400 to-orange-500'
     },
   ];
 
@@ -141,7 +141,7 @@ export const DashboardView = () => {
           </div>
           <div className="space-y-4">
             {isOrdersLoading ? (
-               [...Array(4)].map((_, i) => <div key={i} className="h-16 rounded-xl bg-white/5 animate-pulse" />)
+              [...Array(4)].map((_, i) => <div key={i} className="h-16 rounded-xl bg-white/5 animate-pulse" />)
             ) : orders.slice(0, 5).map((order: Order) => (
               <div key={order._id} className="flex items-center justify-between p-4 rounded-xl bg-white/[0.03] border border-white/5 hover:bg-white/[0.06] transition-all cursor-pointer group">
                 <div className="flex items-center space-x-3">
@@ -154,7 +154,7 @@ export const DashboardView = () => {
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className="text-sm font-black text-white">${order.totalAmount?.toFixed(2)}</p>
+                  <p className="text-sm font-black text-white">₨{order.totalAmount?.toFixed(2)}</p>
                   <div className="mt-1 transform scale-75 origin-right">
                     <StatusBadge status={order.orderStatus} />
                   </div>

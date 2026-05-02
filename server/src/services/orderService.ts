@@ -118,6 +118,13 @@ export default class OrderService {
         const branchId = input.branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID;
         const { userObject } = input;
 
+        // DEBUG: Log incoming items with quantities
+        console.log('[OrderService] Received Cart Items:', input.items);
+        console.log('[OrderService] Items Count:', input.items.length);
+        input.items.forEach((item, idx) => {
+            console.log(`  Item ${idx + 1}: menuItemId=${item.menuItemId}, quantity=${item.quantity}`);
+        });
+
         if (!isValidObjectId(branchId)) {
             throw new AppError(`Invalid Branch ID format for order: ${branchId}`, 400);
         }

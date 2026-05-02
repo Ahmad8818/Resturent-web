@@ -149,7 +149,7 @@ export const OrdersView = () => {
                       </span>
                     </td>
                     <td className="p-4 font-bold text-white hidden sm:table-cell text-right">
-                      <span className="text-gray-500 text-[10px] mr-1">$</span>
+                      <span className="text-gray-500 text-[10px] mr-1">RS.</span>
                       {order.totalAmount.toFixed(2)}
                     </td>
 
@@ -324,8 +324,8 @@ export const OrdersView = () => {
                           </div>
                         </td>
                         <td className="p-3 text-center text-gray-400">x{item.quantity}</td>
-                        <td className="p-3 text-right text-gray-400">${item.price.toFixed(2)}</td>
-                        <td className="p-3 text-right font-bold text-white">${(item.quantity * item.price).toFixed(2)}</td>
+                        <td className="p-3 text-right text-gray-400">₨{item.price.toFixed(2)}</td>
+                        <td className="p-3 text-right font-bold text-white">₨{(item.quantity * item.price).toFixed(2)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -338,19 +338,19 @@ export const OrdersView = () => {
               <div className="w-full max-w-xs space-y-2">
                 <div className="flex justify-between text-sm text-gray-400">
                   <span>Subtotal</span>
-                  <span>${selectedOrder.subTotal?.toFixed(2)}</span>
+                  <span>₨{selectedOrder.subTotal?.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-sm text-gray-400">
                   <span>Delivery Fee</span>
-                  <span>${selectedOrder.deliveryFee?.toFixed(2)}</span>
+                  <span>₨{selectedOrder.deliveryFee?.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-sm text-gray-400 border-b border-white/10 pb-2">
                   <span>Tax (8%)</span>
-                  <span>${selectedOrder.tax?.toFixed(2)}</span>
+                  <span>₨{selectedOrder.tax?.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-lg font-bold text-indigo-400 pt-1">
                   <span>Total</span>
-                  <span>${selectedOrder.totalAmount?.toFixed(2)}</span>
+                  <span>₨{selectedOrder.totalAmount?.toFixed(2)}</span>
                 </div>
               </div>
             </div>
