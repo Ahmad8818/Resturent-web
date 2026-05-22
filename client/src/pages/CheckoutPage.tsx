@@ -183,14 +183,13 @@ export function CheckoutPage() {
         if (data.type === 'dinein') {
             // DINE-IN: No customer info required (guest checkout)
             orderPayload.tableNumber = data.tableNumber;
-            // Note: customerInfo is NOT set for dine-in orders
+            // Note: customer info is NOT set for dine-in orders
         } else if (data.type === 'takeaway' || data.type === 'online') {
             // TAKEAWAY & ONLINE: Customer info from form (user is authenticated)
-            orderPayload.customerInfo = {
-                name: data.receiverName,
-                email: data.email,
-                phone: data.phoneNumber
-            };
+            // Server expects these at root level, not nested
+            orderPayload.customerName = data.receiverName;
+            orderPayload.phone = data.phoneNumber;
+            orderPayload.email = data.email;
             if (data.type === 'online') {
                 // Online orders may have delivery address stored too
             }

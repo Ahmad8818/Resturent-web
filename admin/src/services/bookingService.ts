@@ -27,4 +27,16 @@ export const bookingService = {
     const response = await api.post<ApiResponse<ITableBooking>>(BOOKING_API, bookingData);
     return response.data;
   },
+
+  // Get single booking by ID
+  getBookingById: async (id: string): Promise<ApiResponse<ITableBooking>> => {
+    const response = await api.get<ApiResponse<ITableBooking>>(`${BOOKING_API}/${id}`);
+    return response.data;
+  },
+
+  // Edit booking details
+  editBooking: async ({ id, ...updates }: { id: string } & Partial<ITableBooking>): Promise<ApiResponse<ITableBooking>> => {
+    const response = await api.put<ApiResponse<ITableBooking>>(`${BOOKING_API}/${id}`, updates);
+    return response.data;
+  },
 };

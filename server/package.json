@@ -8,7 +8,8 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "start:prod": "NODE_ENV=production node dist/server.js",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "verify-analytics": "npx ts-node-dev --transpile-only src/verify_analytics.ts"
   },
   "keywords": [
     "restaurant",

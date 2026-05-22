@@ -17,11 +17,11 @@ export interface IMenuItem extends Document {
     ratingsQuantity: number;
     isAvailable: boolean;
     /**
-     * Numeric stock level. Atomic `$inc` operations decrement / increment this
-     * value. Set to `9999` by default (uncapped) until inventory management is
-     * active for a given item.
+     * Max quantity that can be fulfilled based on current ingredient inventory.
+     * This is an asynchronously computed cache to avoid DB joins on every menu read.
      */
-    stock: number;
+    maxAvailable: number;
+    costPrice: number;
     featured: boolean;
     isDeal: boolean;
     dealPrice?: number;
@@ -96,10 +96,16 @@ const menuItemSchema = new Schema<IMenuItem, IMenuItemModel>(
             type: Boolean,
             default: true,
         },
-        stock: {
+        maxAvailable: {
             type: Number,
-            default: 9999,          // Treat as 'uncapped' until inventory is actively managed
-            min: [0, 'Stock cannot be negative'],
+            default: 9999, // Treat as uncapped until recipes are attached
+            min: [0, 'maxAvailable cannot be negative'],
+        },
+        costPrice: {
+            type: Number,
+            required: true,
+            default: 0,
+            min: [0, 'Cost price cannot be negative'],
         },
         featured: {
             type: Boolean,
@@ -135,24 +141,18 @@ menuItemSchema.index({ category: 1 });
 menuItemSchema.index({ branchId: 1 });
 menuItemSchema.index({ averageRating: -1 });
 menuItemSchema.index({ price: 1 });
-// Compound index used by the atomic deduction query: { _id, branchId, isAvailable, stock }
-menuItemSchema.index({ branchId: 1, isAvailable: 1, stock: 1 });
+// Compound index for finding active and available products
+menuItemSchema.index({ branchId: 1, isAvailable: 1, maxAvailable: 1 });
 
-// ─── Hook: auto-disable item when stock is exhausted ─────────────────────────
-menuItemSchema.pre('save', function (next) {
-    if (this.isModified('stock') && this.stock <= 0) {
-        this.isAvailable = false;
-        this.stock = 0;   // clamp — never go negative
-    }
-    next();
-});
+// Note: `isAvailable` and `maxAvailable` are now managed asynchronously 
+// when Inventory or Recipes change, rather than via a pre-save hook on the product.
 
 // ─── Static: recalculate average rating ──────────────────────────────────────
 menuItemSchema.statics.calcAverageRatings = async function (
     menuItemId: Types.ObjectId,
 ): Promise<void> {
     // Use lazy import to avoid circular dependency
-    const ReviewModel = (await import('./Review')).default;
+    const ReviewModel = (await import('../../models/Review')).default;
     const stats = await ReviewModel.aggregate([
         { $match: { menuItem: menuItemId } },
         {

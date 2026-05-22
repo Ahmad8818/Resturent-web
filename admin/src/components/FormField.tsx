@@ -13,6 +13,7 @@ interface FormFieldProps {
   rows?: number;
   min?: number;
   max?: number;
+  step?: string;
   accept?: string;
 }
 
@@ -29,6 +30,7 @@ export const FormField: React.FC<FormFieldProps> = ({
   rows = 4,
   min,
   max,
+  step,
   accept,
 }) => {
   return (
@@ -73,6 +75,7 @@ export const FormField: React.FC<FormFieldProps> = ({
           placeholder={placeholder}
           min={min}
           max={max}
+          step={step}
           accept={accept}
           className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/30 transition-all"
         />

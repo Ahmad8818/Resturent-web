@@ -1,5 +1,5 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
-import MenuItemModel from './MenuItem';
+import MenuItemModel from '../modules/product/product.model';
 
 export interface IReview extends Document {
     _id: Types.ObjectId;

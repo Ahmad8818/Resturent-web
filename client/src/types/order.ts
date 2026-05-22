@@ -12,6 +12,7 @@ export interface CartItem {
     price: number;
     quantity: number;
     image?: string;
+    maxAvailable?: number;
 }
 
 export interface OrderItemPayload {

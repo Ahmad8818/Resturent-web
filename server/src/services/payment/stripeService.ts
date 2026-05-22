@@ -1,5 +1,5 @@
 import stripe from '../../config/stripe';
-import { IOrder } from '../../models/Order';
+import { IOrder } from '../../modules/order/order.model';
 import { IPaymentService, PaymentHandlerResponse } from './types';
 
 export class StripeService implements IPaymentService {

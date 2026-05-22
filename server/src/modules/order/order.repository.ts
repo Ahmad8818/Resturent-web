@@ -1,6 +1,6 @@
 import { ClientSession, FilterQuery } from 'mongoose';
-import OrderModel from '../models/Order';
-import type { IOrder, OrderStatus } from '../models/Order';
+import OrderModel from './order.model';
+import type { IOrder, OrderStatus } from './order.model';
 
 // ─── Lean types ───────────────────────────────────────────────────────────────
 // Re-export so callers never import from the model directly.
@@ -15,6 +15,7 @@ export interface CreateOrderData {
     orderType: IOrder['orderType'];
     tableNumber?: string;
     customerName?: string;
+    email?: string;
     phone?: string;
     deliveryAddress: IOrder['deliveryAddress'];
     paymentMethod: IOrder['paymentMethod'];
@@ -55,6 +56,7 @@ export class OrderRepository {
                     orderType: data.orderType,
                     tableNumber: data.tableNumber,
                     customerName: data.customerName,
+                    email: data.email,
                     phone: data.phone,
                     deliveryAddress: data.deliveryAddress,
                     paymentMethod: data.paymentMethod,

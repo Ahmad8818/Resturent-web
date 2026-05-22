@@ -33,11 +33,16 @@ export const ProductDetailPage: React.FC = () => {
 
     const handleAddToCart = () => {
         if (!product) return;
+        if (!product.isAvailable) {
+            toast.error(`${product.name} is currently out of stock.`);
+            return;
+        }
         addItem({
             id: String(product._id),  // Ensure ID is always a string
             name: product.name,
             price: product.price,
             image: product.image?.url || '',
+            maxAvailable: product.maxAvailable,
         });
         toast.success(`${product.name} added to cart!`);
         setIsCartOpen(false);
@@ -170,9 +175,18 @@ export const ProductDetailPage: React.FC = () => {
                                     <motion.span 
                                         initial={{ opacity: 0, scale: 0.8 }}
                                         animate={{ opacity: 1, scale: 1 }}
-                                        className="glass bg-red-500/20 border-red-400/30 text-red-500 text-[10px] font-black uppercase tracking-[2px] px-3 py-1 rounded-full"
+                                        className="glass bg-red-500/20 border-red-400/30 text-red-500 text-[10px] font-black uppercase tracking-[2px] px-3 py-1 rounded-full animate-pulse"
                                     >
                                         Out of Stock
+                                    </motion.span>
+                                )}
+                                {product.isAvailable && product.maxAvailable !== undefined && product.maxAvailable > 0 && product.maxAvailable <= 5 && (
+                                    <motion.span 
+                                        initial={{ opacity: 0, scale: 0.8 }}
+                                        animate={{ opacity: 1, scale: 1 }}
+                                        className="glass bg-amber-500/20 border-amber-400/30 text-amber-600 text-[10px] font-black uppercase tracking-[2px] px-3 py-1 rounded-full"
+                                    >
+                                        Only {product.maxAvailable} Left
                                     </motion.span>
                                 )}
                             </div>

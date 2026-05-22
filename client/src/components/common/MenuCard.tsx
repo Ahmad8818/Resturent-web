@@ -18,6 +18,11 @@ export function MenuCard({ item, index = 0 }: MenuCardProps) {
         e.preventDefault();
         e.stopPropagation();
         
+        if (!item.isAvailable) {
+            toast.error(`${item.name} is currently out of stock.`);
+            return;
+        }
+
         // Map backend schema to cart item with normalized ID
         const cartItem = {
             id: String(item._id),  // Ensure ID is always a string
@@ -25,6 +30,7 @@ export function MenuCard({ item, index = 0 }: MenuCardProps) {
             price: item.isDeal && item.dealPrice ? item.dealPrice : item.price,
             quantity: 1,
             image: item.image?.url || '',
+            maxAvailable: item.maxAvailable,
         };
         console.log('[MenuCard] Adding to cart:', cartItem);
         addItem(cartItem);
@@ -82,6 +88,26 @@ export function MenuCard({ item, index = 0 }: MenuCardProps) {
                                     Deal
                                 </motion.span>
                             )}
+                            {!item.isAvailable && (
+                                <motion.span 
+                                    initial={{ opacity: 0, y: -10 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    className="glass bg-red-600/30 border-red-500/40 text-red-700 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider shadow-lg flex items-center gap-1 animate-pulse"
+                                >
+                                    <span className="w-2 h-2 rounded-full bg-red-600"></span>
+                                    Out of Stock
+                                </motion.span>
+                            )}
+                            {item.isAvailable && item.maxAvailable !== undefined && item.maxAvailable > 0 && item.maxAvailable <= 5 && (
+                                <motion.span 
+                                    initial={{ opacity: 0, y: -10 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    className="glass bg-amber-500/30 border-amber-400/40 text-amber-800 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider shadow-lg flex items-center gap-1"
+                                >
+                                    <span className="w-2 h-2 rounded-full bg-amber-600 animate-pulse"></span>
+                                    Only {item.maxAvailable} Left
+                                </motion.span>
+                            )}
                         </div>
                     </div>
                 </Link>
@@ -119,13 +145,18 @@ export function MenuCard({ item, index = 0 }: MenuCardProps) {
                             </div>
                         </div>
                         <motion.button
-                            whileHover={{ scale: 1.1 }}
-                            whileTap={{ scale: 0.85 }}
+                            whileHover={item.isAvailable ? { scale: 1.1 } : {}}
+                            whileTap={item.isAvailable ? { scale: 0.85 } : {}}
                             onClick={handleAddToCart}
-                            className="w-12 h-12 rounded-full bg-gradient-to-br from-secondary to-secondary/80 text-white flex items-center justify-center hover:from-primary hover:to-orange-500 transition-all duration-300 shadow-lg hover:shadow-xl hover:shadow-primary/30 active:scale-95"
+                            disabled={!item.isAvailable}
+                            className={`w-12 h-12 rounded-full flex items-center justify-center transition-all duration-300 shadow-lg ${
+                                item.isAvailable 
+                                    ? 'bg-gradient-to-br from-secondary to-secondary/80 text-white hover:from-primary hover:to-orange-500 hover:shadow-xl hover:shadow-primary/30 active:scale-95' 
+                                    : 'bg-gray-300 text-gray-400 cursor-not-allowed shadow-none'
+                            }`}
                             aria-label="Add to cart"
                         >
-                            <ShoppingCart size={20} className={item.isAvailable ? '' : 'opacity-50'} />
+                            <ShoppingCart size={20} />
                         </motion.button>
                     </div>
                 </div>

@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import asyncHandler from '../utils/asyncHandler';
 import AppError from '../utils/AppError';
 import ReviewModel from '../models/Review';
-import MenuItemModel from '../models/MenuItem';
+import MenuItemModel from '../modules/product/product.model';
 import UserModel from '../models/User';
 
 // ─── POST /api/reviews ────────────────────────────────────────────────────────

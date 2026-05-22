@@ -2,13 +2,12 @@ import { Router } from 'express';
 import {
     getAllMenuItems, getMenuItem, getFeaturedItems, getDealsItems,
     createMenuItem, updateMenuItem, deleteMenuItem,
-} from '../controllers/menuController';
-import protect from '../middleware/protect';
-import restrictTo from '../middleware/restrictTo';
-import upload from '../middleware/multer';
-
-import validate, { ValidationSource } from '../middleware/validate';
-import { createMenuItemSchema, updateMenuItemSchema, idParamSchema, paginationQuerySchema } from '../schemas/additionalSchemas';
+} from './product.controller';
+import protect from '../../middleware/protect';
+import restrictTo from '../../middleware/restrictTo';
+import upload from '../../middleware/multer';
+import validate, { ValidationSource } from '../../middleware/validate';
+import { createMenuItemSchema, updateMenuItemSchema, idParamSchema, paginationQuerySchema } from '../../schemas/additionalSchemas';
 
 const router = Router();
 

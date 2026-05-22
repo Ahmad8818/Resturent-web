@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { Calendar, Filter, Download, Eye, Edit2, Trash2, Clock, Users, FileText, AlertCircle, CheckCircle, Loader2 } from 'lucide-react';
-import { ITableBooking, BookingStatus } from '@/types/booking';
-import { useFilteredBookings, useUpdateBookingStatus, useDeleteBooking } from '@/hooks/booking';
-import { Modal } from '@/components/Modal';
-import { Button } from '@/components/ui/button';
+import { ITableBooking, BookingStatus } from '../types/booking';
+import { useFilteredBookings, useUpdateBookingStatus, useDeleteBooking } from '../hooks/booking';
+import { Modal } from './Modal';
+import { Button } from './ui/Button';
 import toast from 'react-hot-toast';
 
 type StatusColor = 'pending' | 'confirmed' | 'completed' | 'cancelled';
@@ -133,7 +133,7 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
           Close
         </Button>
         <Button
-          variant="destructive"
+          variant="danger"
           onClick={onDelete}
           disabled={isUpdating}
           className="flex-1"
@@ -229,7 +229,7 @@ export const AdminBookingsGrid: React.FC<AdminBookingsGridProps> = ({ status, br
   const totalPages = Math.ceil((response?.data?.total || 0) / 10);
 
   const handleStatusChange = (newStatus: BookingStatus) => {
-    if (!selectedBooking) return;
+    if (!selectedBooking || !selectedBooking._id) return;
     updateStatusMutation.mutate(
       { id: selectedBooking._id, status: newStatus },
       {
@@ -242,7 +242,7 @@ export const AdminBookingsGrid: React.FC<AdminBookingsGridProps> = ({ status, br
   };
 
   const handleDelete = () => {
-    if (!selectedBooking) return;
+    if (!selectedBooking || !selectedBooking._id) return;
     if (confirm('Are you sure you want to delete this booking?')) {
       deleteMutation.mutate(selectedBooking._id, {
         onSuccess: () => {
@@ -285,7 +285,7 @@ export const AdminBookingsGrid: React.FC<AdminBookingsGridProps> = ({ status, br
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {bookings.map((booking) => (
+        {bookings.map((booking: ITableBooking) => (
           <BookingCard
             key={booking._id}
             booking={booking}

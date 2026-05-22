@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { CartItem, PricingBreakdown } from '@/types/order';
 import { useOrderTypeStore } from './useOrderTypeStore';
+import toast from 'react-hot-toast';
 
 interface CartStore {
     items: CartItem[];
@@ -37,6 +38,11 @@ export const useCartStore = create<CartStore>()(
                     });
 
                     if (existing) {
+                        const max = item.maxAvailable ?? existing.maxAvailable;
+                        if (max !== undefined && existing.quantity >= max) {
+                            toast.error(`Only ${max} units of ${item.name} are available.`);
+                            return { items: state.items };
+                        }
                         const updated = state.items.map((i) =>
                             String(i.id).trim() === normalizedId 
                                 ? { ...i, quantity: i.quantity + 1 } 
@@ -44,6 +50,11 @@ export const useCartStore = create<CartStore>()(
                         );
                         console.log('[CartStore] Updated existing item quantity to:', existing.quantity + 1);
                         return { items: updated };
+                    }
+                    const max = item.maxAvailable;
+                    if (max !== undefined && max <= 0) {
+                        toast.error(`${item.name} is currently out of stock.`);
+                        return { items: state.items };
                     }
                     const newState = [...state.items, { ...item, quantity: 1 }];
                     console.log('[CartStore] Added new item with quantity 1');
@@ -64,9 +75,19 @@ export const useCartStore = create<CartStore>()(
             updateQuantity: (id, delta) => {
                 set((state) => {
                     const normalizedId = String(id).trim();
+                    const item = state.items.find((i) => String(i.id).trim() === normalizedId);
+                    if (!item) return { items: state.items };
+
+                    const newQty = item.quantity + delta;
+                    if (newQty < 1) return { items: state.items };
+
+                    if (delta > 0 && item.maxAvailable !== undefined && newQty > item.maxAvailable) {
+                        toast.error(`Only ${item.maxAvailable} units of ${item.name} are available.`);
+                        return { items: state.items };
+                    }
+
                     const updated = state.items.map((i) => {
                         if (String(i.id).trim() === normalizedId) {
-                            const newQty = Math.max(1, i.quantity + delta);
                             console.log('[CartStore] Updated quantity:', { 
                                 itemName: i.name,
                                 id: i.id,

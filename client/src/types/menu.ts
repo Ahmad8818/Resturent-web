@@ -16,6 +16,7 @@ export interface IMenuItem {
   ratingsQuantity: number;
   stock?: number;
   isAvailable: boolean;
+  maxAvailable?: number;
   featured: boolean;
   isDeal: boolean;
   dealPrice?: number;

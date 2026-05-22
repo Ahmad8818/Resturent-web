@@ -17,11 +17,9 @@ export interface OrderPayload {
   branchId: string;
   tableNumber?: string;
   specialInstructions?: string;
-  customerInfo?: {
-    name: string;
-    email: string;
-    phone: string;
-  };
+  customerName?: string;
+  email?: string;
+  phone?: string;
 }
 
 export interface OrderResponse {

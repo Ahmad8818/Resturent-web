@@ -3,6 +3,8 @@ import { createApp } from './app';
 import connectDb from './config/connectDb';
 import { validateDefaultTenancy } from './utils/tenancyValidator';
 
+import { startReservationCleanupJob } from './modules/stock/stockReservation.cleanup';
+
 const PORT = process.env.PORT || 3000;
 
 // ─── Create Express app ──────────────────────────────────────────────────────
@@ -13,6 +15,10 @@ const startServer = async () => {
     try {
         await connectDb();
         await validateDefaultTenancy();
+        
+        // Start Stock Reservation TTL Expiration & Recovery Engine
+        startReservationCleanupJob();
+
         app.listen(PORT, () => {
             console.log(`\n🍽️  Restaurant API running on http://localhost:${PORT}`);
             console.log(`🌍  Environment: ${process.env.NODE_ENV || 'development'}\n`);

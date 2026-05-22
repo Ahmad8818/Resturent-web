@@ -1,12 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
-import asyncHandler from '../utils/asyncHandler';
-import AppError from '../utils/AppError';
-import { ApiResponse } from '../utils/ApiResponse';
+import asyncHandler from '../../utils/asyncHandler';
+import AppError from '../../utils/AppError';
+import { ApiResponse } from '../../utils/ApiResponse';
 
-import OrderModel from '../models/Order';
-import IdempotencyModel from '../models/Idempotency';
-import OrderService from '../services/orderService';
-import { OrderRepository } from '../repositories/order.repository';
+import OrderModel from './order.model';
+import IdempotencyModel from '../../models/Idempotency';
+import OrderService from './order.service';
+import { OrderRepository } from './order.repository';
 
 // ─── POST /api/orders ──────────────────────────────────────────────────────────
 export const createOrder = asyncHandler(async (req: Request, res: Response) => {
@@ -21,6 +21,7 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
         orderType,
         tableNumber,
         customerName,
+        email,
         phone,
     } = req.body;
 
@@ -49,6 +50,7 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
         orderType: orderType as 'online' | 'dinein' | 'takeaway',
         tableNumber,
         customerName,
+        email,
         phone,
         specialInstructions,
         receiptBuffer: req.file?.buffer,

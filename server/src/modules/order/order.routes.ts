@@ -4,17 +4,17 @@ import {
     getMyOrders, getOrder, getAllOrders,
     updateOrderStatus, getOrderStatus, getOrderStats,
     verifyBankTransfer, cleanupExpiredOrders, serveOrder,
-} from '../controllers/orderController';
-import { handleStripeWebhook } from '../controllers/webhookController';
+} from './order.controller';
+import { handleStripeWebhook } from '../../controllers/webhookController';
 import {
     assignChef, acceptOrder, startPreparing, markReady, rejectOrder
-} from '../controllers/kitchenController';
-import protect from '../middleware/protect';
-import restrictTo from '../middleware/restrictTo';
-import upload from '../middleware/multer';
-import validateReq, { ValidationSource } from '../middleware/validateReq';
-import extractUser from '../middleware/extractUser';
-import attachBranch from '../middleware/attachBranch';
+} from '../../controllers/kitchenController';
+import protect from '../../middleware/protect';
+import restrictTo from '../../middleware/restrictTo';
+import upload from '../../middleware/multer';
+import validateReq, { ValidationSource } from '../../middleware/validateReq';
+import extractUser from '../../middleware/extractUser';
+import attachBranch from '../../middleware/attachBranch';
 
 // Domain-scoped Zod schemas
 import {
@@ -22,7 +22,7 @@ import {
     updateOrderStatusSchema,
     verifyBankTransferSchema,
     orderIdParamSchema,
-} from '../schemas/order.schema';
+} from '../../schemas/order.schema';
 
 const createOrderRouter = () => {
     const router = Router();

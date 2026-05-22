@@ -45,16 +45,6 @@ export const useBookingById = (bookingId: string | null) => {
   });
 };
 
-/**
- * Get all branches
- */
-export const useBranchesQuery = () => {
-  return useQuery<ApiResponse<{ branches: ITableBooking[] }>>({
-    queryKey: BRANCH_QUERY_KEY,
-    queryFn: () => bookingService.getAllBranches(),
-  });
-};
-
 // ─── Mutation Hooks ─────────────────────────────────────────────────────────
 
 export const useUpdateBookingStatus = () => {

@@ -11,15 +11,19 @@ import AppError from './utils/AppError';
 
 import authRoutes from './routes/authRoutes';
 import categoryRoutes from './routes/categoryRoutes';
-import menuRoutes from './routes/menuRoutes';
+import productRoutes from './modules/product/product.routes';
 import reviewRoutes from './routes/reviewRoutes';
 import bookingRoutes from './routes/bookingRoutes';
 import branchRoutes from './routes/branchRoutes';
 import chefRoutes from './routes/chefRoutes';
-import createOrderRouter from './routes/orderRoutes';
+import orderRoutes from './modules/order/order.routes';
 import userRoutes from './routes/userRoutes';
+import inventoryRoutes from './modules/inventory/inventory.routes';
+import recipeRoutes from './modules/recipe/recipe.routes';
+import stockRoutes from './modules/stock/stock.routes';
 import tableRoutes from './routes/tableRoutes';
 import attachBranch from './middleware/attachBranch';
+import analyticsRoutes from './modules/analytics/analytics.routes';
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════════
@@ -145,14 +149,18 @@ export const createApp = () => {
     // ─── API Routes ───────────────────────────────────────────────────────────
     app.use('/api/auth', authRoutes);
     app.use('/api/categories', categoryRoutes);
-    app.use('/api/menu', menuRoutes);
+    app.use('/api/menu', productRoutes); // Changed variable name, keeping endpoint same for client compatibility
     app.use('/api/reviews', reviewRoutes);
-    app.use('/api/orders', createOrderRouter());
+    app.use('/api/orders', orderRoutes()); // The exported function
     app.use('/api/branches', branchRoutes);
+    app.use('/api/inventory', inventoryRoutes);
+    app.use('/api/recipes', recipeRoutes);
+    app.use('/api/stock', stockRoutes);
     app.use('/api/bookings', bookingRoutes);
     app.use('/api/chefs', chefRoutes);
     app.use('/api/tables', tableRoutes);
     app.use('/api/users', userRoutes);
+    app.use('/api/analytics', analyticsRoutes);
 
     // ─── 404 Handler ─────────────────────────────────────────────────────────
     app.use((req: Request, _res: Response, next: NextFunction) => {

@@ -22,6 +22,10 @@ import { WaiterView } from './pages/WaiterView';
 import { DeliveryView } from './pages/DeliveryView';
 import { StaffManagementView } from './pages/StaffManagementView';
 import { GenericConstructionView } from './pages/PlaceholderViews';
+import { InventoryView } from './pages/InventoryView';
+import { RecipesView } from './pages/RecipesView';
+import { StockLogsView } from './pages/StockLogsView';
+import { ReservationsView } from './pages/ReservationsView';
 import SignupPage from './pages/SignupPage';
 import AccountPage from './pages/AccountPage';
 import VerifyEmailPage from './pages/VerifyEmailPage';
@@ -135,6 +139,10 @@ export default function App() {
               <Route path="bookings" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><BookingsView /></ProtectedRoute>} />
               <Route path="booking-management" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><BookingManagementView /></ProtectedRoute>} />
               <Route path="staff" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><StaffManagementView /></ProtectedRoute>} />
+              <Route path="inventory" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><InventoryView /></ProtectedRoute>} />
+              <Route path="recipes" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><RecipesView /></ProtectedRoute>} />
+              <Route path="stock-logs" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><StockLogsView /></ProtectedRoute>} />
+              <Route path="reservations" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><ReservationsView /></ProtectedRoute>} />
 
               {/* Admin Only */}
               <Route path="branches" element={<ProtectedRoute allowedRoles={['admin']}><BranchesView /></ProtectedRoute>} />

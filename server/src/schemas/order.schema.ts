@@ -45,6 +45,7 @@ export const createOrderSchema = z.object({
 
     tableNumber: z.string().optional(),
     customerName: z.string().optional(),
+    email: z.string().email('Invalid email format.').optional(),
     phone: z.string().optional(),
 
     deliveryAddress: z.object({

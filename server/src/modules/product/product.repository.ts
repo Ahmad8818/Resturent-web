@@ -1,7 +1,7 @@
 import { ClientSession, Types } from 'mongoose';
-import MenuItemModel from '../models/MenuItem';
-import RestaurantModel from '../models/Restaurant';
-import type { IMenuItem } from '../models/MenuItem';
+import MenuItemModel from './product.model';
+import RestaurantModel from '../../models/Restaurant';
+import type { IMenuItem } from './product.model';
 
 export type { IMenuItem };
 
@@ -80,50 +80,7 @@ export class MenuRepository {
         return MenuItemModel.create(data);
     }
 
-    /**
-     * Atomic deduction: finds the item only if it belongs to the branch,
-     * is available, and has sufficient stock. Returns updated doc or null.
-     */
-    static async atomicDeductStock(
-        menuItemId: string,
-        branchId:   string,
-        quantity:   number,
-        session?:   ClientSession,
-    ): Promise<IMenuItem | null> {
-        const filter = {
-            _id:         new Types.ObjectId(menuItemId),
-            branchId:    new Types.ObjectId(branchId),
-            isAvailable: true,
-            stock:       { $gte: quantity },
-        };
-        const update = { $inc: { stock: -quantity } };
-        const opts   = { new: true, session: session ?? undefined };
-        return MenuItemModel.findOneAndUpdate(filter, update, opts);
-    }
 
-    /**
-     * Atomic restore: adds stock back and re-enables the item if stock > 0.
-     * Uses an aggregation-pipeline update for a single round-trip.
-     */
-    static async atomicRestoreStock(
-        menuItemId: string,
-        branchId:   string,
-        quantity:   number,
-        session?:   ClientSession,
-    ): Promise<void> {
-        const filter = {
-            _id:        new Types.ObjectId(menuItemId),
-            branchId:   new Types.ObjectId(branchId),
-        };
-        // Aggregation pipeline update: restore stock and re-enable item in one write
-        const pipeline = [
-            { $set: { stock: { $add: ['$stock', quantity] } } },
-            { $set: { isAvailable: { $gt: ['$stock', 0] } } },
-        ];
-        const opts = { session: session ?? undefined };
-        // Cast through any to satisfy TS — the runtime shape is valid for MongoDB
-        await MenuItemModel.updateOne(filter, pipeline as any, opts);
-    }
 
     /** Plain findByIdAndUpdate for admin menu management. */
     static async updateById(

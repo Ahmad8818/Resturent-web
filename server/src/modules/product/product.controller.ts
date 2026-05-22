@@ -1,8 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
-import asyncHandler from '../utils/asyncHandler';
-import AppError from '../utils/AppError';
-import { MenuService } from '../services/menuService';
-import { ApiResponse } from '../utils/ApiResponse';
+import asyncHandler from '../../utils/asyncHandler';
+import AppError from '../../utils/AppError';
+import { ProductService as MenuService } from './product.service';
+import { ApiResponse } from '../../utils/ApiResponse';
 
 // ─── GET /api/menu ─────────────────────────────────────────────────────────────
 export const getAllMenuItems = asyncHandler(async (req: Request, res: Response) => {

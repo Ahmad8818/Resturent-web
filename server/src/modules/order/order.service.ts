@@ -1,27 +1,29 @@
 import mongoose from 'mongoose';
-import AppError from '../utils/AppError';
-import { PaymentStrategy } from './payment/paymentStrategy';
-import { InventoryService } from './inventoryService';
-import AuditLogModel from '../models/AuditLog';
-import { isValidObjectId } from '../utils/mongoose';
-import { enforceBranchScope, canRoleTransition } from '../middleware/rbac.middleware';
+import AppError from '../../utils/AppError';
+import { PaymentStrategy } from '../../services/payment/paymentStrategy';
+import { StockService } from '../stock/stock.service';
+import { OrderOrchestrator } from './order.orchestrator';
+import AuditLogModel from '../../models/AuditLog';
+import { isValidObjectId } from '../../utils/mongoose';
+import { enforceBranchScope, canRoleTransition } from '../../middleware/rbac.middleware';
+import { runTransactionWithRetry } from '../../utils/transaction';
 
 // Repositories
-import { OrderRepository } from '../repositories/order.repository';
-import { MenuRepository } from '../repositories/menu.repository';
-import { UserRepository } from '../repositories/user.repository';
-import { ChefService } from './kitchenService';
-import BranchModel from '../models/Branch';
+import { OrderRepository } from './order.repository';
+import { MenuRepository } from '../product/product.repository';
+import { UserRepository } from '../../repositories/user.repository';
+import { ChefService } from '../../services/kitchenService';
+import BranchModel from '../../models/Branch';
 
 // Domain
-import { calculateOrderTotals } from '../domain/order/order.calculator';
-import { canTransition, hadStockDeducted } from '../domain/order/order.state-machine';
-import { generateUniqueOrderId } from '../utils/orderIdGenerator';
+import { calculateOrderTotals } from '../../domain/order/order.calculator';
+import { canTransition, hadStockDeducted } from '../../domain/order/order.state-machine';
+import { generateUniqueOrderId } from '../../utils/orderIdGenerator';
 
 // Types
-import type { IOrder } from '../models/Order';
-import type { OrderStatus } from '../domain/order/order.state-machine';
-import { IUser } from '../models/User';
+import type { IOrder } from './order.model';
+import type { OrderStatus } from '../../domain/order/order.state-machine';
+import { IUser } from '../../models/User';
 
 // ─── Input Types ──────────────────────────────────────────────────────────────
 
@@ -46,6 +48,7 @@ export interface CreateOrderInput {
     orderType: 'online' | 'dinein' | 'takeaway';
     tableNumber?: string;
     customerName?: string;
+    email?: string;
     phone?: string;
     specialInstructions?: string;
     receiptBuffer?: Buffer;
@@ -90,12 +93,18 @@ export default class OrderService {
         order: IOrder,
         patchFn: (o: IOrder) => void,
     ): Promise<void> {
+        const session = await mongoose.startSession();
+        session.startTransaction();
         try {
-            await InventoryService.rollbackStockForOrder(order);
+            await StockService.restoreStockForOrder(order, session);
             patchFn(order);
             await OrderRepository.save(order);
+            await session.commitTransaction();
         } catch (err) {
+            await session.abortTransaction();
             throw err;
+        } finally {
+            session.endSession();
         }
     }
 
@@ -185,6 +194,7 @@ export default class OrderService {
             orderType: input.orderType,
             tableNumber: input.tableNumber,
             customerName: input.customerName,
+            email: input.email,
             phone: input.phone,
             deliveryAddress: input.deliveryAddress as IOrder['deliveryAddress'],
             paymentMethod: input.paymentMethod,
@@ -212,16 +222,17 @@ export default class OrderService {
             await UserRepository.pushOrderHistory(userObject._id.toString(), order._id);
         }
 
-        // ── 6. Handle stock & payment flow ──────────────────────────────────
-
-        // COD: Deduct stock immediately (Synchronous/Pending payment)
-        if (order.paymentMethod === 'COD') {
-            await InventoryService.deductStockForOrder(order);
-            console.log(`[OrderService] Stock deducted for COD order: ${order.orderCode}`);
+        // ── 6. Handle stock reservation flow ────────────────────────────────
+        try {
+            await OrderOrchestrator.handleOrderCreation(order);
+            console.log(`[OrderService] Stock reserved atomically for order: ${order.orderCode}`);
+        } catch (err) {
+            // Move order status to CANCELLED in case of failure to reserve
+            order.orderStatus = 'CANCELLED';
+            order.statusHistory.push({ status: 'CANCELLED', time: new Date() });
+            await order.save();
+            throw err;
         }
-
-        // STRIPE: Deferred to webhook.
-        // BANK:   Deferred to admin approval.
 
         const paymentResponse = await PaymentStrategy.processPayment(
             order,
@@ -333,11 +344,22 @@ export default class OrderService {
         }
         if (newStatus === 'COMPLETED' && order.orderType === 'online') order.deliveredAt = new Date();
 
-        // 6. Finalize (Cancellation rollback or simple save)
-        if (newStatus === 'CANCELLED') {
-            await OrderService._cancelWithRollback(order, o => { o.orderStatus = newStatus; });
-        } else {
-            await OrderRepository.save(order);
+        // 6. Finalize (Orchestrate Reservation confirmations and releases)
+        try {
+            await runTransactionWithRetry(async (session) => {
+                if (newStatus === 'CONFIRMED') {
+                    // Confirm reservation -> permanent deduction
+                    await StockService.confirmStock(order, session);
+                    await OrderRepository.save(order);
+                } else if (newStatus === 'CANCELLED') {
+                    // Release reservation or physical stock rollback
+                    await OrderOrchestrator.handleOrderCancelled(order, session);
+                } else {
+                    await OrderRepository.save(order);
+                }
+            });
+        } catch (err) {
+            throw err;
         }
 
         // 7. Audit Logging
@@ -380,40 +402,54 @@ export default class OrderService {
         }
 
         if (isApproved) {
-            // 1. Validate & Deduct Stock upon approval
-            await InventoryService.validateStockForOrder(order);
-            await InventoryService.deductStockForOrder(order);
-
-            // 2. Mark as Paid
-            order.paymentStatus = 'paid';
-            order.isPaid = true;
-            order.paidAt = new Date();
-            console.log(`[OrderService] Bank transfer approved for ${order.orderCode}. Stock deducted.`);
-            return OrderRepository.save(order);
+            try {
+                await runTransactionWithRetry(async (session) => {
+                    await OrderOrchestrator.handlePaymentSuccess(order, session);
+                });
+                console.log(`[OrderService] Bank transfer approved for ${order.orderCode}. Stock confirmed.`);
+                return order;
+            } catch (err) {
+                throw err;
+            }
         }
 
-        // Rejected → cancel (no stock rollback needed as it was never deducted for BANK until now)
-        order.paymentStatus = 'failed';
-        order.orderStatus = 'CANCELLED';
-        order.statusHistory.push({ status: 'CANCELLED', time: new Date() });
-        return OrderRepository.save(order);
+        // Rejected -> Cancel Order and release reservation
+        try {
+            await runTransactionWithRetry(async (session) => {
+                order.paymentStatus = 'failed';
+                await OrderOrchestrator.handleOrderCancelled(order, session);
+            });
+            console.log(`[OrderService] Bank transfer rejected for ${order.orderCode}. Stock reservation released.`);
+            return order;
+        } catch (err) {
+            throw err;
+        }
     }
 
     /**
      * Auto-cancels expired unpaid STRIPE / BANK orders (cron job).
-     *
-     * Orders that had progressed past 'pending' had stock deducted — those
-     * get a rollback first. Orders still in 'pending' never touched inventory.
      */
     static async cancelExpiredOrders(): Promise<number> {
+        // Clean up expired stock reservations first to release held stock
+        try {
+            const { runReservationCleanup } = await import('../stock/stockReservation.cleanup');
+            await runReservationCleanup();
+        } catch (err: any) {
+            console.error('[OrderService] Error running reservation cleanup:', err.message);
+        }
+
         // Roll back stock for orders that progressed into the kitchen
-        const withStock = await OrderRepository.findExpired([
-            'CONFIRMED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY',
+        const expiredOrders = await OrderRepository.findExpired([
+            'CREATED', 'CONFIRMED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY',
         ]);
 
-        for (const order of withStock) {
+        let cancelledCount = 0;
+        for (const order of expiredOrders) {
             try {
-                await InventoryService.rollbackStockForOrder(order as IOrder);
+                await runTransactionWithRetry(async (session) => {
+                    await OrderOrchestrator.handleOrderCancelled(order as IOrder, session);
+                });
+                cancelledCount++;
             } catch (err: unknown) {
                 const msg = err instanceof Error ? err.message : String(err);
                 console.error(
@@ -422,7 +458,7 @@ export default class OrderService {
             }
         }
 
-        return OrderRepository.bulkCancelExpired();
+        return cancelledCount;
     }
 
     /**
@@ -448,8 +484,8 @@ export default class OrderService {
         }
 
         order.orderStatus = 'SERVED';
-        order.waiterFlow.servedBy = new mongoose.Types.ObjectId(waiterId);
-        order.waiterFlow.servedAt = new Date();
+        order.waiterFlow!.servedBy = new mongoose.Types.ObjectId(waiterId);
+        order.waiterFlow!.servedAt = new Date();
         order.statusHistory.push({
             status: 'SERVED',
             time: new Date(),

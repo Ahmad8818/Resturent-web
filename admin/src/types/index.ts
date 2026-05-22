@@ -15,7 +15,7 @@ export interface ApiError {
   stack?: string;
 }
 
-export type ViewState = 'dashboard' | 'orders' | 'products' | 'categories' | 'bookings' | 'booking-management' | 'branches' | 'chefs' | 'customers' | 'reviews' | 'analytics' | 'settings' | 'kitchen' | 'waiter' | 'delivery' | 'staff';
+export type ViewState = 'dashboard' | 'orders' | 'products' | 'categories' | 'bookings' | 'booking-management' | 'branches' | 'chefs' | 'customers' | 'reviews' | 'analytics' | 'settings' | 'kitchen' | 'waiter' | 'delivery' | 'staff' | 'inventory' | 'recipes' | 'stock-logs' | 'reservations';
 
 export type OrderStatus = 'CREATED' | 'CONFIRMED' | 'PREPARING' | 'READY' | 'SERVED' | 'PICKED_UP' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'COMPLETED' | 'CANCELLED';
 export type PaymentStatus = 'pending' | 'completed' | 'failed';
@@ -204,6 +204,7 @@ export interface ITableBooking {
   time: string;
   guests: number;
   tableType: TableType;
+  duration?: number;
   specialRequest?: string;
   status: BookingStatus;
   createdAt?: string;
@@ -260,4 +261,49 @@ export interface AuthResponseData {
 }
 
 export type AuthResponse = ApiResponse<AuthResponseData>;
+
+// ==================== Inventory & Recipe Types ====================
+
+export interface IInventoryItem {
+  _id: string;
+  name: string;
+  sku: string;
+  quantity: number;
+  unit: string;
+  minThreshold: number;
+  costPerUnit: number;
+  branchId: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface IRecipeIngredient {
+  inventoryItemId: string | IInventoryItem;
+  quantityRequired: number;
+  unit: string;
+}
+
+export interface IRecipe {
+  _id: string;
+  productId: string | IMenuItem;
+  branchId: string;
+  ingredients: IRecipeIngredient[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface IStockLog {
+  _id: string;
+  type: 'IN' | 'OUT';
+  source: 'ORDER' | 'MANUAL' | 'WASTAGE' | 'PURCHASE';
+  itemId: string | IInventoryItem;
+  quantity: number;
+  referenceId?: string;
+  createdBy: string | UserData;
+  branchId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 

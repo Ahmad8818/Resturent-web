@@ -1,8 +1,8 @@
 import { Types } from 'mongoose';
 import UserModel from '../models/User';
-import OrderModel, { IOrder } from '../models/Order';
+import OrderModel, { IOrder } from '../modules/order/order.model';
 import AppError from '../utils/AppError';
-import { OrderRepository } from '../repositories/order.repository';
+import { OrderRepository } from '../modules/order/order.repository';
 
 export class ChefService {
     /**

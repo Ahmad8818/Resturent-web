@@ -1,8 +1,8 @@
 import mongoose from 'mongoose';
 import 'dotenv/config';
 import RestaurantModel from '../models/Restaurant';
-import MenuItemModel from '../models/MenuItem';
-import OrderModel from '../models/Order';
+import MenuItemModel from '../modules/product/product.model';
+import OrderModel from '../modules/order/order.model';
 import UserModel from '../models/User';
 
 /**

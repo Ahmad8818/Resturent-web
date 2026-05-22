@@ -1,4 +1,4 @@
-import { IOrder } from '../../models/Order';
+import { IOrder } from '../../modules/order/order.model';
 import { IPaymentService, PaymentHandlerResponse } from './types';
 
 export class CODService implements IPaymentService {

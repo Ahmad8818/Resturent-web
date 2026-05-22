@@ -3,7 +3,8 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, ShoppingBag, Utensils, Grid, CalendarDays, MapPin,
   ChefHat, Users, Star, TrendingUp, Settings,
-  LogOut, X, Truck, UserPlus, ClipboardList
+  LogOut, X, Truck, UserPlus, ClipboardList,
+  Warehouse, BookOpen, History, Hourglass
 } from 'lucide-react';
 import { AppContext } from '../store/AppContext';
 import { useAuth } from '../context/AuthContext';
@@ -28,6 +29,10 @@ export const Sidebar = () => {
       { id: 'products', label: 'Products', icon: Utensils },
       { id: 'categories', label: 'Categories', icon: Grid },
       { id: 'bookings', label: 'Bookings', icon: CalendarDays },
+      { id: 'inventory', label: 'Inventory', icon: Warehouse },
+      { id: 'recipes', label: 'Recipes', icon: BookOpen },
+      { id: 'stock-logs', label: 'Stock Ledger', icon: History },
+      { id: 'reservations', label: 'Stock Reservations', icon: Hourglass },
       { id: 'branches', label: 'Branches', icon: MapPin },
       { id: 'staff', label: 'Staff Management', icon: UserPlus },
       { id: 'customers', label: 'Customers', icon: Users },
@@ -42,6 +47,10 @@ export const Sidebar = () => {
       { id: 'products', label: 'Products', icon: Utensils },
       { id: 'categories', label: 'Categories', icon: Grid },
       { id: 'bookings', label: 'Bookings', icon: CalendarDays },
+      { id: 'inventory', label: 'Inventory', icon: Warehouse },
+      { id: 'recipes', label: 'Recipes', icon: BookOpen },
+      { id: 'stock-logs', label: 'Stock Ledger', icon: History },
+      { id: 'reservations', label: 'Stock Reservations', icon: Hourglass },
       { id: 'staff', label: 'Staff Management', icon: UserPlus },
     ],
     kitchen: [
