@@ -297,6 +297,90 @@ export default class OrderService {
      * - Domain enforces allowed transitions (no skipping).
      * - Cancellation triggers stock rollback.
      */
+    // static async updateOrderStatus(input: UpdateOrderStatusInput): Promise<IOrder> {
+    //     const { orderId, userObject, newStatus } = input;
+    //     const branchId = input.branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID;
+
+    //     // 1. Fetch order with strict branch isolation
+    //     const isObjectId = /^[0-9a-fA-F]{24}$/.test(orderId);
+    //     const idFilter = isObjectId ? { _id: orderId } : { orderCode: orderId };
+    //     const filter = enforceBranchScope({ user: userObject } as any, idFilter);
+    //     const order = await OrderRepository.findOne(filter);
+
+    //     if (!order) {
+    //         throw new AppError('Order not found or access denied for this branch.', 404);
+    //     }
+
+    //     // 2. Validate Domain transition (state jump)
+    //     const transition = canTransition(order.orderStatus as OrderStatus, newStatus, order.orderType);
+    //     if (!transition.allowed) {
+    //         throw new AppError(transition.reason ?? 'Invalid status transition.', 400);
+    //     }
+
+    //     // 3. Validate Role-based transition overlay
+    //     if (!canRoleTransition(userObject.role, newStatus)) {
+    //         throw new AppError(`Access Denied: Role '${userObject.role}' cannot move orders into '${newStatus}'`, 403);
+    //     }
+
+    //     // 4. Case-specific checks (Delivery Assignment)
+    //     if (userObject.role === 'delivery' && order.assignedTo?.toString() !== userObject._id.toString()) {
+    //         throw new AppError('Access Denied: This delivery is not assigned to you.', 403);
+    //     }
+
+    //     const oldStatus = order.orderStatus;
+
+    //     // 5. Update status and record operational timestamps
+    //     order.orderStatus = newStatus;
+    //     order.statusHistory.push({ status: newStatus, time: new Date() });
+
+    //     if (newStatus === 'PREPARING') order.startedAt = new Date();
+    //     if (newStatus === 'READY') order.readyAt = new Date();
+    //     if (newStatus === 'DELIVERED') order.deliveredAt = new Date();
+
+    //     // 6. Handle chef capacity decrement on completion
+    //     const terminalStatuses: OrderStatus[] = ['COMPLETED', 'CANCELLED', 'DELIVERED', 'SERVED', 'PICKED_UP'];
+    //     if (terminalStatuses.includes(newStatus) && order.chefAssignment?.chefId && order.chefAssignment.acceptedAt) {
+    //         await ChefService.decrementChefCount(order.chefAssignment.chefId.toString());
+    //     }
+    //     if (newStatus === 'COMPLETED' && order.orderType === 'online') order.deliveredAt = new Date();
+
+    //     // 6. Finalize (Orchestrate Reservation confirmations and releases)
+    //     try {
+    //         await runTransactionWithRetry(async (session) => {
+    //             if (newStatus === 'CONFIRMED') {
+    //                 // Confirm reservation -> permanent deduction
+    //                 await StockService.confirmStock(order, session);
+    //                 await OrderRepository.save(order);
+    //             } else if (newStatus === 'CANCELLED') {
+    //                 // Release reservation or physical stock rollback
+    //                 await OrderOrchestrator.handleOrderCancelled(order, session);
+    //             } else {
+    //                 await OrderRepository.save(order);
+    //             }
+    //         });
+    //     } catch (err) {
+    //         throw err;
+    //     }
+
+    //     // 7. Audit Logging
+    //     await AuditLogModel.create({
+    //         action: 'ORDER_STATUS_UPDATED',
+    //         performedBy: userObject._id,
+    //         branch: order.branchId,
+    //         resourceType: 'ORDER',
+    //         resourceId: order._id,
+    //         details: {
+    //             oldValue: oldStatus,
+    //             newValue: newStatus,
+    //             message: `Order status moved from ${oldStatus} to ${newStatus}`
+    //         }
+    //     });
+
+    //     return order;
+    // }
+
+    // ── Payment Operations ─────────────────────────────────────────────────────
+// note:this is use for test in future i update it 
     static async updateOrderStatus(input: UpdateOrderStatusInput): Promise<IOrder> {
         const { orderId, userObject, newStatus } = input;
         const branchId = input.branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID;
@@ -336,6 +420,15 @@ export default class OrderService {
         if (newStatus === 'PREPARING') order.startedAt = new Date();
         if (newStatus === 'READY') order.readyAt = new Date();
         if (newStatus === 'DELIVERED') order.deliveredAt = new Date();
+        
+        // 🚨 ADDED: Auto-update payment status when COMPLETED 🚨
+        if (newStatus === 'COMPLETED') {
+            order.paymentStatus = 'paid';
+            order.isPaid = true;
+            if (!order.paidAt) {
+                order.paidAt = new Date();
+            }
+        }
 
         // 6. Handle chef capacity decrement on completion
         const terminalStatuses: OrderStatus[] = ['COMPLETED', 'CANCELLED', 'DELIVERED', 'SERVED', 'PICKED_UP'];
@@ -344,7 +437,7 @@ export default class OrderService {
         }
         if (newStatus === 'COMPLETED' && order.orderType === 'online') order.deliveredAt = new Date();
 
-        // 6. Finalize (Orchestrate Reservation confirmations and releases)
+        // 7. Finalize (Orchestrate Reservation confirmations and releases)
         try {
             await runTransactionWithRetry(async (session) => {
                 if (newStatus === 'CONFIRMED') {
@@ -362,7 +455,7 @@ export default class OrderService {
             throw err;
         }
 
-        // 7. Audit Logging
+        // 8. Audit Logging
         await AuditLogModel.create({
             action: 'ORDER_STATUS_UPDATED',
             performedBy: userObject._id,
@@ -378,9 +471,6 @@ export default class OrderService {
 
         return order;
     }
-
-    // ── Payment Operations ─────────────────────────────────────────────────────
-
     /**
      * Approves or rejects a manual bank transfer.
      * Hardened: Deducts stock ONLY on approval.
