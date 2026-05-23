@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { ShoppingBag, Loader, AlertCircle, Eye, User, MapPin, Phone, Mail, Clock, Info } from 'lucide-react';
+import { ShoppingBag, Loader, AlertCircle, Eye, User, MapPin, Phone, Mail, Clock, Info, Filter, Calendar } from 'lucide-react';
 import { GlassCard, StatusBadge } from '../components/ui/Cards';
 import { StatusDropdown } from '../components/ui/StatusDropdown';
 import { CanAccess } from '../components/CanAccess';
@@ -13,6 +13,8 @@ export const OrdersView = () => {
   const [filter, setFilter] = useState('All');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const [dateFilters, setDateFilters] = useState({ fromDate: '', toDate: '' });
 
   const { data: orders = [], isLoading, error, refetch } = useLiveOrders();
   const updateStatusMutation = useUpdateOrderStatus();
@@ -41,9 +43,26 @@ export const OrdersView = () => {
   }, [orders.length]);
 
   const filteredOrders = useMemo(() => {
-    if (filter === 'All') return orders;
-    return orders.filter((o: Order) => o.orderStatus === filter);
-  }, [filter, orders]);
+    let result = orders;
+    
+    // Filter by status
+    if (filter !== 'All') {
+      result = result.filter((o: Order) => o.orderStatus === filter);
+    }
+
+    // Filter by date range
+    if (dateFilters.fromDate || dateFilters.toDate) {
+      result = result.filter((o: Order) => {
+        const orderDate = new Date(o.createdAt).getTime();
+        const fromTime = dateFilters.fromDate ? new Date(dateFilters.fromDate).getTime() : 0;
+        const toTime = dateFilters.toDate ? new Date(dateFilters.toDate).setHours(23, 59, 59, 999) : Infinity;
+        
+        return orderDate >= fromTime && orderDate <= toTime;
+      });
+    }
+
+    return result;
+  }, [filter, orders, dateFilters]);
 
   const handleStatusChange = async (orderId: string, newStatus: string) => {
     try {
@@ -78,20 +97,69 @@ export const OrdersView = () => {
           </p>
         </div>
 
-        <div className="flex gap-2 bg-white/5 p-1 rounded-xl border border-white/10 overflow-x-auto max-w-full no-scrollbar print:hidden">
-          {['All', 'CREATED', 'CONFIRMED', 'PREPARING', 'READY', 'SERVED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED', 'CANCELLED'].map(status => (
-            <button
-              key={status}
-              onClick={() => setFilter(status)}
-              className={`px-4 py-2 text-xs font-semibold rounded-lg transition-all whitespace-nowrap ${filter === status
-                ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/25'
-                : 'text-gray-400 hover:text-white hover:bg-white/5'
-                }`}
-            >
-              {status.charAt(0).toUpperCase() + status.slice(1).replace('_', ' ')}
-            </button>
-          ))}
-        </div>
+        <button 
+          onClick={() => setShowFilters(!showFilters)}
+          className="flex items-center px-4 py-2 bg-white/5 hover:bg-white/10 text-white rounded-xl border border-white/10 transition-all font-semibold"
+        >
+          <Filter className="w-4 h-4 mr-2" /> Filters
+        </button>
+      </div>
+
+      {/* Date Filters Panel */}
+      {showFilters && (
+        <GlassCard className="p-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-bold text-gray-300 mb-2">From Date</label>
+              <input
+                type="date"
+                value={dateFilters.fromDate}
+                onChange={(e) => setDateFilters({ ...dateFilters, fromDate: e.target.value })}
+                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-bold text-gray-300 mb-2">To Date</label>
+              <input
+                type="date"
+                value={dateFilters.toDate}
+                onChange={(e) => setDateFilters({ ...dateFilters, toDate: e.target.value })}
+                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+          </div>
+          {(dateFilters.fromDate || dateFilters.toDate) && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {dateFilters.fromDate && (
+                <div className="inline-flex items-center gap-2 px-3 py-1 bg-blue-500/20 border border-blue-500/30 rounded-full text-blue-300 text-sm">
+                  From: {dateFilters.fromDate}
+                  <button onClick={() => setDateFilters({ ...dateFilters, fromDate: '' })} className="ml-1 font-bold">×</button>
+                </div>
+              )}
+              {dateFilters.toDate && (
+                <div className="inline-flex items-center gap-2 px-3 py-1 bg-purple-500/20 border border-purple-500/30 rounded-full text-purple-300 text-sm">
+                  To: {dateFilters.toDate}
+                  <button onClick={() => setDateFilters({ ...dateFilters, toDate: '' })} className="ml-1 font-bold">×</button>
+                </div>
+              )}
+            </div>
+          )}
+        </GlassCard>
+      )}
+
+      <div className="flex gap-2 bg-white/5 p-1 rounded-xl border border-white/10 overflow-x-auto max-w-full no-scrollbar print:hidden">
+        {['All', 'CREATED', 'CONFIRMED', 'PREPARING', 'READY', 'SERVED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED', 'CANCELLED'].map(status => (
+          <button
+            key={status}
+            onClick={() => setFilter(status)}
+            className={`px-4 py-2 text-xs font-semibold rounded-lg transition-all whitespace-nowrap ${filter === status
+              ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/25'
+              : 'text-gray-400 hover:text-white hover:bg-white/5'
+              }`}
+          >
+            {status.charAt(0).toUpperCase() + status.slice(1).replace('_', ' ')}
+          </button>
+        ))}
       </div>
 
       {error && (
