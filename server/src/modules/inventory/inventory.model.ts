@@ -1,5 +1,18 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
 
+export interface IStockBatch {
+    _id: Types.ObjectId;
+    quantity: number;
+    remainingQty: number;
+    costPrice: number;
+    supplier?: string;
+    invoiceId?: string;
+    expiryDate?: Date;
+    status: 'ACTIVE' | 'DEPLETED' | 'EXPIRED';
+    isDeleted?: boolean;
+    createdAt: Date;
+}
+
 export interface IInventoryItem extends Document {
     name: string;
     sku: string;
@@ -12,9 +25,24 @@ export interface IInventoryItem extends Document {
     branchId: Types.ObjectId;
     isActive: boolean;
     lastRestockedAt: Date;
+    stockBatches: IStockBatch[];
     createdAt: Date;
     updatedAt: Date;
 }
+
+const stockBatchSchema = new Schema<IStockBatch>(
+    {
+        quantity: { type: Number, required: true },
+        remainingQty: { type: Number, required: true, min: [0, 'Remaining quantity cannot be negative'] },
+        costPrice: { type: Number, required: true, min: [0, 'Cost price cannot be negative'] },
+        supplier: { type: String },
+        invoiceId: { type: String },
+        expiryDate: { type: Date },
+        status: { type: String, enum: ['ACTIVE', 'DEPLETED', 'EXPIRED'], default: 'ACTIVE' },
+        isDeleted: { type: Boolean, default: false },
+        createdAt: { type: Date, default: Date.now }
+    }
+);
 
 const inventoryItemSchema = new Schema<IInventoryItem>(
     {
@@ -76,17 +104,52 @@ const inventoryItemSchema = new Schema<IInventoryItem>(
             type: Date,
             default: Date.now,
         },
+        stockBatches: {
+            type: [stockBatchSchema],
+            default: []
+        }
     },
-    { timestamps: true }
+    { 
+        timestamps: true,
+        toJSON: { virtuals: true },
+        toObject: { virtuals: true }
+    }
 );
 
 // Indexes
 inventoryItemSchema.index({ branchId: 1, name: 1 });
 inventoryItemSchema.index({ sku: 1 }, { unique: true });
+inventoryItemSchema.index({ 'stockBatches.createdAt': 1 });
+inventoryItemSchema.index({ 'stockBatches.remainingQty': 1 });
+inventoryItemSchema.index({ 'stockBatches.status': 1 });
+inventoryItemSchema.index({ 'stockBatches.expiryDate': 1 });
 
-// Pre-save hook to ensure availableQuantity matches
+// Virtual for totalStock
+inventoryItemSchema.virtual('totalStock').get(function() {
+    if (!this.stockBatches) return 0;
+    return this.stockBatches.reduce((sum, batch) => sum + (batch.isDeleted || batch.status === 'EXPIRED' ? 0 : batch.remainingQty), 0);
+});
+
+// Pre-save hook to ensure availableQuantity and stockBatches match
 inventoryItemSchema.pre('save', function (next) {
-    if (this.isModified('quantity') || this.isModified('reservedQuantity')) {
+    // Fallback batch for backward compatibility & direct quantity inputs
+    if (!this.stockBatches || this.stockBatches.length === 0) {
+        this.stockBatches.push({
+            _id: new mongoose.Types.ObjectId(),
+            quantity: this.quantity,
+            remainingQty: this.quantity,
+            costPrice: this.costPerUnit || 0,
+            status: this.quantity > 0 ? 'ACTIVE' : 'DEPLETED',
+            isDeleted: false,
+            createdAt: this.createdAt || new Date()
+        });
+    }
+
+    // Always recalculate/sync quantity based on active batches to maintain source of truth
+    const sum = this.stockBatches.reduce((acc, batch) => acc + (batch.isDeleted || batch.status === 'EXPIRED' ? 0 : batch.remainingQty), 0);
+    this.quantity = sum;
+
+    if (this.isModified('quantity') || this.isModified('reservedQuantity') || this.isNew) {
         this.availableQuantity = this.quantity - this.reservedQuantity;
     }
     next();

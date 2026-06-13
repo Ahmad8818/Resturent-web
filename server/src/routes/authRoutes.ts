@@ -8,6 +8,7 @@ import {
 import protect from '../middleware/protect';
 import upload from '../middleware/multer';
 import { authLimiter } from '../middleware/rateLimiter';
+import twoFactorRoutes from '../modules/twofa/twofa.routes';
 
 import {
     registerSchema, loginSchema, verifyEmailSchema,
@@ -33,5 +34,8 @@ router.get('/me', protect, getMe);
 router.patch('/update-profile', protect, validate(updateProfileSchema), updateProfile);
 router.patch('/update-avatar', protect, upload.single('avatar'), updateAvatar);
 router.patch('/toggle-duty', protect, toggleDuty);
+
+// 2FA routes (nested under /api/auth/2fa)
+router.use('/2fa', twoFactorRoutes);
 
 export default router;

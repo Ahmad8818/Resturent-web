@@ -4,6 +4,51 @@ import BranchModel, { IBranch } from '../models/Branch';
 import AppError from '../utils/AppError';
 import { isValidObjectId } from '../utils/mongoose';
 
+
+const AUTO_CANCEL_MINUTES = 15;
+
+
+export const expireOldBookings = async (branchId: string) => {
+  const now = new Date();
+
+  const bookings = await TableBookingModel.find({
+    branchId,
+    status: { $in: ['pending', 'confirmed'] },
+  });
+
+  const bulkOps: any[] = [];
+
+  for (const booking of bookings) {
+    const bookingDateTime = new Date(booking.date);
+
+    const [hours, minutes] = booking.time
+      .split(':')
+      .map(Number);
+
+    bookingDateTime.setHours(hours, minutes, 0, 0);
+
+    const cancelTime = new Date(
+      bookingDateTime.getTime() +
+      AUTO_CANCEL_MINUTES * 60 * 1000
+    );
+
+    if (now > cancelTime) {
+      bulkOps.push({
+        updateOne: {
+          filter: { _id: booking._id },
+          update: { $set: { status: 'no_show' } },
+        },
+      });
+    }
+  }
+
+  if (bulkOps.length > 0) {
+    await TableBookingModel.bulkWrite(bulkOps);
+    console.log(`Expired ${bulkOps.length} bookings`);
+  }
+};
+
+
 /**
  * Helper: Convert time string (HH:mm) to minutes since midnight
  */
@@ -58,7 +103,7 @@ export const isTableAvailable = async (
     const existingBookings = await TableBookingModel.find({
         table: tableId,
         date: { $gte: bookingDate, $lte: dayEnd },
-        status: { $in: ['confirmed', 'pending'] },
+        status: { $in: ['confirmed', 'pending', 'seated'] },
     });
 
     // Calculate requested booking time range
@@ -196,9 +241,41 @@ export const validateBookingDateTime = async (branchId: string, date: Date, time
     const bookingDate = new Date(date);
     bookingDate.setHours(0, 0, 0, 0);
 
+    // if (bookingDate < today) {
+    //     throw new AppError('Cannot book for a past date', 400);
+    // }
+
+    //note:test code 
     if (bookingDate < today) {
-        throw new AppError('Cannot book for a past date', 400);
+    throw new AppError('Cannot book for a past date', 400);
+}
+
+// Same-day past time validation
+if (bookingDate.getTime() === today.getTime()) {
+    const now = new Date();
+
+    const currentMinutes =
+        now.getHours() * 60 +
+        now.getMinutes();
+
+    const bookingMinutes =
+        timeToMinutes(timeStr);
+
+    if (bookingMinutes <= currentMinutes) {
+        throw new AppError(
+            'Cannot book a table for a past time',
+            400,
+        );
     }
+
+    // Require 30 minutes advance booking
+    if (bookingMinutes - currentMinutes < 30) {
+        throw new AppError(
+            'Reservations must be made at least 30 minutes in advance',
+            400,
+        );
+    }
+}
 
     // Check operating hours
     const dayOfWeek = bookingDate.getDay();
@@ -243,7 +320,8 @@ export const getAvailabilityDetails = async (
     const availableTables = await findAvailableTables(branchId, date, timeStr, guests, durationMins);
 
     // Get all available time slots for the date
-    const availableSlots = await getAvailableTimeSlots(branchId, date, guests, 30, durationMins);
+    // const availableSlots = await getAvailableTimeSlots(branchId, date, guests, 30, durationMins);
+    const availableSlots : any  = [];
 
     return {
         availableTables: availableTables.map((table) => ({
@@ -342,3 +420,10 @@ export const createBookingWithValidation = async (bookingData: {
 
     return booking;
 };
+
+
+// note:test code 
+
+
+
+

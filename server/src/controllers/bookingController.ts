@@ -7,6 +7,8 @@ import {
     getAvailableTimeSlots,
     getAvailabilityDetails,
     createBookingWithValidation,
+    expireOldBookings,
+
 } from '../services/bookingService';
 import { enforceBranchScope } from '../utils/security';
 
@@ -106,26 +108,52 @@ export const createBooking = asyncHandler(async (req: Request, res: Response, ne
         const bookingDate = new Date(date);
         bookingDate.setHours(0, 0, 0, 0);
 
-        const booking = await createBookingWithValidation({
-            branchId,
-            name,
-            email,
-            phone,
-            date: bookingDate,
-            time,
-            guests,
-            tableId,
-            tableType,
-            duration: duration || 60,
-            specialRequest,
-            userId: req.user?._id?.toString(),
-        });
+        // const booking = await createBookingWithValidation({
+        //     branchId,
+        //     name,
+        //     email,
+        //     phone,
+        //     date: bookingDate,
+        //     time,
+        //     guests,
+        //     tableId,
+        //     tableType,
+        //     duration: duration || 60,
+        //     specialRequest,
+        //     userId: req.user?._id?.toString(),
+        // });
+const booking = await createBookingWithValidation({
+   branchId,
+   name,
+   email,
+   phone,
+   date: bookingDate,
+   time,
+   guests,
+   tableId,
+   tableType,
+   duration: duration || 60,
+   specialRequest,
+   userId: req.user?._id?.toString(),
+});
 
-        res.status(201).json({
-            success: true,
-            message: 'Table reservation created! We will confirm shortly.',
-            data: booking,
-        });
+const populatedBooking = await TableBookingModel
+   .findById(booking._id)
+   .populate({
+      path: 'branchId',
+      select: 'name contact location'
+   });
+
+res.status(201).json({
+   success: true,
+   message: 'Table reservation created! We will confirm shortly.',
+   data: populatedBooking,
+});
+        // res.status(201).json({
+        //     success: true,
+        //     message: 'Table reservation created! We will confirm shortly.',
+        //     data: booking,
+        // });
     } catch (error: any) {
         next(error);
     }
@@ -228,6 +256,12 @@ export const getMyBookings = asyncHandler(async (req: Request, res: Response) =>
 
 // ─── GET /api/bookings (admin) ────────────────────────────────────────────────
 export const getAllBookings = asyncHandler(async (req: Request, res: Response) => {
+    if (!req.branchId) {
+  throw new Error("BranchId is required");
+}
+
+await expireOldBookings(req.branchId);
+
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
     const limit = Math.max(1, parseInt(req.query.limit as string) || 10);
     const status = req.query.status as string | undefined;
@@ -265,28 +299,69 @@ export const getAllBookings = asyncHandler(async (req: Request, res: Response) =
 });
 
 // ─── PATCH /api/bookings/:id/status (admin) ───────────────────────────────────
-export const updateBookingStatus = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const { status } = req.body;
-    const validStatuses = ['pending', 'confirmed', 'completed', 'cancelled'];
+// export const updateBookingStatus = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+//     const { status } = req.body;
+//     const validStatuses = ['pending', 'confirmed', 'completed', 'cancelled','no_show'];
 
-    if (!validStatuses.includes(status)) {
-        return next(new AppError(`Invalid status. Valid values: ${validStatuses.join(', ')}`, 400));
-    }
+//     if (!validStatuses.includes(status)) {
+//         return next(new AppError(`Invalid status. Valid values: ${validStatuses.join(', ')}`, 400));
+//     }
 
-    const booking = await TableBookingModel.findByIdAndUpdate(
-        req.params.id,
-        { status },
-        { new: true, runValidators: true },
-    ).populate('table').populate('branchId');
+//     // const booking = await TableBookingModel.findByIdAndUpdate(
+//     //     req.params.id,
+//     //     { status },
+//     //     { new: true, runValidators: true },
+//     // ).populate('table').populate('branchId');
+//     // if (!booking) return next(new AppError('Booking not found.', 404));
 
-    if (!booking) return next(new AppError('Booking not found.', 404));
+// //note:test code
 
-    res.status(200).json({
-        success: true,
-        message: 'Booking status updated successfully.',
-        data: booking,
-    });
-});
+// const booking =
+// await TableBookingModel.findById(req.params.id);
+
+// if (!booking) {
+//     return next(
+//         new AppError(
+//             'Booking not found.',
+//             404,
+//         ),
+//     );
+// }
+
+// const currentStatus = booking.status;
+
+// const allowedTransitions: Record<string, string[]> = {
+//     pending: ['confirmed', 'cancelled'],
+//     confirmed: [
+//         'completed',
+//         'cancelled',
+//         'no_show',
+//     ],
+//     completed: [],
+//     cancelled: [],
+//     no_show: [],
+// };
+
+// if (
+//     !allowedTransitions[currentStatus]?.includes(status)
+// ) {
+//     return next(
+//         new AppError(
+//             `Cannot change booking from ${currentStatus} to ${status}`,
+//             400,
+//         ),
+//     );
+// }
+
+// booking.status = status;
+// await booking.save();
+
+//     res.status(200).json({
+//         success: true,
+//         message: 'Booking status updated successfully.',
+//         data: booking,
+//     });
+// });
 
 // ─── DELETE /api/bookings/:id (admin) ────────────────────────────────────────
 export const deleteBooking = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
@@ -298,3 +373,76 @@ export const deleteBooking = asyncHandler(async (req: Request, res: Response, ne
         data: null,
     });
 });
+
+
+// note:test code
+
+export const updateBookingStatus = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const { status } = req.body;
+    const validStatuses = ['pending', 'confirmed', 'seated', 'completed', 'cancelled', 'no_show'];
+
+    if (!validStatuses.includes(status)) {
+        return next(new AppError(`Invalid status. Valid values: ${validStatuses.join(', ')}`, 400));
+    }
+
+    const booking = await TableBookingModel.findById(req.params.id);
+
+    if (!booking) {
+        return next(new AppError('Booking not found.', 404));
+    }
+
+    const currentStatus = booking.status;
+
+    const allowedTransitions: Record<string, string[]> = {
+        pending: ['confirmed', 'seated', 'cancelled'],
+        confirmed: ['seated', 'completed', 'cancelled', 'no_show'],
+        seated: ['completed', 'cancelled', 'no_show'],
+        completed: [],
+        cancelled: [],
+        no_show: [],
+    };
+
+    if (!allowedTransitions[currentStatus]?.includes(status)) {
+        return next(
+            new AppError(
+                `Cannot change booking from ${currentStatus} to ${status}`,
+                400,
+            ),
+        );
+    }
+
+    if (status === 'seated') {
+        const bookingDateTime = new Date(booking.date);
+        const [hours, minutes] = booking.time.split(':').map(Number);
+        bookingDateTime.setHours(hours, minutes, 0, 0);
+
+        const now = new Date();
+        const earlyGraceMs = 15 * 60 * 1000;
+        const lateGraceMs = 15 * 60 * 1000;
+        const reservationStart = new Date(bookingDateTime.getTime() - earlyGraceMs);
+        const reservationEnd = new Date(
+            bookingDateTime.getTime() + ((booking.duration || 60) * 60 * 1000) + lateGraceMs,
+        );
+
+        if (now < reservationStart || now > reservationEnd) {
+            return next(
+                new AppError(
+                    'Customer can only be seated near the reservation time.',
+                    400,
+                ),
+            );
+        }
+    }
+
+    booking.status = status;
+    await booking.save();
+
+    res.status(200).json({
+        success: true,
+        message: 'Booking status updated successfully.',
+        data: booking,
+    });
+});
+
+
+

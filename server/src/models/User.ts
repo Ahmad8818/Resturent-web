@@ -32,6 +32,10 @@ export interface IUser extends Document {
     status: 'Active' | 'Inactive' | 'Suspended';
     signUpWithGoogle: boolean;
     order_history: Types.ObjectId[];
+    // 2FA Fields
+    twoFactorSecret?: string; // TOTP secret (base32 encoded)
+    twoFactorBackupCodes?: string[]; // Backup codes for account recovery
+    twoFactorEnabled: boolean; // Flag to enable/disable 2FA
     createdAt: Date;
     updatedAt: Date;
     comparePassword(candidatePassword: string): Promise<boolean>;
@@ -143,6 +147,22 @@ const userSchema = new Schema<IUser>(
                 ref: 'ResturentOrder',
             },
         ],
+        // 2FA Fields
+        twoFactorSecret: {
+            type: String,
+            default: null,
+            select: false, // Don't include in queries by default
+        },
+        twoFactorBackupCodes: [
+            {
+                type: String,
+                select: false, // Don't include in queries by default
+            }
+        ],
+        twoFactorEnabled: {
+            type: Boolean,
+            default: false,
+        },
     },
     { timestamps: true },
 );

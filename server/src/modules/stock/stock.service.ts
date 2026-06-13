@@ -5,6 +5,7 @@ import RecipeModel from '../recipe/recipe.model';
 import StockLogModel from './stockLog.model';
 import StockReservationModel from './stockReservation.model';
 import { ProductService } from '../product/product.service';
+import InventoryLogModel from '../inventory/inventoryLog.model';
 
 export class StockService {
 
@@ -158,6 +159,7 @@ export class StockService {
     /**
      * STEP 2: confirmStock()
      * Converts a temporary reservation into a permanent stock deduction.
+     * Hardened: performs strict FIFO batch-wise stock consumption and records cost breakdown & net profit.
      */
     static async confirmStock(
         order: any, // IOrder type
@@ -185,47 +187,141 @@ export class StockService {
             throw new AppError('Cannot confirm a reservation that has already been released.', 400);
         }
 
-        // 2. Perform bulk deduction (reduce physical quantity and reserved quantity)
-        const bulkOps = [];
-        const stockLogs = [];
+        // 2. Perform FIFO deduction by looping through order items and their recipes
+        const costBreakdown: any[] = [];
+        const inventoryLogs: any[] = [];
 
-        for (const item of reservation.items) {
-            bulkOps.push({
-                updateOne: {
-                    filter: {
-                        _id: item.inventoryItemId,
-                        branchId: new Types.ObjectId(branchId)
-                    },
-                    update: {
-                        $inc: {
-                            quantity: -item.quantity,
-                            reservedQuantity: -item.quantity
+        for (const orderItem of order.items) {
+            const recipe = await RecipeModel.findOne({
+                productId: orderItem.menuItem,
+                branchId: new Types.ObjectId(branchId)
+            }).session(session);
+
+            if (!recipe) continue; // Skip if no recipe attached
+
+            for (const ingredient of recipe.ingredients) {
+                if (ingredient.isOptional) continue;
+                const neededQty = ingredient.quantityRequired * orderItem.quantity;
+
+                const itemDoc = await InventoryItemModel.findOne({
+                    _id: ingredient.inventoryItemId,
+                    branchId: new Types.ObjectId(branchId)
+                }).session(session);
+
+                if (!itemDoc) {
+                    throw new AppError(`Ingredient ${ingredient.inventoryItemId} not found in inventory`, 404);
+                }
+
+                // Check stock availability (negative stock prevention)
+                if (itemDoc.quantity < neededQty) {
+                    throw new AppError(`Insufficient stock for ingredient ${itemDoc.name}. Available: ${itemDoc.quantity}, Needed: ${neededQty}`, 409);
+                }
+
+                let remainingToDeduct = neededQty;
+
+                // Sort active batches by expiryDate ASC (FEFO) and fallback to createdAt ASC
+                const sortedBatches = itemDoc.stockBatches
+                    .filter(b => !b.isDeleted && b.status === 'ACTIVE')
+                    .sort((a, b) => {
+                        const dateA = a.expiryDate ? new Date(a.expiryDate).getTime() : Infinity;
+                        const dateB = b.expiryDate ? new Date(b.expiryDate).getTime() : Infinity;
+                        if (dateA !== dateB) {
+                            return dateA - dateB;
                         }
+                        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+                    });
+
+                for (const batch of sortedBatches) {
+                    if (remainingToDeduct <= 0) break;
+
+                    const dbBatch = itemDoc.stockBatches.find(b => b._id.toString() === batch._id.toString());
+                    if (!dbBatch) continue;
+
+                    if (dbBatch.remainingQty >= remainingToDeduct) {
+                        dbBatch.remainingQty -= remainingToDeduct;
+                        costBreakdown.push({
+                            menuItemId: orderItem.menuItem,
+                            inventoryItemId: itemDoc._id,
+                            batchId: dbBatch._id,
+                            quantityUsed: remainingToDeduct,
+                            costPrice: dbBatch.costPrice
+                        });
+                        inventoryLogs.push({
+                            type: 'CONSUME',
+                            inventoryItemId: itemDoc._id,
+                            batchId: dbBatch._id,
+                            quantity: -remainingToDeduct,
+                            costPrice: dbBatch.costPrice,
+                            referenceId: order._id,
+                            performedBy: order.createdBy || order.user || new Types.ObjectId(process.env.DEFAULT_RESTAURANT_ID as string),
+                            branchId: new Types.ObjectId(branchId)
+                        });
+                        if (dbBatch.remainingQty === 0) {
+                            dbBatch.status = 'DEPLETED';
+                        }
+                        remainingToDeduct = 0;
+                    } else {
+                        const consumed = dbBatch.remainingQty;
+                        dbBatch.remainingQty = 0;
+                        dbBatch.status = 'DEPLETED';
+                        costBreakdown.push({
+                            menuItemId: orderItem.menuItem,
+                            inventoryItemId: itemDoc._id,
+                            batchId: dbBatch._id,
+                            quantityUsed: consumed,
+                            costPrice: dbBatch.costPrice
+                        });
+                        inventoryLogs.push({
+                            type: 'CONSUME',
+                            inventoryItemId: itemDoc._id,
+                            batchId: dbBatch._id,
+                            quantity: -consumed,
+                            costPrice: dbBatch.costPrice,
+                            referenceId: order._id,
+                            performedBy: order.createdBy || order.user || new Types.ObjectId(process.env.DEFAULT_RESTAURANT_ID as string),
+                            branchId: new Types.ObjectId(branchId)
+                        });
+                        remainingToDeduct -= consumed;
                     }
                 }
-            });
 
-            stockLogs.push({
-                type: 'OUT',
-                source: 'ORDER',
-                itemId: item.inventoryItemId,
-                quantity: item.quantity,
-                referenceId: order._id,
-                createdBy: order.createdBy || order.user || new Types.ObjectId(process.env.DEFAULT_RESTAURANT_ID as string),
-                branchId: new Types.ObjectId(branchId)
-            });
+                if (remainingToDeduct > 0) {
+                    throw new AppError('FIFO deduction engine mismatch with available quantity.', 500);
+                }
+
+                // Decrement the reservedQuantity as we confirm the physical deduction
+                const reservationItem = reservation.items.find(i => i.inventoryItemId.toString() === itemDoc._id.toString());
+                const reservedAmtToReduce = reservationItem ? reservationItem.quantity : neededQty;
+                itemDoc.reservedQuantity = Math.max(0, itemDoc.reservedQuantity - reservedAmtToReduce);
+
+                await itemDoc.save({ session });
+            }
         }
 
-        if (bulkOps.length > 0) {
-            await InventoryItemModel.bulkWrite(bulkOps as any, { session });
-            await StockLogModel.insertMany(stockLogs, { session });
+        // 3. Write all InventoryLogs
+        if (inventoryLogs.length > 0) {
+            await InventoryLogModel.insertMany(inventoryLogs, { session });
         }
 
-        // 3. Mark reservation as CONFIRMED
+        // 4. Update the order with cost and profit details
+        const totalCost = costBreakdown.reduce((sum, item) => sum + (item.quantityUsed * item.costPrice), 0);
+        order.costBreakdown = costBreakdown;
+        order.totalCost = totalCost;
+
+        // profit = totalAmount - totalCost - tax - deliveryFee - discount
+        const tax = order.tax || 0;
+        const deliveryFee = order.deliveryFee || 0;
+        const discount = order.discountAmount || 0;
+        
+        order.profit = Math.max(0, order.totalAmount - totalCost - tax - deliveryFee - discount);
+
+        await order.save({ session });
+
+        // 5. Mark reservation as CONFIRMED
         reservation.status = 'CONFIRMED';
         await reservation.save({ session });
 
-        // 4. Recalculate availability
+        // 6. Recalculate availability
         for (const item of reservation.items) {
             ProductService.recalculateAvailabilityForIngredient(item.inventoryItemId.toString(), branchId).catch(console.error);
         }
@@ -246,6 +342,7 @@ export class StockService {
     /**
      * Shared helper to release stock reservation by orderId.
      * Handles both RESTORE (if already CONFIRMED) and RELEASE (if RESERVED).
+     * Production Upgrade: returns stock back to the original batches and logs a REFUND inventory transaction log.
      */
     static async releaseStockForOrderId(
         orderId: Types.ObjectId | string,
@@ -269,55 +366,66 @@ export class StockService {
             return;
         }
 
-        const bulkOps = [];
-        const restoreLogs = [];
+        // Load the order to get the cost breakdown for restoration
+        const OrderModel = (await import('../order/order.model')).default;
+        const order = await OrderModel.findById(orderId).session(session);
 
         if (reservation.status === 'RESERVED') {
-            // Revert the reservation hold: reduce reserved quantity and increase available quantity
+            // Revert reservation hold: reduce reserved quantity and increase available quantity
             for (const item of reservation.items) {
-                bulkOps.push({
-                    updateOne: {
-                        filter: { _id: item.inventoryItemId, branchId: new Types.ObjectId(branchId) },
-                        update: {
-                            $inc: {
-                                reservedQuantity: -item.quantity,
-                                availableQuantity: item.quantity
-                            }
-                        }
-                    }
-                });
-            }
-        } else if (reservation.status === 'CONFIRMED') {
-            // Revert physical stock deduction: increase physical quantity and available quantity
-            for (const item of reservation.items) {
-                bulkOps.push({
-                    updateOne: {
-                        filter: { _id: item.inventoryItemId, branchId: new Types.ObjectId(branchId) },
-                        update: {
-                            $inc: {
-                                quantity: item.quantity,
-                                availableQuantity: item.quantity
-                            }
-                        }
-                    }
-                });
-
-                restoreLogs.push({
-                    type: 'IN',
-                    source: 'ORDER',
-                    itemId: item.inventoryItemId,
-                    quantity: item.quantity,
-                    referenceId: new Types.ObjectId(orderId),
-                    createdBy: userId || new Types.ObjectId(process.env.DEFAULT_RESTAURANT_ID as string),
+                const itemDoc = await InventoryItemModel.findOne({
+                    _id: item.inventoryItemId,
                     branchId: new Types.ObjectId(branchId)
-                });
+                }).session(session);
+                if (itemDoc) {
+                    itemDoc.reservedQuantity = Math.max(0, itemDoc.reservedQuantity - item.quantity);
+                    await itemDoc.save({ session });
+                }
             }
-        }
+        } else if (reservation.status === 'CONFIRMED' && order && order.costBreakdown && order.costBreakdown.length > 0) {
+            // Revert physical stock deduction and return to original batches
+            const logsToInsert = [];
+            for (const costItem of order.costBreakdown) {
+                const itemDoc = await InventoryItemModel.findOne({
+                    _id: costItem.inventoryItemId,
+                    branchId: new Types.ObjectId(branchId)
+                }).session(session);
 
-        if (bulkOps.length > 0) {
-            await InventoryItemModel.bulkWrite(bulkOps as any, { session });
-            if (restoreLogs.length > 0) {
-                await StockLogModel.insertMany(restoreLogs, { session });
+                if (itemDoc) {
+                    const dbBatch = itemDoc.stockBatches.find(b => b._id.toString() === costItem.batchId.toString());
+                    if (dbBatch) {
+                        dbBatch.remainingQty += costItem.quantityUsed;
+                        if (dbBatch.remainingQty > 0) {
+                            dbBatch.status = 'ACTIVE';
+                        }
+                    } else {
+                        // Fallback: if batch was somehow deleted, add it back
+                        itemDoc.stockBatches.push({
+                            _id: costItem.batchId,
+                            quantity: costItem.quantityUsed,
+                            remainingQty: costItem.quantityUsed,
+                            costPrice: costItem.costPrice,
+                            status: 'ACTIVE',
+                            isDeleted: false,
+                            createdAt: new Date()
+                        });
+                    }
+                    await itemDoc.save({ session });
+
+                    logsToInsert.push({
+                        type: 'REFUND',
+                        inventoryItemId: costItem.inventoryItemId,
+                        batchId: costItem.batchId,
+                        quantity: costItem.quantityUsed,
+                        costPrice: costItem.costPrice,
+                        referenceId: new Types.ObjectId(orderId),
+                        performedBy: userId || new Types.ObjectId(process.env.DEFAULT_RESTAURANT_ID as string),
+                        branchId: new Types.ObjectId(branchId)
+                    });
+                }
+            }
+            if (logsToInsert.length > 0) {
+                await InventoryLogModel.insertMany(logsToInsert, { session });
             }
         }
 

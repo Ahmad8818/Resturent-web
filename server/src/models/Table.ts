@@ -18,7 +18,7 @@ const tableSchema = new Schema<ITable>(
         tableNumber: {
             type: Number,
             required: [true, 'Table number is required'],
-            unique: true,
+            // unique: true,
             min: [1, 'Table number must be positive'],
         },
         capacity: {
@@ -46,6 +46,18 @@ const tableSchema = new Schema<ITable>(
 
 // Add index for branch queries
 tableSchema.index({ branchId: 1 });
-
+tableSchema.index(
+   {
+      branchId: 1,
+      tableNumber: 1
+   },
+   {
+      unique: true
+   }
+);
 const TableModel = mongoose.model<ITable>('Table', tableSchema);
 export default TableModel;
+
+// note:test code 
+
+

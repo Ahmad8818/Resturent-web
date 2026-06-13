@@ -4,7 +4,9 @@ import { CheckCircle2, Clock, MapPin, Package, ArrowRight, RefreshCw, ShoppingBa
 import { useOrderStatus } from '@/hooks/useOrderStatus';
 import AnimatedContent from '@/components/common/animated-content';
 import { Button } from '@/components/ui/button';
-
+import { useEffect } from 'react';
+import { useCartStore } from '@/stores/useCartStore';
+import { useLocationStore } from '@/stores/useLocationStore';
 /**
  * OrderSuccessPage - Premium success page shown after Stripe Checkout redirect.
  * This page uses auto-polling to verify the payment status from the backend webhook.
@@ -13,9 +15,19 @@ const OrderSuccessPage: React.FC = () => {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
     const orderCode = searchParams.get('orderCode');
+    const { clearCart } = useCartStore();
+    const { reset: resetLocation } = useLocationStore();
+
     
     // Use our custom polling hook
     const { status, isPaid, isPolling } = useOrderStatus(orderCode);
+
+useEffect(() => {
+    if (isPaid) {
+        clearCart();
+        resetLocation();
+    }
+}, [isPaid]);
 
     if (!orderCode) {
         return (

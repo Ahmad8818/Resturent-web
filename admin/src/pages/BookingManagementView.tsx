@@ -22,7 +22,7 @@ export const BookingManagementView = () => {
   const createTableMutation = useCreateTable();
   const seedMutation = useSeedTables();
 
-  const handleSeed = () => seedMutation.mutate();
+  const handleSeed = () => seedMutation.mutate({} as any);
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,8 +42,8 @@ export const BookingManagementView = () => {
   const getStatusColor = (status?: TableStatus) => {
     switch (status) {
       case 'available': return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
-      case 'booked': return 'bg-rose-500/10 text-rose-400 border-rose-500/20';
-      case 'upcoming': return 'bg-amber-500/10 text-amber-400 border-amber-500/20';
+      case ('booked' as TableStatus): return 'bg-rose-500/10 text-rose-400 border-rose-500/20';
+      case ('upcoming' as TableStatus): return 'bg-amber-500/10 text-amber-400 border-amber-500/20';
       default: return 'bg-slate-500/10 text-slate-400 border-slate-500/20';
     }
   };

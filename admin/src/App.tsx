@@ -26,6 +26,10 @@ import { InventoryView } from './pages/InventoryView';
 import { RecipesView } from './pages/RecipesView';
 import { StockLogsView } from './pages/StockLogsView';
 import { ReservationsView } from './pages/ReservationsView';
+import { CouponsView } from './pages/CouponsView';
+import { LoyaltyView } from './pages/LoyaltyView';
+import { RefundsView } from './pages/RefundsView';
+import { ReportsView } from './pages/ReportsView';
 import SignupPage from './pages/SignupPage';
 import AccountPage from './pages/AccountPage';
 import VerifyEmailPage from './pages/VerifyEmailPage';
@@ -35,6 +39,7 @@ import UnauthorizedPage from './pages/UnauthorizedPage';
 import { Settings } from 'lucide-react';
 import LoginPage from './pages/LoginPage';
 import { Toaster } from 'react-hot-toast';
+import { TablesView } from './pages/TablesView';
 
 // Smart Redirector for the index page based on role
 const RoleBasedRedirect = () => {
@@ -143,9 +148,15 @@ export default function App() {
               <Route path="recipes" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><RecipesView /></ProtectedRoute>} />
               <Route path="stock-logs" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><StockLogsView /></ProtectedRoute>} />
               <Route path="reservations" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><ReservationsView /></ProtectedRoute>} />
+              <Route path="coupons" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><CouponsView /></ProtectedRoute>} />
+              <Route path="loyalty" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><LoyaltyView /></ProtectedRoute>} />
+              <Route path="refunds" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><RefundsView /></ProtectedRoute>} />
+              <Route path="reports" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><ReportsView /></ProtectedRoute>} />
 
               {/* Admin Only */}
               <Route path="branches" element={<ProtectedRoute allowedRoles={['admin']}><BranchesView /></ProtectedRoute>} />
+              <Route path="tables" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><TablesView /> </ProtectedRoute>}
+/>
               <Route path="customers" element={<ProtectedRoute allowedRoles={['admin']}><CustomersView /></ProtectedRoute>} />
               <Route path="reviews" element={<ProtectedRoute allowedRoles={['admin']}><ReviewsView /></ProtectedRoute>} />
               <Route path="chefs" element={<ProtectedRoute allowedRoles={['admin']}><ChefsView /></ProtectedRoute>} />

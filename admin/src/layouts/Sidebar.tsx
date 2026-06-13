@@ -4,7 +4,7 @@ import {
   LayoutDashboard, ShoppingBag, Utensils, Grid, CalendarDays, MapPin,
   ChefHat, Users, Star, TrendingUp, Settings,
   LogOut, X, Truck, UserPlus, ClipboardList,
-  Warehouse, BookOpen, History, Hourglass
+  Warehouse, BookOpen, History, Hourglass, Ticket, Gift, Undo2, ClipboardType, FileText
 } from 'lucide-react';
 import { AppContext } from '../store/AppContext';
 import { useAuth } from '../context/AuthContext';
@@ -34,9 +34,14 @@ export const Sidebar = () => {
       { id: 'stock-logs', label: 'Stock Ledger', icon: History },
       { id: 'reservations', label: 'Stock Reservations', icon: Hourglass },
       { id: 'branches', label: 'Branches', icon: MapPin },
+      { id: 'tables', label: 'Tables', icon: Grid},
       { id: 'staff', label: 'Staff Management', icon: UserPlus },
       { id: 'customers', label: 'Customers', icon: Users },
       { id: 'analytics', label: 'Analytics', icon: TrendingUp },
+      // {id: 'coupons', label: 'Coupons', icon: Ticket },
+      // { id: 'loyalty', label: 'Loyalty Program', icon: Gift },
+      // { id: 'refunds', label: 'Refunds', icon: Undo2 },
+      { id: 'reports', label: 'Reports', icon: FileText },
     ],
     manager: [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -52,13 +57,18 @@ export const Sidebar = () => {
       { id: 'stock-logs', label: 'Stock Ledger', icon: History },
       { id: 'reservations', label: 'Stock Reservations', icon: Hourglass },
       { id: 'staff', label: 'Staff Management', icon: UserPlus },
+      { id: 'tables', label: 'Tables', icon: Grid},
+      // { id: 'coupons', label: 'Coupons', icon: Ticket },
+      // { id: 'loyalty', label: 'Loyalty Program', icon: Gift },
+      // { id: 'refunds', label: 'Refunds', icon: Undo2 },
+      // { id: 'reports', label: 'Reports', icon: FileText },
     ],
     kitchen: [
-      { id: 'orders', label: 'Orders', icon: ShoppingBag },
+      // { id: 'orders', label: 'Orders', icon: ShoppingBag },
       { id: 'kitchen', label: 'Kitchen Panel', icon: ChefHat },
     ],
     waiter: [
-      { id: 'orders', label: 'Orders', icon: ShoppingBag },
+      // { id: 'orders', label: 'Orders', icon: ShoppingBag },
       { id: 'waiter', label: 'Waiter View', icon: ClipboardList },
     ],
     delivery: [
@@ -94,7 +104,7 @@ export const Sidebar = () => {
           <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center mr-3 shadow-[0_0_15px_rgba(99,102,241,0.5)]">
             <Utensils className="w-5 h-5 text-white" />
           </div>
-          <span className="text-xl font-bold tracking-tight text-white">Lumina<GradientText>Dine</GradientText></span>
+          <span className="text-xl font-bold tracking-tight text-white">Din<GradientText>Ora</GradientText></span>
           <button className="ml-auto lg:hidden text-gray-400" onClick={() => setSidebarOpen(false)}>
             <X className="w-5 h-5" />
           </button>

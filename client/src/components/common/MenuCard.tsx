@@ -125,7 +125,7 @@ export function MenuCard({ item, index = 0 }: MenuCardProps) {
                     </div>
 
                     <p className="text-gray-500 text-sm mb-6 line-clamp-2 leading-relaxed flex-grow">
-                        {item.description}
+                        {item.description.substr(0, 44)}...
                     </p>
 
                     <div className="flex items-center justify-between pt-4 border-t border-gray-200/50">

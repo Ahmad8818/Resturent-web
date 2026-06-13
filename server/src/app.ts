@@ -24,6 +24,11 @@ import stockRoutes from './modules/stock/stock.routes';
 import tableRoutes from './routes/tableRoutes';
 import attachBranch from './middleware/attachBranch';
 import analyticsRoutes from './modules/analytics/analytics.routes';
+import refundRoutes from './modules/refund/refund.routes';
+import couponRoutes from './modules/coupon/coupon.routes';
+import loyaltyRoutes from './modules/loyalty/loyalty.routes';
+import deliveryRoutes from './modules/delivery/delivery.routes';
+import reportsRoutes from './modules/reports/reports.routes';
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════════
@@ -161,6 +166,11 @@ export const createApp = () => {
     app.use('/api/tables', tableRoutes);
     app.use('/api/users', userRoutes);
     app.use('/api/analytics', analyticsRoutes);
+    app.use('/api/refunds', refundRoutes);
+    app.use('/api/coupons', couponRoutes);
+    app.use('/api/loyalty', loyaltyRoutes);
+    app.use('/api/delivery', deliveryRoutes);
+    app.use('/api/reports', reportsRoutes);
 
     // ─── 404 Handler ─────────────────────────────────────────────────────────
     app.use((req: Request, _res: Response, next: NextFunction) => {

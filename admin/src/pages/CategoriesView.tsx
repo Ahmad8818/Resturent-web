@@ -103,7 +103,7 @@ export const CategoriesView = () => {
             Organize your menu into categories
           </p>
         </div>
-        <CanAccess requiredRole="admin">
+        <CanAccess requiredRole={['admin', 'manager']}>
           <button
             onClick={() => {
               resetForm();
@@ -142,7 +142,7 @@ export const CategoriesView = () => {
                   {category.isActive ? 'Active' : 'Inactive'}
                 </span>
               </div>
-              <CanAccess requiredRole="admin">
+              <CanAccess requiredRole={['admin', 'manager']}>
                 <div className="flex gap-2 pt-4 border-t border-white/5">
                   <button onClick={() => handleEdit(category)} className="flex-1 flex items-center justify-center gap-1 px-3 py-2 text-xs text-indigo-400 hover:bg-indigo-500/10 rounded-lg">
                     <Edit className="w-3 h-3" /> Edit

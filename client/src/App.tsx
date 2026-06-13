@@ -27,7 +27,7 @@ import VerifyEmailPage from '@/pages/VerifyEmailPage';
 import ForgotPasswordPage from '@/pages/ForgotPasswordPage';
 import ResetPasswordPage from '@/pages/ResetPasswordPage';
 import OrderStatusPage from '@/pages/OrderStatusPage';
-
+import PaymentCancelPage from '@/pages/PaymentCancelPage';
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -84,6 +84,8 @@ function App() {
                     <Route path="/account" element={<AccountPage />} />
                     <Route path="/order-status" element={<OrderStatusPage />} />
                     <Route path="/order-success" element={<OrderSuccessPage />} />
+                    <Route path="/payment-cancel" element={<PaymentCancelPage />} />
+                    
                   </Routes>
                 </RootLayout>
               }

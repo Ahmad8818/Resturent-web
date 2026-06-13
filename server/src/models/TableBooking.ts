@@ -1,6 +1,6 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
 
-export type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled';
+export type BookingStatus = 'pending' | 'confirmed' | 'seated' | 'completed' | 'cancelled'| 'no_show';
 export type TableType = 'couple' | 'friends' | 'family' | 'business';
 
 export interface ITableBooking extends Document {
@@ -84,7 +84,7 @@ const tableBookingSchema = new Schema<ITableBooking>(
         },
         status: {
             type: String,
-            enum: ['pending', 'confirmed', 'completed', 'cancelled'],
+            enum: ['pending', 'confirmed', 'seated', 'completed', 'cancelled','no_show',],
             default: 'pending',
         },
     },
@@ -100,3 +100,7 @@ tableBookingSchema.index({ branchId: 1, date: 1, status: 1 }); // Composite inde
 
 const TableBookingModel = mongoose.model<ITableBooking>('TableBooking', tableBookingSchema);
 export default TableBookingModel;
+
+// note:test code
+
+

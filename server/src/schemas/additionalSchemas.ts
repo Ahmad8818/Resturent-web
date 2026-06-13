@@ -225,7 +225,7 @@ export type CreateBookingInput = z.infer<typeof createBookingSchema>;
  * Updating booking status
  */
 export const updateBookingStatusSchema = z.object({
-    status: z.enum(['pending', 'confirmed', 'completed', 'cancelled']),
+    status: z.enum(['pending', 'confirmed', 'seated', 'completed', 'cancelled']),
 });
 
 export type UpdateBookingStatusInput = z.infer<typeof updateBookingStatusSchema>;

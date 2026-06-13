@@ -77,7 +77,18 @@ export interface IOrder extends Document {
     subTotal: number;
     tax: number;
     deliveryFee: number;
+    couponCode?: string; // Applied coupon code
+    discountAmount?: number; // Discount applied
     totalAmount: number;
+    costBreakdown?: {
+        menuItemId: Types.ObjectId;
+        inventoryItemId: Types.ObjectId;
+        batchId: Types.ObjectId;
+        quantityUsed: number;
+        costPrice: number;
+    }[];
+    totalCost?: number;
+    profit?: number;
     statusHistory: {
         status: string;
         time: Date;
@@ -258,6 +269,15 @@ const orderSchema = new Schema<IOrder>(
             required: true,
             default: 0,
         },
+        couponCode: {
+            type: String,
+            index: true,
+        },
+        discountAmount: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
         totalAmount: {
             type: Number,
             required: [true, 'Total amount is required'],
@@ -269,10 +289,30 @@ const orderSchema = new Schema<IOrder>(
         },
         expiresAt: {
             type: Date, // TTL index can be added if needed: orderSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+        },
+        costBreakdown: [
+            {
+                menuItemId: { type: Schema.Types.ObjectId, ref: 'MenuItem' },
+                inventoryItemId: { type: Schema.Types.ObjectId, ref: 'InventoryItem' },
+                batchId: { type: Schema.Types.ObjectId },
+                quantityUsed: { type: Number },
+                costPrice: { type: Number }
+            }
+        ],
+        totalCost: {
+            type: Number,
+            default: 0
+        },
+        profit: {
+            type: Number,
+            default: 0
         }
     },
     { timestamps: true },
 );
+
+orderSchema.index({ paymentStatus: 1 });
+orderSchema.index({ createdAt: -1 });
 
 // ─── Indexes ─────────────────────────────────────────────────────────────────
 // CRITICAL INDEXES FOR ANALYTICS (May 22, 2026)
@@ -312,6 +352,77 @@ orderSchema.index({ branchId: 1, orderStatus: 1 });
 orderSchema.index({ stripePaymentIntentId: 1 }, { sparse: true });
 orderSchema.index({ stripeCheckoutSessionId: 1 }, { sparse: true });
 orderSchema.index({ 'chefAssignment.chefId': 1 }, { sparse: true });
+
+/**
+ * ═══════════════════════════════════════════════════════════════════════════════
+ * PRE-SAVE HOOKS (Payment-Driven Completion Validation)
+ * ═══════════════════════════════════════════════════════════════════════════════
+ * Ensures orders cannot be marked COMPLETED unless payment is verified
+ * This is critical for financial integrity (same rule as KFC/Albaik)
+ */
+orderSchema.pre('findOneAndUpdate', async function (this: any, next: any) {
+    const update = this.getUpdate() as any;
+    
+    // Check if status is being updated to COMPLETED
+    if (update.$set?.orderStatus === 'COMPLETED' || update.orderStatus === 'COMPLETED') {
+        const orderId = this.getFilter()._id;
+        const order: any = await mongoose.model('ResturentOrder').findById(orderId).lean();
+        
+        if (order && order.paymentStatus !== 'paid') {
+            const error = new Error(
+                `Cannot complete unpaid order. Payment status: ${order.paymentStatus}`
+            );
+            (error as any).statusCode = 403;
+            (error as any).code = 'ORDER_UNPAID';
+            next(error);
+            return;
+        }
+    }
+    next();
+});
+
+/**
+ * Pre-save validation for direct save operations
+ */
+orderSchema.pre('save', async function (next) {
+    // Check if this is an update to COMPLETED status
+    if (this.isModified('orderStatus') && this.orderStatus === 'COMPLETED') {
+        if (this.paymentStatus !== 'paid') {
+            const error = new Error(
+                `Cannot complete unpaid order. Payment status: ${this.paymentStatus}`
+            );
+            (error as any).statusCode = 403;
+            (error as any).code = 'ORDER_UNPAID';
+            next(error);
+            return;
+        }
+    }
+    next();
+});
+
+/**
+ * Pre-update hook for updateOne operations
+ */
+orderSchema.pre('updateOne', async function (next) {
+    const update = this.getUpdate() as any;
+    const filter = this.getFilter() as any;
+    
+    // Check if status is being updated to COMPLETED
+    if (update.$set?.orderStatus === 'COMPLETED' || update.orderStatus === 'COMPLETED') {
+        const order = await OrderModel.findOne(filter).lean();
+        
+        if (order && order.paymentStatus !== 'paid') {
+            const error = new Error(
+                `Cannot complete unpaid order. Payment status: ${order.paymentStatus}`
+            );
+            (error as any).statusCode = 403;
+            (error as any).code = 'ORDER_UNPAID';
+            next(error);
+            return;
+        }
+    }
+    next();
+});
 
 const OrderModel = mongoose.model<IOrder>('ResturentOrder', orderSchema);
 export default OrderModel;

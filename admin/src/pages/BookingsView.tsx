@@ -58,8 +58,10 @@ export const BookingsView = () => {
     const colors = {
       pending: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20',
       confirmed: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
+      seated:"bg-green-500/10 text-green-400 border-green-500/20",
       completed: 'bg-green-500/10 text-green-400 border-green-500/20',
       cancelled: 'bg-red-500/10 text-red-400 border-red-500/20',
+      no_show:'bg-orange-500/10 text-orange-400 border-orange-500/20'
     };
     return colors[status] || colors.pending;
   };
@@ -67,8 +69,8 @@ export const BookingsView = () => {
   const tableColumns: TableColumn<ITableBooking>[] = [
     { key: 'name', label: 'Customer Name', sortable: true },
     {
-      key: 'email',
-      label: 'Email',
+      key: 'phone',
+      label: 'Phone',
       render: (value) => <span className="text-xs text-gray-400">{value}</span>,
       width: '180px',
     },
@@ -97,6 +99,37 @@ export const BookingsView = () => {
         </span>
       ),
     },
+    //note:test code 
+    {
+  key: 'tableType',
+  label: 'Table',
+  render: (_, row) => (
+    <span className="font-semibold text-green-400">
+      {row.table?.tableNumber
+        ? `Table ${row.table.tableNumber}`
+        : 'Auto Assigned'}
+    </span>
+  ),
+},
+{
+  key: 'guests',
+  label: 'Capacity',
+  render: (_, row) => (
+    <span className="text-blue-400">
+      {row.table?.capacity || '-'} Seats
+    </span>
+  ),
+},
+{
+  key: 'duration',
+  label: 'Duration',
+  render: (value) => (
+    <span>
+      {value || 60} min
+    </span>
+  ),
+},
+
   ];
 
   return (
@@ -167,7 +200,7 @@ export const BookingsView = () => {
           }}
           renderRowActions={(booking) => (
             <div className="flex gap-2">
-              <CanAccess requiredRole="admin">
+              <CanAccess requiredRole={['admin', 'manager']}>
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
@@ -248,6 +281,38 @@ export const BookingsView = () => {
                     {selectedBooking.status}
                   </p>
                 </div>
+                {/* //note:test code */}
+                <div>
+  <p className="text-xs text-gray-400">
+    Assigned Table
+  </p>
+
+  <p className="text-white font-semibold mt-1">
+    {selectedBooking.table?.tableNumber
+      ? `Table ${selectedBooking.table.tableNumber}`
+      : 'Not Assigned'}
+  </p>
+</div>
+
+<div>
+  <p className="text-xs text-gray-400">
+    Duration
+  </p>
+
+  <p className="text-white font-semibold mt-1">
+    {selectedBooking.duration || 60} Minutes
+  </p>
+</div>
+
+<div>
+  <p className="text-xs text-gray-400">
+    Capacity
+  </p>
+
+  <p className="text-white font-semibold mt-1">
+    {selectedBooking.table?.capacity || '-'} Seats
+  </p>
+</div>
               </div>
             </div>
 
@@ -260,10 +325,10 @@ export const BookingsView = () => {
               </div>
             )}
 
-            <CanAccess requiredRole="admin">
+            <CanAccess requiredRole={['admin', 'manager']}>
               <div className="space-y-4 pt-4 border-t border-white/10">
                 <h3 className="text-sm font-semibold text-white uppercase">Update Status</h3>
-                <div className="grid grid-cols-2 gap-2">
+                {/* <div className="grid grid-cols-2 gap-2">
                   {(['pending', 'confirmed', 'completed', 'cancelled'] as const).map((status) => (
                     <button
                       key={status}
@@ -277,7 +342,75 @@ export const BookingsView = () => {
                       {status.charAt(0).toUpperCase() + status.slice(1)}
                     </button>
                   ))}
-                </div>
+                </div> */}
+                {/* //note:test code */}
+
+                <div className="grid grid-cols-2 gap-2">
+
+  {selectedBooking.status === 'pending' && (
+    <>
+      <button
+        onClick={() =>
+          handleStatusChange(
+            selectedBooking._id!,
+            'confirmed'
+          )
+        }
+        className="py-2 px-3 rounded-lg bg-green-600 hover:bg-green-700 text-white"
+      >
+        Confirm Booking
+      </button>
+
+      <button
+        onClick={() =>
+          handleStatusChange(
+            selectedBooking._id!,
+            'cancelled'
+          )
+        }
+        className="py-2 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white"
+      >
+        Cancel Booking
+      </button>
+    </>
+  )}
+
+  {selectedBooking.status === 'confirmed' && (
+    <>
+      <button
+        onClick={() =>
+          handleStatusChange(
+            selectedBooking._id!,
+            'completed'
+          )
+        }
+        className="py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white"
+      >
+        Mark Completed
+      </button>
+
+      <button
+        onClick={() =>
+          handleStatusChange(
+            selectedBooking._id!,
+            'cancelled'
+          )
+        }
+        className="py-2 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white"
+      >
+        Cancel Booking
+      </button>
+    </>
+  )}
+
+  {(selectedBooking.status === 'completed' ||
+    selectedBooking.status === 'cancelled') && (
+    <div className="col-span-2 text-center py-3 text-gray-400">
+      Booking Closed
+    </div>
+  )}
+
+</div>
               </div>
             </CanAccess>
           </div>

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
     createOrder,
+    stripeCheckout,
     getMyOrders, getOrder, getAllOrders,
     updateOrderStatus, getOrderStatus, getOrderStats,
     verifyBankTransfer, cleanupExpiredOrders, serveOrder,
@@ -46,7 +47,7 @@ const createOrderRouter = () => {
         extractUser,
         attachBranch,
         validateReq(createOrderSchema),
-        createOrder,
+        stripeCheckout,
     );
 
     // ── Authenticated user ────────────────────────────────────────────────────

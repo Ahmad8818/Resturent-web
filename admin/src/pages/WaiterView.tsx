@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { TABLE_QUERY_KEY } from '../hooks/table';
 import {
   Users, ShoppingBag, Plus, Minus, X, CheckCircle2,
   Utensils, Hash, Layers, ArrowRight, Loader2, Phone, User, Trash2,
@@ -12,6 +14,7 @@ import { IMenuItem, ITable, OrderItem, ICategory, Order } from '../types';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
 import api from '../config/api';
+import { useUpdateBookingStatus } from '../hooks/booking';
 
 export const WaiterView = () => {
   const { user } = useAuth();
@@ -22,8 +25,11 @@ export const WaiterView = () => {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [customerInfo, setCustomerInfo] = useState({ name: '', phone: '' });
   const [showCustomerForm, setShowCustomerForm] = useState(false);
-
+  // note: test code 
+const updateBookingStatusMutation = useUpdateBookingStatus();
+const queryClient = useQueryClient();
   const today = new Date().toISOString().split('T')[0];
+  // const { data: tables = [], isLoading: isTablesLoading } = useTablesWithStatus(today);
   const { data: tables = [], isLoading: isTablesLoading } = useTablesWithStatus(today);
   const { data: menuItems = [], isLoading: isMenuLoading } = useMenuQuery();
   const { data: orders = [], isLoading: isOrdersLoading } = useLiveOrders();
@@ -113,14 +119,28 @@ export const WaiterView = () => {
 
       const response = await api.post('/orders', payload);
 
+      // if (response.data.success) {
+      //   toast.success('Order placed successfully!');
+      //   setCart([]);
+      //   setSelectedTable(null);
+      //   setCustomerInfo({ name: '', phone: '' });
+      //   setSelectedCategory(null);
+      //   setActiveTab('orders'); // Switch to orders view to track progress
+      // }
       if (response.data.success) {
-        toast.success('Order placed successfully!');
-        setCart([]);
-        setSelectedTable(null);
-        setCustomerInfo({ name: '', phone: '' });
-        setSelectedCategory(null);
-        setActiveTab('orders'); // Switch to orders view to track progress
-      }
+
+  queryClient.invalidateQueries({
+    queryKey: TABLE_QUERY_KEY,
+  });
+
+  toast.success('Order placed successfully!');
+
+  setCart([]);
+  setSelectedTable(null);
+  setCustomerInfo({ name: '', phone: '' });
+  setSelectedCategory(null);
+  setActiveTab('orders');
+}
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Failed to place order');
     } finally {
@@ -135,7 +155,37 @@ export const WaiterView = () => {
       </div>
     );
   }
+const handleSeatCustomer = (bookingId: string, table: ITable) => {
+  updateBookingStatusMutation.mutate(
+    { id: bookingId, status: 'seated' },
+    {
+      onSuccess: () => {
+        setSelectedTable(table);
+        setActiveTab('tables');
+      },
+    },
+  );
+};
 
+const isReservationActive = (reservation: any) => {
+  if (!reservation?.time) return false;
+
+  const now = new Date();
+
+  const [hours, minutes] = reservation.time
+    .split(':')
+    .map(Number);
+
+  const bookingTime = new Date();
+  bookingTime.setHours(hours, minutes, 0, 0);
+
+  // show reservation 15 mins before booking time
+  const showTime = new Date(
+    bookingTime.getTime() - 15 * 60 * 1000
+  );
+
+  return now >= showTime;
+};
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
       {/* Header & Tab Switcher */}
@@ -172,7 +222,7 @@ export const WaiterView = () => {
         /* --- Order Creation Flow --- */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           <div className="lg:col-span-8 space-y-6">
-            {!selectedTable ? (
+            {/* {!selectedTable ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
                 {tables.map(table => (
                   <button
@@ -195,7 +245,133 @@ export const WaiterView = () => {
                   </button>
                 ))}
               </div>
-            ) : (
+            ) : ( */}
+            {/* //note: test code  */}
+            {!selectedTable ? (
+  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+    {tables.map(table => {
+      const status = (table.status || 'available') as 'available' | 'reserved' | 'occupied' | 'no_show';
+      const reservation = table.bookings?.[0];
+      const isAvailable = status === 'available';
+
+      const cardClasses =
+        status === 'available'
+          ? 'bg-white/5 border-white/10 hover:border-indigo-500/50 hover:bg-indigo-500/5'
+          : status === 'reserved'
+            ? 'bg-amber-500/10 border-amber-500/30 hover:border-amber-400/50'
+            : status === 'occupied'
+              ? 'bg-rose-500/10 border-rose-500/30'
+              : 'bg-slate-500/10 border-slate-500/30';
+
+      const glowClasses =
+        status === 'available'
+          ? 'bg-indigo-500'
+          : status === 'reserved'
+            ? 'bg-amber-500'
+            : status === 'occupied'
+              ? 'bg-rose-500'
+              : 'bg-slate-500';
+
+      const badgeClasses =
+        status === 'available'
+          ? 'bg-white/10 text-gray-400'
+          : status === 'reserved'
+            ? 'bg-amber-500/20 text-amber-300'
+            : status === 'occupied'
+              ? 'bg-rose-500/20 text-rose-300'
+              : 'bg-slate-500/20 text-slate-300';
+
+      return (
+        <div
+          key={table._id}
+          onClick={() => {
+            if (isAvailable) {
+              setSelectedTable(table);
+              return;
+            }
+
+            // if (status === 'reserved') {
+            //   toast.error('This table is reserved. Check in the customer first.');
+            //   return;
+            // }
+
+            if (
+  status === 'reserved' &&
+  isReservationActive(reservation)
+) {
+  toast.error(
+    'Reserved customer has arrived. Use Check In.'
+  );
+  return;
+}
+
+// reservation exists but not active yet
+if (
+  status === 'reserved' &&
+  !isReservationActive(reservation)
+) {
+  setSelectedTable(table);
+  return;
+}
+
+            if (status === 'occupied') {
+              toast.error('This table is already occupied.');
+              return;
+            }
+
+            toast.error('This table is not available.');
+          }}
+          className={`relative p-6 rounded-2xl border transition-all group overflow-hidden cursor-pointer ${cardClasses}`}
+        >
+          <div className={`absolute -right-4 -top-4 w-16 h-16 rounded-full blur-2xl opacity-10 ${glowClasses}`} />
+          <Utensils className={`w-8 h-8 mb-3 transition-colors ${isAvailable ? 'text-gray-400 group-hover:text-indigo-400' : 'text-white'}`} />
+          <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Table</p>
+          <p className="text-3xl font-black text-white">{table.tableNumber}</p>
+
+          <div className="mt-4">
+            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${badgeClasses}`}>
+              {status}
+            </span>
+          </div>
+
+          {/* {reservation && status !== 'available' && ( */}
+          {reservation && status !== 'available' && isReservationActive(reservation) && (
+            <div className="mt-4 p-3 rounded-xl bg-black/20 border border-white/10 text-left">
+              <p className="text-[10px] uppercase tracking-widest text-gray-400">Reservation</p>
+              <p className="text-sm font-bold text-white">{reservation.name}</p>
+              <p className="text-xs text-gray-400">
+                {reservation.time} • {reservation.guests} guests
+              </p>
+            </div>
+          )}
+
+          {/* {status === 'reserved' && reservation?.bookingId && ( */}
+          {status === 'reserved' && reservation?.bookingId && isReservationActive(reservation) && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleSeatCustomer(reservation.bookingId!, table);
+              }}
+              disabled={updateBookingStatusMutation.isPending}
+              className="mt-4 w-full py-2.5 rounded-xl bg-amber-500 text-black font-black text-xs uppercase tracking-widest hover:bg-amber-400 transition-all disabled:opacity-50"
+            >
+              Check In & Use Table
+            </button>
+          )}
+
+          {status === 'occupied' && table.currentOrder && (
+            <div className="mt-4 p-3 rounded-xl bg-black/20 border border-white/10">
+              <p className="text-[10px] uppercase tracking-widest text-gray-400">Current Order</p>
+              <p className="text-sm font-bold text-white">#{table.currentOrder.orderCode}</p>
+              <p className="text-xs text-gray-400">{table.currentOrder.orderStatus}</p>
+            </div>
+          )}
+        </div>
+      );
+    })}
+  </div>
+) : (
               <div className="space-y-6">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-4 bg-indigo-600/10 p-4 rounded-2xl border border-indigo-500/20">

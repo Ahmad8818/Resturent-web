@@ -6,13 +6,13 @@ import toast from 'react-hot-toast';
 
 export const TABLE_QUERY_KEY = ['tables'];
 
-export const useTablesWithStatus = (date: string) => {
-  return useQuery<ITable[]>({
-    queryKey: [...TABLE_QUERY_KEY, 'status', date],
-    queryFn: () => tableService.getTablesWithStatus(date),
-    refetchInterval: 3 * 60 * 1000,
-  });
-};
+// export const useTablesWithStatus = (date: string) => {
+//   return useQuery<ITable[]>({
+//     queryKey: [...TABLE_QUERY_KEY, 'status', date],
+//     queryFn: () => tableService.getTablesWithStatus(date),
+//     refetchInterval: 3 * 60 * 1000,
+//   });
+// };
 
 export const useCreateTable = () => {
   const queryClient = useQueryClient();
@@ -39,9 +39,13 @@ export const useSeedTables = () => {
   const { user } = useAuth();
 
   return useMutation({
-    mutationFn: async () => {
-      return tableService.seedTables();
-    },
+    // mutationFn: async () => {
+    //   return tableService.seedTables();
+    // },
+    //note: test code
+    mutationFn: async (branchId: string) => {
+  return tableService.seedTables(branchId);
+},
     onSuccess: (message) => {
       queryClient.invalidateQueries({ queryKey: TABLE_QUERY_KEY });
       toast.success(message || 'Tables seeded successfully');
@@ -50,5 +54,16 @@ export const useSeedTables = () => {
       const message = error?.response?.data?.message || error.message || 'Seeding failed';
       toast.error(message);
     },
+  });
+};
+
+export const useTablesWithStatus = (date: string) => {
+  return useQuery<ITable[]>({
+    queryKey: [...TABLE_QUERY_KEY, 'status', date],
+    queryFn: () => tableService.getTablesWithStatus(date),
+
+    refetchInterval: 5000,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
 };

@@ -37,8 +37,17 @@ export const tableService = {
   },
 
   // Seed tables
-  seedTables: async (): Promise<string> => {
-    const response = await api.post<ApiResponse<null>>(`${TABLE_API}/seed`);
-    return response.data.message;
-  }
+  // seedTables: async (): Promise<string> => {
+  //   const response = await api.post<ApiResponse<null>>(`${TABLE_API}/seed`);
+  //   return response.data.message;
+  // }
+  //note: test code 
+  seedTables: async (branchId: string): Promise<string> => {
+  const response = await api.post(
+    `${TABLE_API}/seed`,
+    { branchId }
+  );
+
+  return response.data.message;
+},
 };

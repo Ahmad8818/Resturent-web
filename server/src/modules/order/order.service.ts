@@ -242,6 +242,131 @@ export default class OrderService {
         return paymentResponse;
     }
 
+    static async createStripeCheckoutSession(input: CreateOrderInput) {
+        const branchId = input.branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID || '';
+        const { userObject } = input;
+
+        if (!branchId || !isValidObjectId(branchId)) {
+            throw new AppError(`Invalid Branch ID format for order: ${branchId}`, 400);
+        }
+
+        // 1. Fetch & lock items
+        const itemIds = input.items.map(i => i.menuItemId);
+        const menuItems = await MenuRepository.findAvailableByIdsAndBranch(
+            itemIds,
+            branchId as string,
+        );
+
+        if (menuItems.length !== input.items.length) {
+            const foundIds = new Set(menuItems.map(m => m._id.toString()));
+            const missingIds = itemIds.filter(id => !foundIds.has(id));
+            const missingItems = await MenuRepository.findByIds(missingIds);
+            const missingNames = missingItems.map(m => m.name).join(', ');
+            const detail = missingNames
+                ? `The following item(s) are currently unavailable: ${missingNames}.`
+                : 'One or more items are unavailable, invalid, or do not belong to this branch.';
+            throw new AppError(detail, 400);
+        }
+
+        // 2. Build line items
+        const validatedItems = input.items.map(cartItem => {
+            const mi = menuItems.find(m => m._id.toString() === cartItem.menuItemId)!;
+            return {
+                menuItem: mi._id.toString(),
+                name: mi.name,
+                image: mi.image?.url ?? '',
+                quantity: cartItem.quantity,
+                price: mi.price,
+                spiceLevel: cartItem.spiceLevel ?? 'Normal',
+                addons: cartItem.addons ?? [],
+            };
+        });
+
+        // 3. Calculate totals
+        const totals = calculateOrderTotals(validatedItems, input.orderType);
+
+        // 4. Pre-generate a unique Order Code
+        const branch = await BranchModel.findById(branchId);
+        const branchName = branch?.name || 'ORD';
+        const orderCode = await generateUniqueOrderId(branchName);
+
+        // 5. Serialize items compactly: menuItemId:quantity:spiceLevel:addonsJoinedWithPipe
+        const serializedItems = validatedItems.map(item => {
+            const addonsPart = item.addons.length > 0 ? item.addons.join('|') : '';
+            return `${item.menuItem}:${item.quantity}:${item.spiceLevel}:${addonsPart}`;
+        }).join(',');
+
+        if (serializedItems.length > 500) {
+            throw new AppError('Too many items in cart to process online payment. Please try a smaller order.', 400);
+        }
+
+        // 6. Stripe checkout session creation
+        const stripe = (await import('../../config/stripe')).default;
+        const lineItems = validatedItems.map((item) => ({
+            price_data: {
+                currency: 'pkr',
+                product_data: {
+                    name: item.name,
+                    images: item.image ? [item.image] : [],
+                },
+                unit_amount: Math.round(item.price * 100),
+            },
+            quantity: item.quantity,
+        }));
+
+        if (totals.tax > 0) {
+            lineItems.push({
+                price_data: {
+                    currency: 'pkr',
+                    product_data: { name: 'Tax', images: [] },
+                    unit_amount: Math.round(totals.tax * 100),
+                },
+                quantity: 1,
+            });
+        }
+
+        if (totals.deliveryFee > 0) {
+            lineItems.push({
+                price_data: {
+                    currency: 'pkr',
+                    product_data: { name: 'Delivery Fee', images: [] },
+                    unit_amount: Math.round(totals.deliveryFee * 100),
+                },
+                quantity: 1,
+            });
+        }
+
+        const stripeSession = await stripe.checkout.sessions.create({
+            payment_method_types: ['card'],
+            line_items: lineItems,
+            mode: 'payment',
+            success_url: `${process.env.FRONTEND_URL}/order-success?orderCode=${orderCode}`,
+            cancel_url: `${process.env.FRONTEND_URL}/payment-cancel`,
+            metadata: {
+                orderCode,
+                userId: userObject?._id?.toString() || input.userId || '',
+                branchId: branchId.toString(),
+                customerName: input.customerName || '',
+                email: input.email || '',
+                phone: input.phone || '',
+                orderType: input.orderType,
+                tableNumber: input.tableNumber || '',
+                specialInstructions: input.specialInstructions || '',
+                street: input.deliveryAddress?.street || '',
+                city: input.deliveryAddress?.city || '',
+                state: input.deliveryAddress?.state || '',
+                zipCode: input.deliveryAddress?.zipCode || '',
+                serializedItems: serializedItems
+            },
+        });
+
+        return {
+            success: true,
+            checkoutUrl: stripeSession.url,
+            orderCode
+        };
+    }
+
     // ── Read Operations ────────────────────────────────────────────────────────
 
     static async getUserOrders(input: GetUserOrdersInput) {
@@ -381,6 +506,99 @@ export default class OrderService {
 
     // ── Payment Operations ─────────────────────────────────────────────────────
 // note:this is use for test in future i update it 
+    
+    //  static async updateOrderStatus(input: UpdateOrderStatusInput): Promise<IOrder> {
+    //     const { orderId, userObject, newStatus } = input;
+    //     const branchId = input.branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID;
+
+    //     // 1. Fetch order with strict branch isolation
+    //     const isObjectId = /^[0-9a-fA-F]{24}$/.test(orderId);
+    //     const idFilter = isObjectId ? { _id: orderId } : { orderCode: orderId };
+    //     const filter = enforceBranchScope({ user: userObject } as any, idFilter);
+    //     const order = await OrderRepository.findOne(filter);
+
+    //     if (!order) {
+    //         throw new AppError('Order not found or access denied for this branch.', 404);
+    //     }
+
+    //     // 2. Validate Domain transition (state jump)
+    //     const transition = canTransition(order.orderStatus as OrderStatus, newStatus, order.orderType);
+    //     if (!transition.allowed) {
+    //         throw new AppError(transition.reason ?? 'Invalid status transition.', 400);
+    //     }
+
+    //     // 3. Validate Role-based transition overlay
+    //     if (!canRoleTransition(userObject.role, newStatus)) {
+    //         throw new AppError(`Access Denied: Role '${userObject.role}' cannot move orders into '${newStatus}'`, 403);
+    //     }
+
+    //     // 4. Case-specific checks (Delivery Assignment)
+    //     if (userObject.role === 'delivery' && order.assignedTo?.toString() !== userObject._id.toString()) {
+    //         throw new AppError('Access Denied: This delivery is not assigned to you.', 403);
+    //     }
+
+    //     const oldStatus = order.orderStatus;
+
+    //     // 5. Update status and record operational timestamps
+    //     order.orderStatus = newStatus;
+    //     order.statusHistory.push({ status: newStatus, time: new Date() });
+
+    //     if (newStatus === 'PREPARING') order.startedAt = new Date();
+    //     if (newStatus === 'READY') order.readyAt = new Date();
+    //     if (newStatus === 'DELIVERED') order.deliveredAt = new Date();
+        
+    //     // 🚨 ADDED: Auto-update payment status when COMPLETED 🚨
+    //     if (newStatus === 'COMPLETED') {
+    //         order.paymentStatus = 'paid';
+    //         order.isPaid = true;
+    //         if (!order.paidAt) {
+    //             order.paidAt = new Date();
+    //         }
+    //     }
+
+    //     // 6. Handle chef capacity decrement on completion
+    //     const terminalStatuses: OrderStatus[] = ['COMPLETED', 'CANCELLED', 'DELIVERED', 'SERVED', 'PICKED_UP'];
+    //     if (terminalStatuses.includes(newStatus) && order.chefAssignment?.chefId && order.chefAssignment.acceptedAt) {
+    //         await ChefService.decrementChefCount(order.chefAssignment.chefId.toString());
+    //     }
+    //     if (newStatus === 'COMPLETED' && order.orderType === 'online') order.deliveredAt = new Date();
+
+    //     // 7. Finalize (Orchestrate Reservation confirmations and releases)
+    //     try {
+    //         await runTransactionWithRetry(async (session) => {
+    //             if (newStatus === 'CONFIRMED') {
+    //                 // Confirm reservation -> permanent deduction
+    //                 await StockService.confirmStock(order, session);
+    //                 await OrderRepository.save(order);
+    //             } else if (newStatus === 'CANCELLED') {
+    //                 // Release reservation or physical stock rollback
+    //                 await OrderOrchestrator.handleOrderCancelled(order, session);
+    //             } else {
+    //                 await OrderRepository.save(order);
+    //             }
+    //         });
+    //     } catch (err) {
+    //         throw err;
+    //     }
+
+    //     // 8. Audit Logging
+    //     await AuditLogModel.create({
+    //         action: 'ORDER_STATUS_UPDATED',
+    //         performedBy: userObject._id,
+    //         branch: order.branchId,
+    //         resourceType: 'ORDER',
+    //         resourceId: order._id,
+    //         details: {
+    //             oldValue: oldStatus,
+    //             newValue: newStatus,
+    //             message: `Order status moved from ${oldStatus} to ${newStatus}`
+    //         }
+    //     });
+
+    //     return order;
+    // }
+
+
     static async updateOrderStatus(input: UpdateOrderStatusInput): Promise<IOrder> {
         const { orderId, userObject, newStatus } = input;
         const branchId = input.branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID;
@@ -411,7 +629,10 @@ export default class OrderService {
             throw new AppError('Access Denied: This delivery is not assigned to you.', 403);
         }
 
+        // Capture snapshot of crucial states before they undergo mutation
         const oldStatus = order.orderStatus;
+        const wasPaidBeforeTransition = order.isPaid;
+        const oldPaymentStatus = order.paymentStatus;
 
         // 5. Update status and record operational timestamps
         order.orderStatus = newStatus;
@@ -421,12 +642,18 @@ export default class OrderService {
         if (newStatus === 'READY') order.readyAt = new Date();
         if (newStatus === 'DELIVERED') order.deliveredAt = new Date();
         
-        // 🚨 ADDED: Auto-update payment status when COMPLETED 🚨
+        // Auto-update payment status when COMPLETED
+        let isCashOrManualSettlement = false;
         if (newStatus === 'COMPLETED') {
             order.paymentStatus = 'paid';
             order.isPaid = true;
             if (!order.paidAt) {
                 order.paidAt = new Date();
+            }
+            
+            // If the order wasn't paid prior to completion, this transition is capturing physical cash/revenue
+            if (!wasPaidBeforeTransition) {
+                isCashOrManualSettlement = true;
             }
         }
 
@@ -455,11 +682,12 @@ export default class OrderService {
             throw err;
         }
 
-        // 8. Audit Logging
+        // 8. Audit Logging & Fraud Intel Pipeline
+        // Standard structural trace for order state changes
         await AuditLogModel.create({
             action: 'ORDER_STATUS_UPDATED',
             performedBy: userObject._id,
-            branch: order.branchId,
+            branch: order.branchId || branchId,
             resourceType: 'ORDER',
             resourceId: order._id,
             details: {
@@ -468,6 +696,22 @@ export default class OrderService {
                 message: `Order status moved from ${oldStatus} to ${newStatus}`
             }
         });
+
+        // Dual-write an explicit PAYMENT_SUCCESSFUL log if money was finalized during this transition
+        if (isCashOrManualSettlement) {
+            await AuditLogModel.create({
+                action: 'PAYMENT_SUCCESSFUL',
+                performedBy: userObject._id, // The specific employee who marked the bill as completed at the counter
+                branch: order.branchId || branchId,
+                resourceType: 'PAYMENT',
+                resourceId: order._id,
+                details: {
+                    oldValue: { orderStatus: oldStatus, paymentStatus: oldPaymentStatus, isPaid: wasPaidBeforeTransition },
+                    newValue: { orderStatus: newStatus, paymentStatus: order.paymentStatus, isPaid: order.isPaid },
+                    message: `Counter payment realized via order closure (${order.paymentMethod || 'COD'}). Code: #${order.orderCode}. Cashier/User: ${userObject.name || userObject.email}`
+                }
+            });
+        }
 
         return order;
     }

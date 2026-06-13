@@ -36,33 +36,131 @@ export const handleStripeWebhook = asyncHandler(async (req: Request, res: Respon
                     expand: ['payment_intent']
                 });
 
-                const { orderId, orderCode } = session.metadata || {};
-                if (!orderId) {
-                    console.error('[Webhook] ERROR: Missing orderId in session metadata');
+                const {
+                    orderCode,
+                    branchId,
+                    serializedItems,
+                    userId,
+                    orderType,
+                    tableNumber,
+                    customerName,
+                    email,
+                    phone,
+                    street,
+                    city,
+                    state,
+                    zipCode,
+                    specialInstructions
+                } = session.metadata || {};
+                if (!orderCode || !branchId || !serializedItems) {
+                    console.error('[Webhook] ERROR: Missing metadata (orderCode, branchId, serializedItems)');
                     return res.status(200).json({ received: true });
                 }
 
-                // 2. ATOMIC IDEMPOTENCY CHECK & LOCK
-                const order = await OrderModel.findOneAndUpdate(
-                    { _id: orderId, paymentStatus: { $ne: 'paid' } },
-                    { $set: { updatedAt: new Date() } },
-                    { new: true }
-                );
-
-                if (!order) {
-                    console.log(`[Webhook] INFO: Order ${orderCode} already processed or missing. Skipping.`);
+                // Security/Idempotency check: does this orderCode already exist?
+                const existingOrder = await OrderModel.findOne({ orderCode });
+                if (existingOrder) {
+                    console.log(`[Webhook] INFO: Order with code ${orderCode} already exists. Skipping.`);
                     return res.status(200).json({ received: true });
                 }
 
-                // 3. VALIDATE PAYMENT STATUS
+                // Validate payment status
                 if (session.payment_status !== 'paid') {
                     console.warn(`[Webhook] WARNING: Session for ${orderCode} is not paid. Status: ${session.payment_status}`);
                     return res.status(200).json({ received: true });
                 }
 
-                // 4. ATOMIC INGREDIENT-BASED STOCK DEDUCTION & CONFIRMATION (New system)
+                // 2. Parse serialized items back to structured objects:
+                // format: menuItemId:quantity:spiceLevel:addonsJoinedWithPipe
+                const itemsArray = serializedItems.split(',').map((serializedItem: string) => {
+                    const [menuItemId, quantityStr, spiceLevel, addonsJoined] = serializedItem.split(':');
+                    const quantity = parseInt(quantityStr, 10) || 1;
+                    const addons = addonsJoined ? addonsJoined.split('|') : [];
+                    return {
+                        menuItemId,
+                        quantity,
+                        spiceLevel: spiceLevel || 'Normal',
+                        addons
+                    };
+                });
+
+                // Fetch menu items to lock actual price and name
+                const { MenuRepository } = await import('../modules/product/product.repository');
+                const menuItems = await MenuRepository.findByIds(itemsArray.map(i => i.menuItemId));
+                const validatedItems = itemsArray.map(item => {
+                    const mi = menuItems.find(m => m._id.toString() === item.menuItemId);
+                    if (!mi) {
+                        throw new Error(`Menu item ${item.menuItemId} not found during webhook order validation.`);
+                    }
+                    return {
+                        menuItem: mi._id,
+                        name: mi.name,
+                        image: mi.image?.url ?? '',
+                        quantity: item.quantity,
+                        price: mi.price,
+                        spiceLevel: item.spiceLevel,
+                        addons: item.addons,
+                    };
+                });
+
+                const { calculateOrderTotals } = await import('../domain/order/order.calculator');
+                const totals = calculateOrderTotals(validatedItems, orderType as any);
+
+                // 3. ATOMIC creation and stock reservation/deduction inside database transaction
+                let order: any = null;
                 try {
                     await runTransactionWithRetry(async (dbSession) => {
+                        // Create the order in DB
+                        const guestUserId = userId && mongoose.isValidObjectId(userId) ? userId : undefined;
+                        const [newOrder] = await OrderModel.create(
+                            [
+                                {
+                                    user: guestUserId,
+                                    branchId: new mongoose.Types.ObjectId(branchId),
+                                    orderCode,
+                                    items: validatedItems,
+                                    orderType: orderType,
+                                    tableNumber: tableNumber || undefined,
+                                    customerName: customerName || undefined,
+                                    email: email || undefined,
+                                    phone: phone || undefined,
+                                    deliveryAddress: {
+                                        street: street || undefined,
+                                        city: city || undefined,
+                                        state: state || undefined,
+                                        zipCode: zipCode || undefined,
+                                    },
+                                    paymentMethod: 'STRIPE',
+                                    subTotal: totals.subTotal,
+                                    tax: totals.tax,
+                                    deliveryFee: totals.deliveryFee,
+                                    totalAmount: totals.totalAmount,
+                                    paymentStatus: 'pending',
+                                    orderStatus: 'CREATED',
+                                    statusHistory: [{ status: 'CREATED', time: new Date() }],
+                                    specialInstructions: specialInstructions || undefined,
+                                    expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+                                    waiterFlow: {
+                                        createdBy: guestUserId,
+                                    }
+                                }
+                            ],
+                            { session: dbSession }
+                        );
+
+                        order = newOrder;
+
+                        // Reserve stock atomically inside reservation collections
+                        const reservationTTL = parseInt(process.env.STOCK_RESERVATION_TTL_MINUTES || '10', 10);
+                        // Reserve stock needs to decrement availableQuantity and increment reservedQuantity.
+                        // Since StockService.reserveStock doesn't use the db session internally, we execute it.
+                        // However, we want to perform this atomically. Let's call StockService.reserveStock.
+                        // Since it executes findOneAndUpdate, we must be careful: if we are in a transaction,
+                        // mongoose findOneAndUpdate can run inside the session. Let's make sure it is correct.
+                        // To keep it clean and robust, we invoke StockService.reserveStock.
+                        await StockService.reserveStock(order, dbSession, reservationTTL);
+
+                        // Then confirm the stock immediately
                         await OrderOrchestrator.handlePaymentSuccess(order, dbSession, {
                             stripePaymentIntentId: typeof session.payment_intent === 'string'
                                 ? session.payment_intent
@@ -70,9 +168,18 @@ export const handleStripeWebhook = asyncHandler(async (req: Request, res: Respon
                             stripeCheckoutSessionId: session.id
                         });
                     });
-                    console.log(`[Webhook] SUCCESS: Order ${orderCode} finalized with ingredient deduction.`);
+
+                    // Emit Socket.io event for new order created
+                    try {
+                        const socketEvents = (await import('../websocket/socketEvents')).default;
+                        socketEvents.broadcastOrderCreated(branchId, order);
+                    } catch (sockErr) {
+                        console.error('[Webhook] Socket broadcast error:', sockErr);
+                    }
+
+                    console.log(`[Webhook] SUCCESS: Order ${orderCode} created and stock finalized.`);
                 } catch (stockError: any) {
-                    console.error(`[Webhook] CRITICAL: Stock confirmation failed for ${orderCode} AFTER payment:`, stockError.message);
+                    console.error(`[Webhook] CRITICAL: Stock confirmation / creation failed for ${orderCode} AFTER payment:`, stockError.message);
 
                     // AUTO-REFUND Logic
                     if (session.payment_intent) {
@@ -88,14 +195,19 @@ export const handleStripeWebhook = asyncHandler(async (req: Request, res: Respon
                         console.log(`[Webhook] REFUND TRIGGERED for ${orderCode} due to stock confirmation error.`);
                     }
 
-                    // Cancel Order and release stock
-                    try {
-                        await runTransactionWithRetry(async (cancelSession) => {
-                            order.paymentStatus = 'failed';
-                            await OrderOrchestrator.handleOrderCancelled(order, cancelSession);
-                        });
-                    } catch (err: any) {
-                        console.error('[Webhook] Failed to cancel order during refund rollback:', err.message);
+                    // Cancel Order in database if it was created
+                    if (order && order._id) {
+                        try {
+                            await runTransactionWithRetry(async (cancelSession) => {
+                                const freshOrder = await OrderModel.findById(order._id).session(cancelSession);
+                                if (freshOrder) {
+                                    freshOrder.paymentStatus = 'failed';
+                                    await OrderOrchestrator.handleOrderCancelled(freshOrder, cancelSession);
+                                }
+                            });
+                        } catch (err: any) {
+                            console.error('[Webhook] Failed to cancel order during refund rollback:', err.message);
+                        }
                     }
                 }
                 break;
@@ -104,52 +216,15 @@ export const handleStripeWebhook = asyncHandler(async (req: Request, res: Respon
             case 'checkout.session.expired': {
                 const sessionPayload = event.data.object as any;
                 const session = await stripe.checkout.sessions.retrieve(sessionPayload.id);
-                const { orderId, orderCode } = session.metadata || {};
-
-                if (!orderId) {
-                    console.error('[Webhook] ERROR: Missing orderId in session metadata');
-                    return res.status(200).json({ received: true });
-                }
-
-                const order = await OrderModel.findOneAndUpdate(
-                    { _id: orderId, paymentStatus: { $ne: 'paid' }, orderStatus: { $ne: 'CANCELLED' } },
-                    { $set: { paymentStatus: 'failed', updatedAt: new Date() } },
-                    { new: true }
-                );
-
-                if (!order) {
-                    console.log(`[Webhook] INFO: Order ${orderCode} already cancelled or paid. Skipping.`);
-                    return res.status(200).json({ received: true });
-                }
-
-                try {
-                    await runTransactionWithRetry(async (dbSession) => {
-                        await OrderOrchestrator.handleOrderCancelled(order, dbSession);
-                    });
-                    console.log(`[Webhook] SUCCESS: Expired session cancelled order ${orderCode} and released stock.`);
-                } catch (cancelError: any) {
-                    console.error(`[Webhook] Failed to cancel order on session expiry for ${orderCode}:`, cancelError.message);
-                }
+                const { orderCode } = session.metadata || {};
+                console.log(`[Webhook] INFO: Stripe Session expired for orderCode ${orderCode || 'N/A'}. No order was created.`);
                 break;
             }
 
             case 'payment_intent.payment_failed': {
                 const intent = event.data.object as any;
-                const orderId = intent.metadata?.orderId;
-                if (orderId) {
-                    const order = await OrderModel.findById(orderId);
-                    if (order) {
-                        try {
-                            await runTransactionWithRetry(async (dbSession) => {
-                                order.paymentStatus = 'failed';
-                                await OrderOrchestrator.handleOrderCancelled(order, dbSession);
-                            });
-                        } catch (cancelError: any) {
-                            console.error('[Webhook] Failed to cancel order on payment failure:', cancelError.message);
-                        }
-                    }
-                    console.log(`[Webhook] FAILED: Payment failed for Order ID ${orderId}`);
-                }
+                const orderCode = intent.metadata?.orderCode;
+                console.log(`[Webhook] INFO: Payment failed for Stripe Intent for orderCode ${orderCode || 'N/A'}. No order was created.`);
                 break;
             }
 

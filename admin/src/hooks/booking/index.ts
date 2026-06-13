@@ -47,26 +47,26 @@ export const useBookingById = (bookingId: string | null) => {
 
 // ─── Mutation Hooks ─────────────────────────────────────────────────────────
 
-export const useUpdateBookingStatus = () => {
-  const queryClient = useQueryClient();
-  const { user } = useAuth();
+// export const useUpdateBookingStatus = () => {
+//   const queryClient = useQueryClient();
+//   const { user } = useAuth();
 
-  return useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: BookingStatus }) => {
-      if (user?.role !== 'admin') throw new Error('Unauthorized: Admin access required');
-      const response = await bookingService.updateBookingStatus({ id, status });
-      return response.data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: BOOKING_QUERY_KEY });
-      toast.success('Booking status updated successfully');
-    },
-    onError: (error: Error | any) => {
-      const message = error?.response?.data?.message || error.message || 'Failed to update booking status';
-      toast.error(message);
-    },
-  });
-};
+//   return useMutation({
+//     mutationFn: async ({ id, status }: { id: string; status: BookingStatus }) => {
+//       if (user?.role !== 'admin') throw new Error('Unauthorized: Admin access required');
+//       const response = await bookingService.updateBookingStatus({ id, status });
+//       return response.data;
+//     },
+//     onSuccess: () => {
+//       queryClient.invalidateQueries({ queryKey: BOOKING_QUERY_KEY });
+//       toast.success('Booking status updated successfully');
+//     },
+//     onError: (error: Error | any) => {
+//       const message = error?.response?.data?.message || error.message || 'Failed to update booking status';
+//       toast.error(message);
+//     },
+//   });
+// };
 
 export const useDeleteBooking = () => {
   const queryClient = useQueryClient();
@@ -105,6 +105,63 @@ export const useEditBooking = () => {
     },
     onError: (error: Error | any) => {
       const message = error?.response?.data?.message || error.message || 'Failed to update booking';
+      toast.error(message);
+    },
+  });
+};
+
+
+// note: test code 
+
+// export const useUpdateBookingStatus = () => {
+//   const queryClient = useQueryClient();
+//   const { user } = useAuth();
+
+//   return useMutation({
+//     mutationFn: async ({ id, status }: { id: string; status: BookingStatus }) => {
+//       if (user?.role !== 'admin') throw new Error('Unauthorized: Admin access required');
+//       const response = await bookingService.updateBookingStatus({ id, status });
+//       return response.data;
+//     },
+//     onSuccess: () => {
+//       queryClient.invalidateQueries({ queryKey: BOOKING_QUERY_KEY });
+//       queryClient.invalidateQueries({ queryKey: ['tables'] });
+//       toast.success('Booking status updated successfully');
+//     },
+//     onError: (error: Error | any) => {
+//       const message = error?.response?.data?.message || error.message || 'Failed to update booking status';
+//       toast.error(message);
+//     },
+//   });
+// };
+
+export const useUpdateBookingStatus = () => {
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+
+  return useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: BookingStatus }) => {
+
+      if (!['admin', 'manager'].includes(user?.role || '')) {
+        throw new Error('Unauthorized: Admin/Manager access required');
+      }
+
+      const response = await bookingService.updateBookingStatus({ id, status });
+      return response.data;
+    },
+
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: BOOKING_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: ['tables'] });
+      toast.success('Booking status updated successfully');
+    },
+
+    onError: (error: Error | any) => {
+      const message =
+        error?.response?.data?.message ||
+        error.message ||
+        'Failed to update booking status';
+
       toast.error(message);
     },
   });

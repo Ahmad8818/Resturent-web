@@ -397,3 +397,24 @@
 ::-webkit-scrollbar-thumb:hover {
   @apply bg-orange-500;
 }
+
+@media print {
+
+  body * {
+    visibility: hidden;
+  }
+
+  .receipt-modal,
+  .receipt-modal * {
+    visibility: visible;
+  }
+
+  .receipt-modal {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    background: white !important;
+  }
+
+}

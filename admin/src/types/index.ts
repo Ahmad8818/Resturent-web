@@ -15,13 +15,13 @@ export interface ApiError {
   stack?: string;
 }
 
-export type ViewState = 'dashboard' | 'orders' | 'products' | 'categories' | 'bookings' | 'booking-management' | 'branches' | 'chefs' | 'customers' | 'reviews' | 'analytics' | 'settings' | 'kitchen' | 'waiter' | 'delivery' | 'staff' | 'inventory' | 'recipes' | 'stock-logs' | 'reservations';
+export type ViewState = 'dashboard' | 'orders' | 'products' | 'categories' | 'bookings' | 'booking-management' | 'branches' | 'chefs' | 'customers' | 'reviews' | 'analytics' | 'settings' | 'kitchen' | 'waiter' | 'delivery' | 'staff' | 'inventory' | 'recipes' | 'stock-logs' | 'reservations' | 'coupons' | 'loyalty' | 'refunds' | 'reports';
 
 export type OrderStatus = 'CREATED' | 'CONFIRMED' | 'PREPARING' | 'READY' | 'SERVED' | 'PICKED_UP' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'COMPLETED' | 'CANCELLED';
 export type PaymentStatus = 'pending' | 'completed' | 'failed';
 export type TableType = 'couple' | 'friends' | 'family' | 'business';
-export type TableStatus = 'available' | 'booked' | 'upcoming';
-export type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled';
+// export type TableStatus = 'available' | 'booked' | 'upcoming';
+// export type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled'| 'no_show';
 
 export interface OrderItem {
   menuItem: string | IMenuItem;
@@ -182,21 +182,89 @@ export interface RevenueDataPoint {
   orders: number;
 }
 
+// export interface ITable {
+//   _id: string;
+//   tableNumber: number;
+//   capacity: number;
+//   type: TableType;
+//   isActive: boolean;
+//   status?: TableStatus;
+//   bookings?: Array<{ time: string; name: string }>;
+//   createdAt?: string;
+//   updatedAt?: string;
+// }
+//note: test code 
+
+export type BookingStatus =
+  | 'pending'
+  | 'confirmed'
+  | 'seated'
+  | 'completed'
+  | 'cancelled'
+  | 'no_show';
+
+export type TableStatus =
+  | 'available'
+  | 'reserved'
+  | 'occupied'
+  | 'no_show';
+
 export interface ITable {
   _id: string;
   tableNumber: number;
   capacity: number;
   type: TableType;
+  branchId?: string | { _id: string; name: string; city?: string };
   isActive: boolean;
   status?: TableStatus;
-  bookings?: Array<{ time: string; name: string }>;
+  bookings?: Array<{
+    bookingId?: string;
+    name: string;
+    guests: number;
+    time: string;
+    status?: BookingStatus;
+    duration?: number;
+    specialRequest?: string;
+  }>;
+  currentOrder?: {
+    orderCode?: string;
+    orderStatus?: string;
+    customerName?: string;
+  } | null;
   createdAt?: string;
   updatedAt?: string;
 }
 
+// export interface ITableBooking {
+//   _id?: string;
+//   user?: string;
+//   name: string;
+//   email: string;
+//   phone: string;
+//   date: string;
+//   time: string;
+//   guests: number;
+//   tableType: TableType;
+//   duration?: number;
+//   specialRequest?: string;
+//   status: BookingStatus;
+//   createdAt?: string;
+//   updatedAt?: string;
+// }
+
+// ==================== Auth Types ====================
+// note:test code
 export interface ITableBooking {
   _id?: string;
   user?: string;
+
+  table?: {
+    _id: string;
+    tableNumber: number;
+    capacity: number;
+    type: string;
+  };
+
   name: string;
   email: string;
   phone: string;
@@ -210,8 +278,6 @@ export interface ITableBooking {
   createdAt?: string;
   updatedAt?: string;
 }
-
-// ==================== Auth Types ====================
 
 export interface IAddress {
   street?: string;

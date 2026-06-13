@@ -37,8 +37,12 @@ router.get('/:id', protect, validate(idParamSchema, ValidationSource.PARAMS), ge
 router.patch('/:id', protect, validate(idParamSchema, ValidationSource.PARAMS), editBooking);
 
 // Admin-only routes
-router.get('/', protect, restrictTo('admin'), getAllBookings);
-router.patch('/:id/status', protect, restrictTo('admin'), validate(idParamSchema, ValidationSource.PARAMS), validate(updateBookingStatusSchema), updateBookingStatus);
-router.delete('/:id', protect, restrictTo('admin'), validate(idParamSchema, ValidationSource.PARAMS), deleteBooking);
+router.get('/', protect, restrictTo('admin', 'manager'), getAllBookings);
+router.patch('/:id/status', protect, restrictTo('admin', 'manager'), validate(idParamSchema, ValidationSource.PARAMS), validate(updateBookingStatusSchema), updateBookingStatus);
+router.delete('/:id', protect, restrictTo('admin', 'manager'), validate(idParamSchema, ValidationSource.PARAMS), deleteBooking);
 
 export default router;
+
+
+// note:test code
+

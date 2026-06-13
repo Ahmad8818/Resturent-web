@@ -39,7 +39,7 @@ export const TopNav = () => {
   }, []);
 
   const displayName = user?.name || 'Admin User';
-  const displayRole = user?.role === 'admin' ? '👑 Admin' : '👤 User';
+  const displayRole = user?.role ;
   const displayAvatar = typeof user?.avatar === 'string' ? user.avatar : user?.avatar?.url || `https://avatar.vercel.sh/${user?.email || 'admin'}`;
 
   return (

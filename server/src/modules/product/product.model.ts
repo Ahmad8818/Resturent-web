@@ -177,20 +177,7 @@ menuItemSchema.statics.calcAverageRatings = async function (
     }
 };
 
-// const MenuItemModel = mongoose.model<IMenuItem, IMenuItemModel>('MenuItem', menuItemSchema);
-// export default MenuItemModel;
-//     if (stats.length > 0) {
-//         await (this as IMenuItemModel).findByIdAndUpdate(menuItemId, {
-//             ratingsQuantity: stats[0].nRating,
-//             averageRating: stats[0].avgRating,
-//         });
-//     } else {
-//         await (this as IMenuItemModel).findByIdAndUpdate(menuItemId, {
-//             ratingsQuantity: 0,
-//             averageRating: 0,
-//         });
-//     }
-// };
+
 
 const MenuItemModel = mongoose.model<IMenuItem, IMenuItemModel>('MenuItem', menuItemSchema);
 export default MenuItemModel;

@@ -1,7 +1,11 @@
 import jwt from 'jsonwebtoken';
 
-interface TokenPayload {
+export interface TokenPayload {
     id: string;
+    _id?: string;
+    role?: string;
+    branchId?: string;
+    [key: string]: any;
 }
 
 export const generateAccessToken = (userId: string): string => {

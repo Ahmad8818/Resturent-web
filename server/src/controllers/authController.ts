@@ -94,7 +94,7 @@ export const login = asyncHandler(async (req: Request, res: Response, next: Next
         return next(new AppError('Please provide email and password.', 400));
     }
 
-    const user = await UserModel.findOne({ email }).select('+password');
+    const user = await UserModel.findOne({ email }).select('+password +twoFactorEnabled');
     if (!user) return next(new AppError('Invalid email or password.', 401));
 
     if (!user.verify_email)
@@ -103,6 +103,24 @@ export const login = asyncHandler(async (req: Request, res: Response, next: Next
     const isPasswordCorrect = await user.comparePassword(password);
     if (!isPasswordCorrect) return next(new AppError('Invalid email or password.', 401));
 
+    // ─── Check if 2FA is enabled (admin/manager only) ─────────────────────
+    if (user.twoFactorEnabled && ['admin', 'manager'].includes(user.role)) {
+        // Create temporary session token for 2FA verification
+        const tempToken = generateAccessToken(user._id.toString());
+
+        return res.status(200).json({
+            success: true,
+            message: '2FA verification required',
+            requiresTwoFactor: true,
+            tempToken, // Used in next request for 2FA verification
+            data: {
+                email: user.email,
+                role: user.role,
+            },
+        });
+    }
+
+    // ─── Normal login (2FA not enabled or user is not admin/manager) ───────
     const accessToken = generateAccessToken(user._id.toString());
     const refreshToken = generateRefreshToken(user._id.toString());
 
@@ -122,6 +140,7 @@ export const login = asyncHandler(async (req: Request, res: Response, next: Next
     res.status(200).json({
         success: true,
         message: 'Logged in successfully.',
+        requiresTwoFactor: false,
         data: {
             user: {
                 _id: user._id,
