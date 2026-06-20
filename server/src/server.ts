@@ -78,6 +78,12 @@ import SocketManager from './websocket/socketManager';
 
 import { startReservationCleanupJob } from './modules/stock/stockReservation.cleanup';
 import { startExpiryCron } from './modules/inventory/expiryCron';
+// import { initWorkers } from './jobs/queue';
+// import { registerAttendanceJob } from './jobs/attendance.job';
+// import { registerDocumentJob } from './jobs/document.job';
+// import { registerPayrollJob } from './jobs/payroll.job';
+// import { registerReportJob } from './jobs/report.job';
+// import { registerNotificationJob } from './jobs/notification.job';
 
 const PORT = process.env.PORT || 3000;
 
@@ -95,6 +101,14 @@ const startServer = async () => {
 
     startReservationCleanupJob();
     startExpiryCron();
+
+    // Initialize background jobs & workers
+    // registerAttendanceJob();
+    // registerDocumentJob();
+    // registerPayrollJob();
+    // registerReportJob();
+    // registerNotificationJob();
+    // initWorkers();
 
     httpServer.listen(PORT, () => {
       console.log(`\n🍽️  Restaurant API running on http://localhost:${PORT}`);

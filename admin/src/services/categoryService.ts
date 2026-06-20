@@ -4,8 +4,8 @@ import { ApiResponse, ICategory } from '../types';
 const CATEGORY_API = '/categories';
 
 export const categoryService = {
-  getAllCategories: async (): Promise<ICategory[]> => {
-    const response = await api.get<ApiResponse<{ categories: ICategory[]; total: number }>>(CATEGORY_API);
+  getAllCategories: async (params?: Record<string, string | number | undefined>): Promise<ICategory[]> => {
+    const response = await api.get<ApiResponse<{ categories: ICategory[]; total: number }>>(CATEGORY_API, { params });
     const data = response.data.data;
     return Array.isArray(data) ? (data as unknown as ICategory[]) : (data.categories || []);
   },

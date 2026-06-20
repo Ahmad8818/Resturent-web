@@ -17,9 +17,9 @@ router.get('/featured', getFeaturedItems);
 router.get('/deals', getDealsItems);
 router.get('/:id', validate(idParamSchema, ValidationSource.PARAMS), getMenuItem);
 
-// Admin-only routes
-router.post('/', protect, restrictTo('admin'), upload.single('image'), validate(createMenuItemSchema), createMenuItem);
-router.patch('/:id', protect, restrictTo('admin'), upload.single('image'), validate(idParamSchema, ValidationSource.PARAMS), validate(updateMenuItemSchema), updateMenuItem);
-router.delete('/:id', protect, restrictTo('admin'), validate(idParamSchema, ValidationSource.PARAMS), deleteMenuItem);
+// Admin and Manager routes
+router.post('/', protect, restrictTo('admin', 'manager'), upload.single('image'), validate(createMenuItemSchema), createMenuItem);
+router.patch('/:id', protect, restrictTo('admin', 'manager'), upload.single('image'), validate(idParamSchema, ValidationSource.PARAMS), validate(updateMenuItemSchema), updateMenuItem);
+router.delete('/:id', protect, restrictTo('admin', 'manager'), validate(idParamSchema, ValidationSource.PARAMS), deleteMenuItem);
 
 export default router;

@@ -118,10 +118,22 @@ import { InventoryService } from './inventory.service';
 import InventoryItemModel from './inventory.model';
 
 export const addInventoryItem = asyncHandler(async (req: Request, res: Response) => {
-  const branchId = req.user?.branchId || process.env.DEFAULT_BRANCH_ID;
+  // Get restaurantId from user or fallback to header
+  let restaurantId = req.user?.restaurantId?.toString();
+  if (!restaurantId) {
+    const restaurantIdFromHeader = (req.headers['x-restaurant-id'] as string) || '';
+    if (restaurantIdFromHeader) {
+      restaurantId = restaurantIdFromHeader;
+    }
+  }
+  
+  // Get branchId from header first, then user fallback
+  const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
+  const branchId = branchIdFromHeader || req.user?.branchId?.toString() || process.env.DEFAULT_BRANCH_ID;
 
   const item = await InventoryService.addInventoryItem({
     ...req.body,
+    restaurantId: restaurantId as string,
     branchId: branchId as string,
   });
 
@@ -142,10 +154,13 @@ export const restockItem = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const getInventoryItems = asyncHandler(async (req: Request, res: Response) => {
-  const branchId = req.user?.branchId || process.env.DEFAULT_BRANCH_ID;
-
-  const items = await InventoryItemModel.find({ branchId, isActive: true })
-    .sort({ name: 1 });
+  const { enforceBranchScope } = await import('../../utils/security');
+  const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
+  
+  const filter = enforceBranchScope({}, req.user, branchIdFromHeader);
+  filter.isActive = true;
+  
+  const items = await InventoryItemModel.find(filter).sort({ name: 1 });
 
   res.status(200).json(new ApiResponse('Inventory items retrieved', items));
 });

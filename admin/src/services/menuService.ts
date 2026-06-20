@@ -4,7 +4,7 @@ import { IMenuItem, ApiResponse } from '../types';
 const MENU_API = '/menu';
 
 export const menuService = {
-  getAllMenuItems: async (params?: Record<string, string>): Promise<IMenuItem[]> => {
+  getAllMenuItems: async (params?: Record<string, string | number | undefined>): Promise<IMenuItem[]> => {
     const response = await api.get<ApiResponse<{ items: IMenuItem[]; total: number }>>(MENU_API, { params });
     const data = response.data.data;
     return Array.isArray(data) ? (data as unknown as IMenuItem[]) : (data.items || []);

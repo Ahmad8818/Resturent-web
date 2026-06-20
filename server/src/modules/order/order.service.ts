@@ -5,7 +5,8 @@ import { StockService } from '../stock/stock.service';
 import { OrderOrchestrator } from './order.orchestrator';
 import AuditLogModel from '../../models/AuditLog';
 import { isValidObjectId } from '../../utils/mongoose';
-import { enforceBranchScope, canRoleTransition } from '../../middleware/rbac.middleware';
+import { enforceBranchScope } from '../../utils/security';
+import { canRoleTransition } from '../../middleware/rbac.middleware';
 import { runTransactionWithRetry } from '../../utils/transaction';
 
 // Repositories
@@ -183,11 +184,15 @@ export default class OrderService {
 
         // ── 4. Persist order ────────────────────────────────────────────────
         const branch = await BranchModel.findById(branchId);
+        if (!branch) {
+            throw new AppError('Branch not found.', 404);
+        }
         const branchName = branch?.name || 'ORD';
         const orderCode = await generateUniqueOrderId(branchName);
 
         const order = await OrderRepository.create({
             user: targetUser ? targetUser.toString() : undefined,
+            restaurantId: branch.restaurantId.toString(),
             branchId: branchId!,
             orderCode,
             items: validatedItems as IOrder['items'],
@@ -380,10 +385,11 @@ export default class OrderService {
     }
 
     static async getAllOrders(input: any) {
-        const { userObject, page, limit, search } = input;
+        const { userObject, page, limit, search, branchId } = input;
 
         // 1. Base filter with branch enforcement
-        let filter: any = enforceBranchScope({ user: userObject } as any, {});
+        // Pass the selected branchId from UI to respect manager's branch selection
+        let filter: any = enforceBranchScope({}, userObject, branchId);
 
         // 2. Role-specific view restrictions
         if (userObject.role === 'waiter') {
@@ -402,9 +408,10 @@ export default class OrderService {
         };
     }
 
-    static async getOrderStats(userObject: any) {
+    static async getOrderStats(userObject: any, branchId?: string) {
         // Enforce branch isolation for managers and staff
-        const filter = enforceBranchScope({ user: userObject } as any, {});
+        // Also respect branch selection from UI
+        const filter = enforceBranchScope({}, userObject, branchId);
 
         const [monthlySales, totalRevenue] = await Promise.all([
             OrderRepository.aggregateMonthlySales(filter),
@@ -606,7 +613,7 @@ export default class OrderService {
         // 1. Fetch order with strict branch isolation
         const isObjectId = /^[0-9a-fA-F]{24}$/.test(orderId);
         const idFilter = isObjectId ? { _id: orderId } : { orderCode: orderId };
-        const filter = enforceBranchScope({ user: userObject } as any, idFilter);
+        const filter = enforceBranchScope(idFilter, userObject, branchId);
         const order = await OrderRepository.findOne(filter);
 
         if (!order) {

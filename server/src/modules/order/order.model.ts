@@ -36,6 +36,7 @@ export interface IOrder extends Document {
     _id: Types.ObjectId;
     orderCode: string;
     user?: Types.ObjectId;  // Optional for guest dine-in orders
+    restaurantId: Types.ObjectId;
     branchId: Types.ObjectId;
     orderType: 'dinein' | 'takeaway' | 'online';
     tableNumber?: string;
@@ -139,6 +140,12 @@ const orderSchema = new Schema<IOrder>(
             type: Schema.Types.ObjectId,
             ref: 'ResturentUser',
             required: false,  // Optional for guest dine-in orders
+        },
+        restaurantId: {
+            type: Schema.Types.ObjectId,
+            ref: 'Restaurant',
+            required: [true, 'Restaurant reference is required'],
+            index: true,
         },
         branchId: {
             type: Schema.Types.ObjectId,
@@ -320,6 +327,7 @@ orderSchema.index({ createdAt: -1 });
 
 // Index 1: Most common analytics query - optimizes dashboard loading
 orderSchema.index({ 
+    restaurantId: 1,
     branchId: 1, 
     orderStatus: 1, 
     paymentStatus: 1, 
@@ -328,12 +336,14 @@ orderSchema.index({
 
 // Index 2: For date-based filtering across branches
 orderSchema.index({ 
+    restaurantId: 1,
     branchId: 1, 
     createdAt: -1 
 }, { name: 'idx_branch_date' });
 
 // Index 3: For payment status queries
 orderSchema.index({ 
+    restaurantId: 1,
     branchId: 1, 
     paymentStatus: 1, 
     orderStatus: 1 
@@ -341,12 +351,15 @@ orderSchema.index({
 
 // Index 4: For order type analytics
 orderSchema.index({ 
+    restaurantId: 1,
     branchId: 1, 
     orderType: 1, 
     createdAt: -1 
 }, { name: 'idx_order_type' });
 
 // Existing indexes (keeping for backward compatibility)
+orderSchema.index({ restaurantId: 1, branchId: 1 });
+orderSchema.index({ restaurantId: 1 });
 orderSchema.index({ user: 1, createdAt: -1 });
 orderSchema.index({ branchId: 1, orderStatus: 1 });
 orderSchema.index({ stripePaymentIntentId: 1 }, { sparse: true });

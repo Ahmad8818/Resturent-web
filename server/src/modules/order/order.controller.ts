@@ -383,8 +383,15 @@ export const getAllOrders = asyncHandler(async (req: Request, res: Response) => 
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
     const limit = Math.max(1, parseInt(req.query.limit as string) || 10);
     const search = (req.query.search as string) || '';
+    const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
 
-    const data = await OrderService.getAllOrders({ userObject: req.user, page, limit, search });
+    const data = await OrderService.getAllOrders({ 
+        userObject: req.user, 
+        page, 
+        limit, 
+        search,
+        branchId: branchIdFromHeader 
+    });
     res.status(200).json(new ApiResponse('All orders fetched successfully.', data));
 });
 
@@ -408,9 +415,10 @@ export const getOrderStatus = asyncHandler(async (req: Request, res: Response, n
 // ─── PATCH /api/orders/:id/status (admin) ─────────────────────────────────────
 export const updateOrderStatus = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const { orderStatus } = req.body;
+    const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
     const updated = await OrderService.updateOrderStatus({
         orderId: req.params.id as string,
-        branchId: req.branchId as string,
+        branchId: branchIdFromHeader || (req.branchId as string),
         userObject: req.user as any,
         newStatus: orderStatus,
     });
@@ -419,7 +427,7 @@ export const updateOrderStatus = asyncHandler(async (req: Request, res: Response
     if (updated && updated._id) {
         socketEvents.broadcastOrderStatusChange(
             updated._id.toString(),
-            req.branchId as string,
+            branchIdFromHeader || (req.branchId as string),
             updated.user?.toString(),
             orderStatus,
             {
@@ -457,7 +465,8 @@ export const cleanupExpiredOrders = asyncHandler(async (_req: Request, res: Resp
 
 // ─── GET /api/orders/stats (admin) ────────────────────────────────────────────
 export const getOrderStats = asyncHandler(async (req: Request, res: Response) => {
-    const stats = await OrderService.getOrderStats(req.user);
+    const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
+    const stats = await OrderService.getOrderStats(req.user, branchIdFromHeader);
     res.status(200).json(new ApiResponse('Order stats fetched.', stats));
 });
 

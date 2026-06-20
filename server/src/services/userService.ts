@@ -3,6 +3,7 @@ import AuditLogModel from '../models/AuditLog';
 import AppError from '../utils/AppError';
 import { UserRepository } from '../repositories/user.repository';
 import { enforceBranchScope } from '../utils/security';
+import StaffProfileModel from '../modules/staff/staff.model';
 
 const VALID_STATUSES = ['Active', 'Inactive', 'Suspended'] as const;
 type UserStatus = (typeof VALID_STATUSES)[number];
@@ -148,14 +149,40 @@ export class UserService {
 
         // 3. Create user
         const user = await UserRepository.create({
-            name,
-            email,
-            password,
-            role,
-            branchId: targetBranch,
-            verify_email: true, // Internal staff created by admins are pre-verified
-            status: 'Active'
-        });
+
+name,
+email,
+password,
+role,
+
+branchId:targetBranch,
+
+restaurantId:creator.restaurantId,
+
+verify_email:true,
+
+status:'Active'
+
+});
+
+const staffProfile =
+await StaffProfileModel.create({
+
+userId:user._id,
+
+position:role,
+
+staffType:role,
+
+branchId:targetBranch,
+
+});
+
+
+
+user.staffProfileId = staffProfile._id;
+
+await user.save();
 
         // 4. Audit Logging (BIG UPGRADE)
         await AuditLogModel.create({

@@ -41,7 +41,12 @@ export const register = asyncHandler(async (req: Request, res: Response, next: N
         html: verifyEmailTemplate(name, otp),
     });
 
-    const accessToken = generateAccessToken(user._id.toString());
+    const accessToken = generateAccessToken(
+        user._id.toString(),
+        user.role,
+        user.restaurantId,
+        user.branchId
+    );
     const refreshToken = generateRefreshToken(user._id.toString());
 
     await UserModel.findByIdAndUpdate(user._id, { refresh_token: refreshToken });
@@ -106,7 +111,12 @@ export const login = asyncHandler(async (req: Request, res: Response, next: Next
     // ─── Check if 2FA is enabled (admin/manager only) ─────────────────────
     if (user.twoFactorEnabled && ['admin', 'manager'].includes(user.role)) {
         // Create temporary session token for 2FA verification
-        const tempToken = generateAccessToken(user._id.toString());
+        const tempToken = generateAccessToken(
+            user._id.toString(),
+            user.role,
+            user.restaurantId,
+            user.branchId
+        );
 
         return res.status(200).json({
             success: true,
@@ -121,7 +131,12 @@ export const login = asyncHandler(async (req: Request, res: Response, next: Next
     }
 
     // ─── Normal login (2FA not enabled or user is not admin/manager) ───────
-    const accessToken = generateAccessToken(user._id.toString());
+    const accessToken = generateAccessToken(
+        user._id.toString(),
+        user.role,
+        user.restaurantId,
+        user.branchId
+    );
     const refreshToken = generateRefreshToken(user._id.toString());
 
     const kitchenRoles = ['kitchen', 'chef'];
@@ -335,7 +350,12 @@ export const googleAuth = asyncHandler(async (req: Request, res: Response, next:
         }
     }
 
-    const accessToken = generateAccessToken(user._id.toString());
+    const accessToken = generateAccessToken(
+        user._id.toString(),
+        user.role,
+        user.restaurantId,
+        user.branchId
+    );
     const refreshToken = generateRefreshToken(user._id.toString());
 
     await UserModel.findByIdAndUpdate(user._id, {
@@ -378,7 +398,12 @@ export const refreshToken = asyncHandler(async (req: Request, res: Response, nex
     }
 
     // Generate new access token
-    const newAccessToken = generateAccessToken(user._id.toString());
+    const newAccessToken = generateAccessToken(
+        user._id.toString(),
+        user.role,
+        user.restaurantId,
+        user.branchId
+    );
 
     // Set the new token in httpOnly cookie
     res.cookie('accessToken', newAccessToken, cookieOptions);

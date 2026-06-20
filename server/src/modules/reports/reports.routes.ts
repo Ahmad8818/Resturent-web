@@ -72,13 +72,18 @@ import {
     getParLevelAlerts,
     getMultiBranchComparison,
     getEmployeePerformanceReport,
-    getInventoryBatchReport
+    getInventoryBatchReport,
+    queueReportExport,
+    listReportExports,
+    getReportExportStatus
 } from './reports.controller';
+import tenantMiddleware from '../../middleware/tenant.middleware';
 
 const router = Router();
 
 // Apply global authentication barrier to all downstream report modules
 router.use(protect);
+router.use(tenantMiddleware);
 
 // -------------------------------------------------------------------------
 // Core Analytics - Accessible by Management Matrix (Admin & Manager)
@@ -94,6 +99,11 @@ router.get('/waste-report', restrictTo('admin', 'manager'), getWasteReport);
 router.get('/par-levels', restrictTo('admin', 'manager'), getParLevelAlerts);
 router.get('/employee-performance', restrictTo('admin', 'manager'), getEmployeePerformanceReport);
 router.get('/inventory-batch', restrictTo('admin', 'manager'), getInventoryBatchReport);
+
+// Asynchronous Queued Exports
+router.post('/export', restrictTo('admin', 'manager'), queueReportExport);
+router.get('/export', restrictTo('admin', 'manager'), listReportExports);
+router.get('/export/:id', restrictTo('admin', 'manager'), getReportExportStatus);
 
 // -------------------------------------------------------------------------
 // Advanced Security / Audit Analytics - Restricted to Admin Core Tier Only

@@ -15,20 +15,36 @@ api.interceptors.request.use(
       config.headers.Authorization = `Bearer ${accessToken}`;
     }
 
-    // TRL: Inject x-branch-id so tenantContext middleware can pick it up.
-    // Backend falls back to DEFAULT_RESTAURANT_ID if this is absent.
+    // TRL: Inject x-branch-id and x-restaurant-id so tenant middleware can isolate data.
     const currentUserRaw = localStorage.getItem('currentUser');
     if (currentUserRaw) {
       try {
         const user = JSON.parse(currentUserRaw);
-        const branchId = localStorage.getItem('activeBranch')
-          ? JSON.parse(localStorage.getItem('activeBranch')!)?._id
-          : user?.branchId;
-        if (branchId) {
+        
+        // Check for branchId in query params first, then localStorage, then user.branchId
+        let branchId: string | undefined = undefined;
+        if (config.params?.branchId) {
+          branchId = String(config.params.branchId);
+        } else {
+          branchId = localStorage.getItem('lastSelectedBranchId') || (user?.branchId ? String(user.branchId) : undefined);
+        }
+        
+        // Always send x-branch-id for create/update/delete operations (POST, PATCH, DELETE)
+        // For GET operations, only send if not 'all'
+        const method = config.method?.toUpperCase();
+        const isWriteOperation = method === 'POST' || method === 'PATCH' || method === 'DELETE';
+        
+        if (branchId && branchId !== 'all' && (isWriteOperation || branchId !== 'all')) {
           config.headers['x-branch-id'] = branchId;
         }
+
+        // Add restaurant ID header if available in user metadata
+        const restaurantId = user?.restaurantId || localStorage.getItem('restaurantId');
+        if (restaurantId) {
+          config.headers['x-restaurant-id'] = restaurantId;
+        }
       } catch (e) {
-        // Silent — backend will use DEFAULT_RESTAURANT_ID
+        // Silent fallback
       }
     }
 
@@ -82,9 +98,18 @@ api.interceptors.response.use(
           return Promise.reject(error);
         }
 
-        const response = await axios.post(`${baseURL}/auth/refresh-token`, {
-          refreshToken,
-        });
+        // const response = await axios.post(`${baseURL}/auth/refresh-token`, {
+        //   refreshToken,
+        // });
+
+
+        const response = await axios.post(
+ `${baseURL}/auth/refresh-token`,
+ {refreshToken},
+ {
+   withCredentials:true
+ }
+);
 
         const { accessToken, user } = response.data.data;
         localStorage.setItem('accessToken', accessToken);
@@ -104,7 +129,8 @@ api.interceptors.response.use(
         localStorage.removeItem('accessToken');
         localStorage.removeItem('refreshToken');
         localStorage.removeItem('currentUser');
-        window.location.href = '/';
+        // window.location.href = '/';
+        window.location.href = '/login';
         return Promise.reject(err);
       } finally {
         isRefreshing = false;

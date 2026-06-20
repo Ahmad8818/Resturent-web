@@ -4,7 +4,8 @@ import {
   LayoutDashboard, ShoppingBag, Utensils, Grid, CalendarDays, MapPin,
   ChefHat, Users, Star, TrendingUp, Settings,
   LogOut, X, Truck, UserPlus, ClipboardList,
-  Warehouse, BookOpen, History, Hourglass, Ticket, Gift, Undo2, ClipboardType, FileText
+  Warehouse, BookOpen, History, Hourglass, Ticket, Gift, Undo2, ClipboardType, FileText,
+  Clock, UserCheck, CalendarOff, Wallet, BarChart3
 } from 'lucide-react';
 import { AppContext } from '../store/AppContext';
 import { useAuth } from '../context/AuthContext';
@@ -33,9 +34,14 @@ export const Sidebar = () => {
       { id: 'recipes', label: 'Recipes', icon: BookOpen },
       { id: 'stock-logs', label: 'Stock Ledger', icon: History },
       { id: 'reservations', label: 'Stock Reservations', icon: Hourglass },
+      { id: 'restaurants', label: 'Restaurants', icon: MapPin },
       { id: 'branches', label: 'Branches', icon: MapPin },
       { id: 'tables', label: 'Tables', icon: Grid},
       { id: 'staff', label: 'Staff Management', icon: UserPlus },
+      { id: 'shifts', label: 'Shift Management', icon: Clock },
+      { id: 'attendance', label: 'Attendance', icon: UserCheck },
+      { id: 'leaves', label: 'Leave Requests', icon: CalendarOff },
+      { id: 'payroll', label: 'Payroll', icon: Wallet },
       { id: 'customers', label: 'Customers', icon: Users },
       { id: 'analytics', label: 'Analytics', icon: TrendingUp },
       // {id: 'coupons', label: 'Coupons', icon: Ticket },
@@ -44,6 +50,7 @@ export const Sidebar = () => {
       { id: 'reports', label: 'Reports', icon: FileText },
     ],
     manager: [
+      { id: 'manager-portal', label: 'Manager Portal', icon: BarChart3, badge: 'new' },
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { id: 'orders', label: 'Orders', icon: ShoppingBag },
       { id: 'kitchen', label: 'Kitchen Panel', icon: ChefHat },
@@ -57,11 +64,10 @@ export const Sidebar = () => {
       { id: 'stock-logs', label: 'Stock Ledger', icon: History },
       { id: 'reservations', label: 'Stock Reservations', icon: Hourglass },
       { id: 'staff', label: 'Staff Management', icon: UserPlus },
+      { id: 'shifts', label: 'Shift Management', icon: Clock },
+      { id: 'attendance', label: 'Attendance', icon: UserCheck },
+      { id: 'leaves', label: 'Leave Requests', icon: CalendarOff },
       { id: 'tables', label: 'Tables', icon: Grid},
-      // { id: 'coupons', label: 'Coupons', icon: Ticket },
-      // { id: 'loyalty', label: 'Loyalty Program', icon: Gift },
-      // { id: 'refunds', label: 'Refunds', icon: Undo2 },
-      // { id: 'reports', label: 'Reports', icon: FileText },
     ],
     kitchen: [
       // { id: 'orders', label: 'Orders', icon: ShoppingBag },
@@ -120,14 +126,19 @@ export const Sidebar = () => {
               <button
                 key={item.id}
                 onClick={() => handleNavClick(item.id)}
-                className={`w-full flex items-center px-3 py-3 rounded-xl transition-all duration-200 group ${isActive
+                className={`w-full flex items-center px-3 py-3 rounded-xl transition-all duration-200 group relative ${isActive
                     ? 'bg-white/10 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)]'
                     : 'text-gray-400 hover:bg-white/5 hover:text-gray-200'
                   }`}
               >
                 <Icon className={`w-5 h-5 mr-3 transition-colors ${isActive ? 'text-indigo-400' : 'group-hover:text-indigo-400'}`} />
                 <span className="font-medium">{item.label}</span>
-                {isActive && <div className="ml-auto w-1.5 h-1.5 rounded-full bg-indigo-500 shadow-[0_0_8px_rgba(99,102,241,1)]" />}
+                {item.badge && (
+                  <span className="ml-auto px-2 py-0.5 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-[10px] font-bold uppercase rounded-full">
+                    {item.badge}
+                  </span>
+                )}
+                {isActive && !item.badge && <div className="ml-auto w-1.5 h-1.5 rounded-full bg-indigo-500 shadow-[0_0_8px_rgba(99,102,241,1)]" />}
               </button>
             );
           })}

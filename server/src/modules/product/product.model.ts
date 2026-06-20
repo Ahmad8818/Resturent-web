@@ -6,6 +6,7 @@ export interface IMenuItem extends Document {
     description: string;
     price: number;
     category: Types.ObjectId;
+    restaurantId: Types.ObjectId; // Reference to Restaurant
     branchId: Types.ObjectId; // Reference to Branch
     image: {
         url: string;
@@ -57,6 +58,12 @@ const menuItemSchema = new Schema<IMenuItem, IMenuItemModel>(
             type: Schema.Types.ObjectId,
             ref: 'Category',
             required: [true, 'Category is required'],
+        },
+        restaurantId: {
+            type: Schema.Types.ObjectId,
+            ref: 'Restaurant',
+            required: [true, 'Restaurant is required'],
+            index: true,
         },
         branchId: {
             type: Schema.Types.ObjectId,
@@ -138,11 +145,13 @@ const menuItemSchema = new Schema<IMenuItem, IMenuItemModel>(
 // ─── Indexes ─────────────────────────────────────────────────────────────────
 menuItemSchema.index({ name: 'text', description: 'text' });
 menuItemSchema.index({ category: 1 });
+menuItemSchema.index({ restaurantId: 1, branchId: 1 });
+menuItemSchema.index({ restaurantId: 1 });
 menuItemSchema.index({ branchId: 1 });
 menuItemSchema.index({ averageRating: -1 });
 menuItemSchema.index({ price: 1 });
 // Compound index for finding active and available products
-menuItemSchema.index({ branchId: 1, isAvailable: 1, maxAvailable: 1 });
+menuItemSchema.index({ restaurantId: 1, branchId: 1, isAvailable: 1, maxAvailable: 1 });
 
 // Note: `isAvailable` and `maxAvailable` are now managed asynchronously 
 // when Inventory or Recipes change, rather than via a pre-save hook on the product.

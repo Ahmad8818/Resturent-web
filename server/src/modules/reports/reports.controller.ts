@@ -1,5 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
+import { Types } from 'mongoose';
 import { ReportsService, ReportFilters } from './reports.service';
+import ReportExportModel from './export.model';
+import { reportQueue } from '../../jobs/queue';
 import { EmailReportService } from '../../services/emailReportService';
 import {
     startDailySalesSchedule,
@@ -319,6 +322,92 @@ export const getInventoryBatchReport = async (req: Request, res: Response, next:
         res.status(200).json({
             success: true,
             data
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const queueReportExport = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+        const branchId = req.branchId || req.user?.branchId?.toString();
+        const restaurantId = req.restaurantId;
+
+        if (!branchId || !restaurantId) {
+            res.status(400).json({ success: false, message: 'Branch ID and Restaurant Tenant ID are required context' });
+            return;
+        }
+
+        const { reportType, filters = {} } = req.body;
+        if (!reportType) {
+            res.status(400).json({ success: false, message: 'reportType is required' });
+            return;
+        }
+
+        const exportRecord = await ReportExportModel.create({
+            restaurantId: new Types.ObjectId(restaurantId),
+            branchId: new Types.ObjectId(branchId),
+            reportType,
+            filters,
+            status: 'pending',
+            createdBy: req.user?._id
+        });
+
+        // Queue the BullMQ background job
+        await reportQueue.add('GenerateQueuedReport', {
+            exportId: exportRecord._id.toString(),
+            tenant: {
+                restaurantId,
+                branchId,
+                userId: req.user?._id.toString()
+            }
+        });
+
+        res.status(202).json({
+            success: true,
+            message: 'Report generation queued successfully',
+            data: {
+                exportId: exportRecord._id,
+                status: exportRecord.status
+            }
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const listReportExports = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+        const branchId = req.branchId || req.user?.branchId?.toString();
+        const restaurantId = req.restaurantId;
+
+        const exports = await ReportExportModel.find({
+            restaurantId,
+            branchId
+        }).sort({ createdAt: -1 });
+
+        res.status(200).json({
+            success: true,
+            data: exports
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const getReportExportStatus = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+        const { id } = req.params;
+        const exportRecord = await ReportExportModel.findById(id);
+
+        if (!exportRecord) {
+            res.status(404).json({ success: false, message: 'Export task not found' });
+            return;
+        }
+
+        res.status(200).json({
+            success: true,
+            data: exportRecord
         });
     } catch (error) {
         next(error);

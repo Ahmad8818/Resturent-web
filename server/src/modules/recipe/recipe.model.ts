@@ -8,6 +8,7 @@ export interface IRecipeIngredient {
 
 export interface IRecipe extends Document {
     productId: Types.ObjectId;
+    restaurantId: Types.ObjectId;
     branchId: Types.ObjectId;
     ingredients: IRecipeIngredient[];
     createdAt: Date;
@@ -41,6 +42,12 @@ const recipeSchema = new Schema<IRecipe>(
             ref: 'MenuItem',
             required: [true, 'Product reference is required'],
         },
+        restaurantId: {
+            type: Schema.Types.ObjectId,
+            ref: 'Restaurant',
+            required: [true, 'Restaurant reference is required'],
+            index: true,
+        },
         branchId: {
             type: Schema.Types.ObjectId,
             ref: 'Branch',
@@ -59,7 +66,8 @@ const recipeSchema = new Schema<IRecipe>(
 );
 
 // Indexes
-recipeSchema.index({ productId: 1, branchId: 1 }, { unique: true });
+recipeSchema.index({ productId: 1, restaurantId: 1, branchId: 1 }, { unique: true });
+recipeSchema.index({ restaurantId: 1, branchId: 1 });
 
 const RecipeModel = mongoose.model<IRecipe>('Recipe', recipeSchema);
 export default RecipeModel;

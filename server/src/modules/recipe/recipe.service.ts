@@ -5,6 +5,7 @@ import { ProductService } from '../product/product.service';
 
 export interface CreateRecipeInput {
     productId: string;
+    restaurantId: string;
     branchId: string;
     ingredients: Array<{
         inventoryItemId: string;
@@ -27,10 +28,12 @@ export class RecipeService {
         const recipe = await RecipeModel.findOneAndUpdate(
             { 
                 productId: new Types.ObjectId(input.productId),
+                restaurantId: new Types.ObjectId(input.restaurantId),
                 branchId: new Types.ObjectId(input.branchId)
             },
             {
                 productId: new Types.ObjectId(input.productId),
+                restaurantId: new Types.ObjectId(input.restaurantId),
                 branchId: new Types.ObjectId(input.branchId),
                 ingredients: input.ingredients.map(i => ({
                     inventoryItemId: new Types.ObjectId(i.inventoryItemId),
@@ -48,18 +51,20 @@ export class RecipeService {
         return recipe;
     }
 
-    static async getRecipeByProduct(productId: string, branchId: string) {
+    static async getRecipeByProduct(productId: string, restaurantId: string, branchId: string) {
         const recipe = await RecipeModel.findOne({
             productId: new Types.ObjectId(productId),
+            restaurantId: new Types.ObjectId(restaurantId),
             branchId: new Types.ObjectId(branchId)
         }).populate('ingredients.inventoryItemId', 'name sku unit costPerUnit');
 
         return recipe;
     }
 
-    static async deleteRecipe(productId: string, branchId: string) {
+    static async deleteRecipe(productId: string, restaurantId: string, branchId: string) {
         const result = await RecipeModel.findOneAndDelete({
             productId: new Types.ObjectId(productId),
+            restaurantId: new Types.ObjectId(restaurantId),
             branchId: new Types.ObjectId(branchId)
         });
 

@@ -22,6 +22,7 @@ export interface IInventoryItem extends Document {
     availableQuantity: number;
     minThreshold: number;
     costPerUnit: number;
+    restaurantId: Types.ObjectId;
     branchId: Types.ObjectId;
     isActive: boolean;
     lastRestockedAt: Date;
@@ -91,6 +92,12 @@ const inventoryItemSchema = new Schema<IInventoryItem>(
             default: 0,
             min: [0, 'Cost cannot be negative'],
         },
+        restaurantId: {
+            type: Schema.Types.ObjectId,
+            ref: 'Restaurant',
+            required: [true, 'Restaurant reference is required'],
+            index: true,
+        },
         branchId: {
             type: Schema.Types.ObjectId,
             ref: 'Branch',
@@ -117,7 +124,8 @@ const inventoryItemSchema = new Schema<IInventoryItem>(
 );
 
 // Indexes
-inventoryItemSchema.index({ branchId: 1, name: 1 });
+inventoryItemSchema.index({ restaurantId: 1, branchId: 1, name: 1 });
+inventoryItemSchema.index({ restaurantId: 1, branchId: 1 });
 inventoryItemSchema.index({ sku: 1 }, { unique: true });
 inventoryItemSchema.index({ 'stockBatches.createdAt': 1 });
 inventoryItemSchema.index({ 'stockBatches.remainingQty': 1 });

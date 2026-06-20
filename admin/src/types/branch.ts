@@ -106,6 +106,7 @@ export interface IReservationSettings {
 
 export interface IBranch {
   _id: string;
+  restaurantId: string;
   name: string;
   description?: string;
   location: ILocation;
@@ -122,6 +123,7 @@ export interface IBranch {
 }
 
 export interface CreateBranchInput {
+  restaurantId: string;
   name: string;
   description?: string;
   location: ILocation;

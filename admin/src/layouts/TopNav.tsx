@@ -1,15 +1,19 @@
 import React, { useContext, useState, useRef, useEffect } from 'react';
-import { Menu, Search, Bell, LogOut, Settings, User } from 'lucide-react';
+import { Menu, Search, Bell, LogOut, Settings, User, Building, ChevronDown } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { AppContext } from '../store/AppContext';
 import { useAuth } from '../hooks/useAuth';
+import { useBranch } from '../context/BranchContext';
 
 export const TopNav = () => {
   const { setSidebarOpen } = useContext(AppContext);
   const navigate = useNavigate();
   const { user, logout, isLoading } = useAuth();
+  const { selectedBranchId, selectedBranchName, availableBranches, setSelectedBranch } = useBranch();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [showBranchMenu, setShowBranchMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const branchMenuRef = useRef<HTMLDivElement>(null);
 
   const handleLogout = async () => {
     try {
@@ -17,7 +21,6 @@ export const TopNav = () => {
       navigate('/login');
     } catch (error) {
       console.error('Logout failed:', error);
-      // Force logout even if API call fails
       localStorage.removeItem('accessToken');
       localStorage.removeItem('refreshToken');
       localStorage.removeItem('currentUser');
@@ -26,11 +29,14 @@ export const TopNav = () => {
     setShowProfileMenu(false);
   };
 
-  // Close menu when clicking outside
+  // Close menus when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setShowProfileMenu(false);
+      }
+      if (branchMenuRef.current && !branchMenuRef.current.contains(event.target as Node)) {
+        setShowBranchMenu(false);
       }
     };
 
@@ -60,6 +66,57 @@ export const TopNav = () => {
       </div>
 
       <div className="flex items-center space-x-4">
+        {/* Branch Switcher (Only visible to admin/manager or multi-branch users) */}
+        {user && (user.role === 'admin' ) && (
+          <div className="relative" ref={branchMenuRef}>
+            <button
+              onClick={() => setShowBranchMenu(!showBranchMenu)}
+              className="flex items-center space-x-2 px-4 py-2 bg-[#1A1F2C] hover:bg-[#222736] border border-white/10 rounded-lg text-sm text-gray-200 transition-colors"
+            >
+              <Building className="w-4 h-4 text-indigo-400" />
+              <span>{selectedBranchName}</span>
+              <ChevronDown className="w-4 h-4 text-gray-500" />
+            </button>
+
+            {showBranchMenu && (
+              <div className="absolute right-0 mt-2 w-56 bg-[#1A1F2C] border border-white/10 rounded-lg shadow-xl overflow-hidden z-50 animate-fadeIn">
+                <div className="py-1">
+                  {/* {user.role === 'admin' && (
+                    <button
+                      onClick={() => {
+                        setSelectedBranch('all');
+                        setShowBranchMenu(false);
+                      }}
+                      className={`w-full text-left px-4 py-2 text-sm transition-colors ${
+                        selectedBranchId === 'all'
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-gray-300 hover:bg-white/5 hover:text-white'
+                      }`}
+                    >
+                      All Branches
+                    </button>
+                  )} */}
+                  {availableBranches.map((branch) => (
+                    <button
+                      key={branch._id}
+                      onClick={() => {
+                        setSelectedBranch(branch._id);
+                        setShowBranchMenu(false);
+                      }}
+                      className={`w-full text-left px-4 py-2 text-sm transition-colors ${
+                        selectedBranchId === branch._id
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-gray-300 hover:bg-white/5 hover:text-white'
+                      }`}
+                    >
+                      {branch.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         {/* Restaurant Status */}
         <div className="hidden sm:flex items-center px-3 py-1.5 bg-green-500/10 border border-green-500/20 rounded-full">
           <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse mr-2" />

@@ -91,41 +91,7 @@
 
 
 import api from '../config/api';
-
-export type BatchStatus = 'ACTIVE' | 'DEPLETED' | 'EXPIRED';
-
-export interface IStockBatch {
-  _id: string;
-  quantity: number;
-  remainingQty: number;
-  costPrice: number;
-  supplier?: string;
-  invoiceId?: string;
-  expiryDate?: string;
-  status: BatchStatus;
-  isDeleted?: boolean;
-  createdAt: string;
-}
-
-export interface IInventoryItem {
-  _id: string;
-  name: string;
-  sku: string;
-  unit: 'g' | 'ml' | 'piece' | 'kg' | 'l';
-  quantity: number;
-  reservedQuantity: number;
-  availableQuantity: number;
-  minThreshold: number;
-  costPerUnit: number;
-  branchId: string;
-  isActive: boolean;
-  lastRestockedAt: string;
-  stockBatches: IStockBatch[];
-  totalStock?: number;
-  createdAt?: string;
-  updatedAt?: string;
-  expiringBatches?: IStockBatch[];
-}
+import { IInventoryItem, IStockBatch } from '../types';
 
 export interface AddInventoryItemInput {
   name: string;
@@ -151,8 +117,8 @@ export interface ExpiringQuery {
 }
 
 const inventoryService = {
-  getInventoryItems: async (): Promise<IInventoryItem[]> => {
-    const response = await api.get('/inventory');
+  getInventoryItems: async (params?: Record<string, string | number | undefined>): Promise<IInventoryItem[]> => {
+    const response = await api.get('/inventory', { params });
     return response.data.data;
   },
 

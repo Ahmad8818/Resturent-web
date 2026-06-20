@@ -2,14 +2,23 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { categoryService } from '../../services/categoryService';
 import { ICategory } from '../../types';
 import { useAuth } from '../useAuth';
+import { useBranch } from '../../context/BranchContext';
 import toast from 'react-hot-toast';
 
 export const CATEGORY_QUERY_KEY = ['categories'];
 
 export const useCategories = () => {
+  const { selectedBranchId } = useBranch();
+  
   return useQuery<ICategory[]>({
-    queryKey: CATEGORY_QUERY_KEY,
-    queryFn: () => categoryService.getAllCategories(),
+    queryKey: [...CATEGORY_QUERY_KEY, selectedBranchId],
+    queryFn: () => {
+      const params: Record<string, string | number | undefined> = {};
+      if (selectedBranchId && selectedBranchId !== 'all') {
+        params.branchId = selectedBranchId;
+      }
+      return categoryService.getAllCategories(params);
+    },
     staleTime: 10 * 60 * 1000,
   });
 };

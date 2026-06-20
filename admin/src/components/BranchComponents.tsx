@@ -592,12 +592,19 @@ const DAYS = [
   { value: 6, label: 'Saturday' },
 ];
 
+interface IRestaurant {
+  _id: string;
+  name: string;
+}
+
 interface AddBranchModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: CreateBranchInput | UpdateBranchInput) => Promise<void>;
   editingBranch?: IBranch | null;
   isLoading?: boolean;
+  restaurants?: IRestaurant[];
+  selectedRestaurantId?: string;
 }
 
 const getDefaultOperatingHours = (): IOperatingHours[] =>
@@ -636,10 +643,13 @@ export const AddBranchModal: React.FC<AddBranchModalProps> = ({
   onSubmit,
   editingBranch,
   isLoading = false,
+  restaurants = [],
+  selectedRestaurantId = '',
 }) => {
   const [formData, setFormData] = useState<CreateBranchInput>(
     editingBranch
       ? {
+          restaurantId: editingBranch.restaurantId,
           name: editingBranch.name,
           description: editingBranch.description || '',
           location: editingBranch.location,
@@ -652,6 +662,7 @@ export const AddBranchModal: React.FC<AddBranchModalProps> = ({
           reservationSettings: editingBranch.reservationSettings || getDefaultReservationSettings(),
         }
       : {
+          restaurantId: selectedRestaurantId,
           name: '',
           description: '',
           location: getDefaultLocation(),
@@ -672,6 +683,7 @@ export const AddBranchModal: React.FC<AddBranchModalProps> = ({
 
     if (editingBranch) {
       setFormData({
+        restaurantId: editingBranch.restaurantId,
         name: editingBranch.name,
         description: editingBranch.description || '',
         location: editingBranch.location,
@@ -685,6 +697,7 @@ export const AddBranchModal: React.FC<AddBranchModalProps> = ({
       });
     } else {
       setFormData({
+        restaurantId: selectedRestaurantId,
         name: '',
         description: '',
         location: getDefaultLocation(),
@@ -697,11 +710,12 @@ export const AddBranchModal: React.FC<AddBranchModalProps> = ({
         reservationSettings: getDefaultReservationSettings(),
       });
     }
-  }, [editingBranch, isOpen]);
+  }, [editingBranch, isOpen, selectedRestaurantId]);
 
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
 
+    if (!formData.restaurantId) newErrors.restaurantId = 'Restaurant is required';
     if (!formData.name.trim()) newErrors.name = 'Branch name is required';
     if (!formData.location.address.trim()) newErrors['location.address'] = 'Address is required';
     if (!formData.location.city.trim()) newErrors['location.city'] = 'City is required';
@@ -755,6 +769,7 @@ export const AddBranchModal: React.FC<AddBranchModalProps> = ({
 
   const handleClose = () => {
     setFormData({
+      restaurantId: selectedRestaurantId,
       name: '',
       description: '',
       location: getDefaultLocation(),
@@ -849,7 +864,28 @@ export const AddBranchModal: React.FC<AddBranchModalProps> = ({
 
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
           <div className="space-y-3">
-            <h3 className="text-sm font-semibold text-slate-300">Branch Information</h3>
+            <h3 className="text-sm font-semibold text-slate-300">Restaurant & Branch Information</h3>
+
+            <div>
+              <label className="block text-sm text-slate-300 mb-1">Restaurant *</label>
+              <select
+                name="restaurantId"
+                value={formData.restaurantId}
+                onChange={handleInputChange}
+                className={`w-full px-3 py-2 bg-slate-800 border rounded-lg text-white focus:outline-none focus:ring-2 ${
+                  errors.restaurantId ? 'border-red-500 focus:ring-red-500' : 'border-slate-700 focus:ring-indigo-500'
+                }`}
+                disabled={isLoading || editingBranch}
+              >
+                <option value="">Select a restaurant</option>
+                {restaurants.map((restaurant) => (
+                  <option key={restaurant._id} value={restaurant._id}>
+                    {restaurant.name}
+                  </option>
+                ))}
+              </select>
+              {errors.restaurantId && <p className="text-red-500 text-xs mt-1">{errors.restaurantId}</p>}
+            </div>
 
             <div>
               <label className="block text-sm text-slate-300 mb-1">Branch Name *</label>
@@ -1219,7 +1255,7 @@ export const BranchCard: React.FC<{
       <div className="flex items-start justify-between mb-4">
         <div>
           <h3 className="text-lg font-semibold text-white">{branch.name}</h3>
-          <p className="text-sm text-slate-400 mt-1">ID: {branch._id}</p>
+          {/* <p className="text-sm text-slate-400 mt-1">ID: {branch._id}</p> */}
         </div>
         <div className="flex gap-2">
           <button

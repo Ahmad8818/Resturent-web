@@ -3,15 +3,20 @@ import ApiFeatures from '../../utils/apiFeatures';
 import MenuItemModel from './product.model';
 import { uploadImage, deleteImage } from '../../services/cloudinaryService';
 import { MenuRepository } from './product.repository';
+import { enforceBranchScope } from '../../utils/security';
 import RecipeModel from '../recipe/recipe.model';
 import InventoryItemModel from '../inventory/inventory.model';
 import { Types } from 'mongoose';
 
 export class ProductService {
 
-    static async getAllMenuItems(query: Record<string, string>) {
+    static async getAllMenuItems(query: Record<string, string>, user: any, branchId?: string) {
+        // Apply branch scoping based on user role and branch selection
+        const filter = enforceBranchScope({}, user, branchId);
+        filter.isAvailable = true;
+        
         // ApiFeatures wraps the Mongoose query builder — requires the raw model query
-        const baseQuery = MenuItemModel.find({ isAvailable: true }).populate('category', 'name image');
+        const baseQuery = MenuItemModel.find(filter).populate('category', 'name image');
         const features = new ApiFeatures(baseQuery, query)
             .filter()
             .search()
@@ -20,30 +25,35 @@ export class ProductService {
             .paginate();
 
         const items = await features.query;
-        const total = await MenuRepository.countAvailable();
+        const total = await MenuRepository.countAvailable(filter);
         return { items, total, results: items.length };
     }
 
-    static async getFeaturedItems() {
-        const items = await MenuRepository.findFeatured();
+    static async getFeaturedItems(user: any, branchId?: string) {
+        const filter = enforceBranchScope({}, user, branchId);
+        const items = await MenuRepository.findFeatured(filter);
         return { items, results: items.length };
     }
 
-    static async getDealsItems() {
-        const items = await MenuRepository.findDeals();
+    static async getDealsItems(user: any, branchId?: string) {
+        const filter = enforceBranchScope({}, user, branchId);
+        const items = await MenuRepository.findDeals(filter);
         return { items, results: items.length };
     }
 
-    static async getMenuItem(id: string) {
-        const item = await MenuRepository.findById(id);
+    static async getMenuItem(id: string, user: any, branchId?: string) {
+        const filter = enforceBranchScope({ _id: id }, user, branchId);
+        const item = await MenuRepository.findOne(filter);
         if (!item || !item.isAvailable) throw new AppError('Menu item not found.', 404);
         return item;
     }
 
-    static async createMenuItem(adminId: string, body: Record<string, unknown>, fileBuffer: Buffer) {
-        const branch = await MenuRepository.findRestaurantByOwner(adminId);
-        if (!branch) {
-            throw new AppError('No branch found for this admin. Please contact support.', 404);
+    static async createMenuItem(user: any, restaurantId: string | Types.ObjectId | undefined, body: Record<string, unknown>, fileBuffer: Buffer, branchId?: string) {
+        if (!restaurantId) {
+            throw new AppError('Restaurant context required.', 400);
+        }
+        if (!branchId) {
+            throw new AppError('Branch context required (x-branch-id header missing).', 400);
         }
 
         const uploadResult = await uploadImage(fileBuffer, 'restaurant/menu');
@@ -55,11 +65,17 @@ export class ProductService {
             try { body.tags = JSON.parse(body.tags as string); } catch { body.tags = []; }
         }
 
-        return MenuRepository.create({ ...body, image: uploadResult, branchId: branch._id });
+        return MenuRepository.create({
+            ...body,
+            image: uploadResult,
+            restaurantId: restaurantId,
+            branchId: new Types.ObjectId(branchId)
+        });
     }
 
-    static async updateMenuItem(id: string, body: Record<string, unknown>, fileBuffer?: Buffer) {
-        const item = await MenuRepository.findById(id);
+    static async updateMenuItem(id: string, body: Record<string, unknown>, fileBuffer?: Buffer, user?: any, branchId?: string) {
+        const filter = user ? enforceBranchScope({ _id: id }, user, branchId) : { _id: id };
+        const item = await MenuRepository.findOne(filter);
         if (!item) throw new AppError('Menu item not found.', 404);
 
         if (fileBuffer) {
@@ -70,8 +86,9 @@ export class ProductService {
         return MenuRepository.updateById(id, body);
     }
 
-    static async deleteMenuItem(id: string) {
-        const item = await MenuRepository.findById(id);
+    static async deleteMenuItem(id: string, user?: any, branchId?: string) {
+        const filter = user ? enforceBranchScope({ _id: id }, user, branchId) : { _id: id };
+        const item = await MenuRepository.findOne(filter);
         if (!item) throw new AppError('Menu item not found.', 404);
 
         if (item.image?.public_id) await deleteImage(item.image.public_id);

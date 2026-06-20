@@ -2,25 +2,30 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { orderService } from '../../services/orderService';
 import { Order } from '../../types';
 import { useAuth } from '../useAuth';
+import { useBranch } from '../../context/BranchContext';
 import toast from 'react-hot-toast';
 
 export const ORDER_QUERY_KEY = ['orders'];
 
 export const useOrdersQuery = (params?: Record<string, string | number>) => {
+  const { selectedBranchId } = useBranch();
   return useQuery<Order[]>({
-    queryKey: [...ORDER_QUERY_KEY, params],
-    queryFn: () => orderService.fetchAllOrders(params),
+    queryKey: [...ORDER_QUERY_KEY, params, selectedBranchId],
+    queryFn: () => orderService.fetchAllOrders({ ...params, branchId: selectedBranchId !== 'all' ? selectedBranchId : undefined }),
   });
 };
 
 /**
  * High-Performance Live Polling Hook
  * Only fetches 'Active' states, and pauses nicely when tab is hidden.
+ * Now includes branch context in query key for proper cache invalidation.
  */
 export const useLiveOrders = () => {
+  const { selectedBranchId } = useBranch();
+  
   return useQuery<Order[]>({
-    queryKey: [...ORDER_QUERY_KEY, 'live'],
-    queryFn: () => orderService.fetchAllOrders({ status: 'pending,preparing,ready' }),
+    queryKey: [...ORDER_QUERY_KEY, 'live', selectedBranchId],
+    queryFn: () => orderService.fetchAllOrders({ status: 'pending,preparing,ready', branchId: selectedBranchId !== 'all' ? selectedBranchId : undefined }),
     refetchInterval: 10000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
@@ -30,9 +35,11 @@ export const useLiveOrders = () => {
 };
 
 export const useOrderStats = () => {
+  const { selectedBranchId } = useBranch();
+  
   return useQuery<any>({
-    queryKey: [...ORDER_QUERY_KEY, 'stats'],
-    queryFn: () => orderService.fetchOrderStats(),
+    queryKey: [...ORDER_QUERY_KEY, 'stats', selectedBranchId],
+    queryFn: () => orderService.fetchOrderStats({ branchId: selectedBranchId !== 'all' ? selectedBranchId : undefined }),
     staleTime: 5 * 60 * 1000,
   });
 };

@@ -184,6 +184,7 @@ export interface IReservationSettings {
 
 export interface IBranch extends Document {
     _id: Types.ObjectId;
+    restaurantId: Types.ObjectId;
     name: string;
     description?: string;
     location: ILocation;
@@ -301,11 +302,19 @@ const reservationSettingsSchema = new Schema(
 
 const branchSchema = new Schema<IBranch>(
     {
+        restaurantId:{
+    type:Schema.Types.ObjectId,
+    ref:'Restaurant',
+    required:[
+        true,
+        'Restaurant is required'
+    ],
+    index:true
+        },
         name: {
             type: String,
             required: [true, 'Branch name is required'],
             trim: true,
-            unique: true,
             maxlength: [100, 'Name cannot exceed 100 characters'],
         },
         description: {
@@ -381,9 +390,9 @@ const branchSchema = new Schema<IBranch>(
     { timestamps: true },
 );
 
-branchSchema.index({ name: 1 });
+branchSchema.index({ restaurantId:1, name:1 });
 branchSchema.index({ 'location.city': 1 });
-branchSchema.index({ isActive: 1 });
-
+branchSchema.index({restaurantId:1, isActive: 1 });
+branchSchema.index({ restaurantId:1, _id:1 });
 const BranchModel = mongoose.model<IBranch>('Branch', branchSchema);
 export default BranchModel;

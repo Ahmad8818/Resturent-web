@@ -12,11 +12,12 @@ export interface IUser extends Document {
     name: string;
     email: string;
     password: string;
-    role: 'user' | 'admin' | 'manager' | 'kitchen' | 'chef' | 'delivery' | 'waiter';
+    role: 'user' | 'admin' | 'manager' | 'kitchen' | 'chef' | 'delivery' | 'waiter' | 'cleaner' | 'security' | 'other' | 'cashier';
     activeOrdersCount: number;
     maxCapacity: number;
     onDuty: boolean;
     isAvailable: boolean;
+    restaurantId?: Types.ObjectId;
     branchId?: Types.ObjectId;
     phone?: string;
     avatar?: {
@@ -35,7 +36,11 @@ export interface IUser extends Document {
     // 2FA Fields
     twoFactorSecret?: string; // TOTP secret (base32 encoded)
     twoFactorBackupCodes?: string[]; // Backup codes for account recovery
-    twoFactorEnabled: boolean; // Flag to enable/disable 2FA
+    twoFactorEnabled: boolean;
+    // RBAC & Staff Extensiblity
+    roleRef?: Types.ObjectId;
+    staffProfileId?: Types.ObjectId;
+    // Manager scope: determines if manager can access all branches or just assigned branch
     createdAt: Date;
     updatedAt: Date;
     comparePassword(candidatePassword: string): Promise<boolean>;
@@ -76,7 +81,7 @@ const userSchema = new Schema<IUser>(
         },
         role: {
             type: String,
-            enum: ['user', 'admin', 'manager', 'kitchen', 'chef', 'delivery', 'waiter'],
+            enum: ['user', 'admin', 'manager', 'kitchen', 'chef', 'delivery', 'waiter','cleaner' , 'security' , 'other' , 'cashier'],
             default: 'user',
         },
         activeOrdersCount: {
@@ -98,9 +103,12 @@ const userSchema = new Schema<IUser>(
         branchId: {
             type: Schema.Types.ObjectId,
             ref: 'Branch',
-            required: function(this: any) {
-                return this.role !== 'admin' && this.role !== 'user';
-            }
+            default: null
+        },
+        restaurantId: {
+            type: Schema.Types.ObjectId,
+            ref: 'Restaurant',
+            default: null
         },
         phone: {
             type: String,
@@ -162,6 +170,14 @@ const userSchema = new Schema<IUser>(
         twoFactorEnabled: {
             type: Boolean,
             default: false,
+        },
+        roleRef: {
+            type: Schema.Types.ObjectId,
+            ref: 'StaffRole',
+        },
+        staffProfileId: {
+            type: Schema.Types.ObjectId,
+            ref: 'StaffProfile',
         },
     },
     { timestamps: true },

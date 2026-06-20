@@ -102,9 +102,11 @@ export const createMenuItemSchema = z.object({
         .trim(),
     description: z
         .string()
-        .min(10, 'Description must be at least 10 characters')
+        .min(3, 'Description must be at least 3 characters')
         .max(500, 'Description must be less than 500 characters')
-        .trim(),
+        .trim()
+        .optional()
+        .or(z.literal('')),
     price: z.coerce.number().positive('Price must be greater than 0').max(9999.99, 'Price is too high'),
     category: mongoIdSchema,
     ingredients: z

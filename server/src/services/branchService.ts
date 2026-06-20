@@ -69,25 +69,30 @@ import BranchModel from '../models/Branch';
 import AppError from '../utils/AppError';
 
 export class BranchService {
-    static async getAllBranches() {
-        return await BranchModel.find({ isActive: true }).sort({ name: 1 });
+    static async getAllBranches(restaurantId: string) {
+        return await BranchModel.find({ restaurantId, isActive: true }).sort({ name: 1 });
     }
 
-    static async getBranchById(id: string) {
-        const branch = await BranchModel.findById(id);
+    static async getBranchById(id: string, restaurantId: string) {
+        const branch = await BranchModel.findOne({ _id: id, restaurantId });
         if (!branch) throw new AppError('Branch not found.', 404);
         return branch;
     }
 
     static async createBranch(body: any) {
-        if (body.name) {
-            const existingBranch = await BranchModel.findOne({ name: body.name });
+        const { restaurantId, name } = body;
+        
+        if (!restaurantId) throw new AppError('Restaurant ID is required.', 400);
+        
+        if (name) {
+            const existingBranch = await BranchModel.findOne({ restaurantId, name });
             if (existingBranch) {
-                throw new AppError(`Branch "${body.name}" already exists.`, 400);
+                throw new AppError(`Branch "${name}" already exists in this restaurant.`, 400);
             }
         }
 
         const branch = await BranchModel.create({
+            restaurantId,
             name: body.name,
             description: body.description,
             location: body.location,
@@ -111,13 +116,16 @@ export class BranchService {
         return branch;
     }
 
-    static async updateBranch(id: string, body: any) {
-        const existing = await BranchModel.findById(id);
+    static async updateBranch(id: string, body: any, restaurantId: string) {
+        const existing = await BranchModel.findOne({ _id: id, restaurantId });
         if (!existing) throw new AppError('Branch not found.', 404);
 
         const updatePayload: any = {
             ...body,
         };
+
+        // Prevent changing restaurantId after creation
+        delete updatePayload.restaurantId;
 
         if (body.reservationSettings) {
             updatePayload.reservationSettings = {
@@ -152,8 +160,8 @@ export class BranchService {
         return branch;
     }
 
-    static async deleteBranch(id: string) {
-        const branch = await BranchModel.findByIdAndDelete(id);
+    static async deleteBranch(id: string, restaurantId: string) {
+        const branch = await BranchModel.findOneAndDelete({ _id: id, restaurantId });
         if (!branch) throw new AppError('Branch not found.', 404);
         return null;
     }

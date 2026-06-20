@@ -4,7 +4,7 @@ export interface IAuditLog extends Document {
     action: string;
     performedBy: Types.ObjectId;
     branch: Types.ObjectId;
-    resourceType: 'ORDER' | 'INVENTORY' | 'PAYMENT' | 'USER';
+    resourceType: 'ORDER' | 'INVENTORY' | 'PAYMENT' | 'USER' | 'STAFF' | 'SHIFT' | 'ATTENDANCE' | 'PAYROLL' | 'LEAVE' | 'ROLE';
     resourceId: Types.ObjectId;
     details: {
         oldValue?: any;
@@ -34,7 +34,7 @@ const auditLogSchema = new Schema<IAuditLog>({
     },
     resourceType: {
         type: String,
-        enum: ['ORDER', 'INVENTORY', 'PAYMENT', 'USER'],
+        enum: ['ORDER', 'INVENTORY', 'PAYMENT', 'USER', 'STAFF', 'SHIFT', 'ATTENDANCE', 'PAYROLL', 'LEAVE', 'ROLE'],
         required: true
     },
     resourceId: {

@@ -570,6 +570,7 @@ export interface AddInventoryInput {
   quantity: number;
   minThreshold: number;
   costPerUnit: number;
+  restaurantId: string;
   branchId: string;
 }
 
@@ -633,7 +634,8 @@ export class InventoryService {
       quantity,
       minThreshold: normalizedThreshold,
       costPerUnit: normalizedCostPerUnit,
-      branchId: input.branchId,
+      restaurantId: this.toObjectId(input.restaurantId),
+      branchId: this.toObjectId(input.branchId),
     });
 
     ProductService.recalculateAvailabilityForIngredient(item._id.toString(), input.branchId).catch(console.error);

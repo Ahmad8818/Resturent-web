@@ -24,8 +24,8 @@ export const orderService = {
   },
 
   // Get order stats
-  fetchOrderStats: async (): Promise<OrderStats> => {
-    const response = await api.get<ApiResponse<OrderStats>>(`${ORDER_API}/stats`);
+  fetchOrderStats: async (params?: Record<string, string | number>): Promise<OrderStats> => {
+    const response = await api.get<ApiResponse<OrderStats>>(`${ORDER_API}/stats`, { params });
     return response.data.data;
   },
 

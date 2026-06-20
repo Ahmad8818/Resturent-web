@@ -12,11 +12,11 @@ import { createCategorySchema, updateCategorySchema, idParamSchema } from '../sc
 
 const router = Router();
 
-router.get('/', getAllCategories);
-router.get('/:id', validate(idParamSchema, ValidationSource.PARAMS), getCategory);
+router.get('/', protect, getAllCategories);
+router.get('/:id', protect, validate(idParamSchema, ValidationSource.PARAMS), getCategory);
 
-router.post('/', protect, restrictTo('admin'), upload.single('image'), validate(createCategorySchema), createCategory);
-router.patch('/:id', protect, restrictTo('admin'), upload.single('image'), validate(idParamSchema, ValidationSource.PARAMS), validate(updateCategorySchema), updateCategory);
-router.delete('/:id', protect, restrictTo('admin'), validate(idParamSchema, ValidationSource.PARAMS), deleteCategory);
+router.post('/', protect, restrictTo('admin', 'manager'), upload.single('image'), validate(createCategorySchema), createCategory);
+router.patch('/:id', protect, restrictTo('admin', 'manager'), upload.single('image'), validate(idParamSchema, ValidationSource.PARAMS), validate(updateCategorySchema), updateCategory);
+router.delete('/:id', protect, restrictTo('admin', 'manager'), validate(idParamSchema, ValidationSource.PARAMS), deleteCategory);
 
 export default router;

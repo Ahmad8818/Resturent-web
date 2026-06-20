@@ -50,10 +50,15 @@ export class MenuRepository {
             .lean<IMenuItem[]>();
     }
 
+    /** Find a single item with filter. */
+    static async findOne(filter: Record<string, unknown> = {}): Promise<IMenuItem | null> {
+        return MenuItemModel.findOne(filter).populate('category', 'name image').lean<IMenuItem>();
+    }
+
     /** Featured available items. */
-    static async findFeatured(): Promise<IMenuItem[]> {
+    static async findFeatured(filter: Record<string, unknown> = {}): Promise<IMenuItem[]> {
         return MenuItemModel
-            .find({ isAvailable: true, featured: true })
+            .find({ isAvailable: true, featured: true, ...filter })
             .populate('category', 'name')
             .sort({ averageRating: -1 })
             .limit(10)
@@ -61,9 +66,9 @@ export class MenuRepository {
     }
 
     /** Deal items. */
-    static async findDeals(): Promise<IMenuItem[]> {
+    static async findDeals(filter: Record<string, unknown> = {}): Promise<IMenuItem[]> {
         return MenuItemModel
-            .find({ isAvailable: true, isDeal: true })
+            .find({ isAvailable: true, isDeal: true, ...filter })
             .populate('category', 'name')
             .sort({ createdAt: -1 })
             .limit(10)
@@ -96,10 +101,7 @@ export class MenuRepository {
     }
 
     /** Count of all available items. */
-    static async countAvailable(): Promise<number> {
-        return MenuItemModel.countDocuments({ isAvailable: true });
+    static async countAvailable(filter: Record<string, unknown> = {}): Promise<number> {
+        return MenuItemModel.countDocuments({ isAvailable: true, ...filter });
     }
 }
-
-
-

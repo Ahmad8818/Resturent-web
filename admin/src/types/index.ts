@@ -15,7 +15,7 @@ export interface ApiError {
   stack?: string;
 }
 
-export type ViewState = 'dashboard' | 'orders' | 'products' | 'categories' | 'bookings' | 'booking-management' | 'branches' | 'chefs' | 'customers' | 'reviews' | 'analytics' | 'settings' | 'kitchen' | 'waiter' | 'delivery' | 'staff' | 'inventory' | 'recipes' | 'stock-logs' | 'reservations' | 'coupons' | 'loyalty' | 'refunds' | 'reports';
+export type ViewState = 'dashboard' | 'orders' | 'products' | 'categories' | 'bookings' | 'booking-management' | 'branches' | 'chefs' | 'customers' | 'reviews' | 'analytics' | 'settings' | 'kitchen' | 'waiter' | 'delivery' | 'staff' | 'inventory' | 'recipes' | 'stock-logs' | 'reservations' | 'coupons' | 'loyalty' | 'refunds' | 'reports' | 'shifts' | 'attendance' | 'leaves' | 'payroll';
 
 export type OrderStatus = 'CREATED' | 'CONFIRMED' | 'PREPARING' | 'READY' | 'SERVED' | 'PICKED_UP' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'COMPLETED' | 'CANCELLED';
 export type PaymentStatus = 'pending' | 'completed' | 'failed';
@@ -330,18 +330,39 @@ export type AuthResponse = ApiResponse<AuthResponseData>;
 
 // ==================== Inventory & Recipe Types ====================
 
+export type BatchStatus = 'ACTIVE' | 'DEPLETED' | 'EXPIRED';
+
+export interface IStockBatch {
+  _id: string;
+  quantity: number;
+  remainingQty: number;
+  costPrice: number;
+  supplier?: string;
+  invoiceId?: string;
+  expiryDate?: string;
+  status: BatchStatus;
+  isDeleted?: boolean;
+  createdAt: string;
+}
+
 export interface IInventoryItem {
   _id: string;
   name: string;
   sku: string;
+  unit: 'g' | 'ml' | 'piece' | 'kg' | 'l';
   quantity: number;
-  unit: string;
+  reservedQuantity: number;
+  availableQuantity: number;
   minThreshold: number;
   costPerUnit: number;
   branchId: string;
   isActive: boolean;
-  createdAt: string;
-  updatedAt: string;
+  lastRestockedAt: string;
+  stockBatches: IStockBatch[];
+  totalStock?: number;
+  createdAt?: string;
+  updatedAt?: string;
+  expiringBatches?: IStockBatch[];
 }
 
 export interface IRecipeIngredient {

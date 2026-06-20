@@ -1,10 +1,10 @@
 import { Request, Response, NextFunction, RequestHandler } from 'express';
 
-type AsyncFn = (req: Request, res: Response, next: NextFunction) => Promise<void | Response>;
+type AsyncFn<T extends Request = Request> = (req: T, res: Response, next: NextFunction) => Promise<void | Response>;
 
-const asyncHandler = (fn: AsyncFn): RequestHandler => {
+export const asyncHandler = <T extends Request = Request>(fn: AsyncFn<T>): any => {
     return (req: Request, res: Response, next: NextFunction) => {
-        Promise.resolve(fn(req, res, next)).catch(next);
+        Promise.resolve(fn(req as T, res, next)).catch(next);
     };
 };
 

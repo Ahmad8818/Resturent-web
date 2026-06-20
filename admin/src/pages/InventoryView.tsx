@@ -18,11 +18,11 @@ import { GlassCard } from '../components/ui/Cards';
 import { Modal } from '../components/Modal';
 import { FormField } from '../components/FormField';
 import { Alert } from '../components/Alert';
+import { useInventory } from '../hooks/inventory';
 import inventoryService, {
   AddInventoryItemInput,
-  IInventoryItem,
-  IStockBatch,
 } from '../services/inventoryService';
+import { IInventoryItem, IStockBatch } from '../types';
 import toast from 'react-hot-toast';
 
 type InventoryRow = IInventoryItem & {
@@ -86,14 +86,15 @@ const getVisibleBatches = (batches: IStockBatch[] = [], filter: BatchFilter) => 
 };
 
 export const InventoryView = () => {
-  const [items, setItems] = useState<InventoryRow[]>([]);
   const [expiringItems, setExpiringItems] = useState<InventoryRow[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [isExpiringLoading, setIsExpiringLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
   const [batchFilter, setBatchFilter] = useState<BatchFilter>('ACTIVE');
+
+  // Fetch inventory using hook
+  const { data: items = [], isLoading, error: hookError, refetch: refetchInventory } = useInventory();
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isRestockModalOpen, setIsRestockModalOpen] = useState(false);
@@ -123,17 +124,7 @@ export const InventoryView = () => {
   const [isSaving, setIsSaving] = useState(false);
 
   const fetchInventory = async () => {
-    try {
-      setIsLoading(true);
-      setError(null);
-      const data = await inventoryService.getInventoryItems();
-      setItems(data as InventoryRow[]);
-    } catch (err: any) {
-      console.error(err);
-      setError(err?.response?.data?.message || 'Failed to fetch inventory items.');
-    } finally {
-      setIsLoading(false);
-    }
+    await refetchInventory();
   };
 
   const fetchExpiring = async () => {
@@ -149,7 +140,6 @@ export const InventoryView = () => {
   };
 
   useEffect(() => {
-    fetchInventory();
     fetchExpiring();
   }, []);
 

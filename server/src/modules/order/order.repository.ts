@@ -9,6 +9,7 @@ export type { IOrder };
 // ─── Input shapes accepted by the repository ─────────────────────────────────
 export interface CreateOrderData {
     user?: string;
+    restaurantId: string;
     branchId: string;
     orderCode: string;
     items: IOrder['items'];
@@ -50,6 +51,7 @@ export class OrderRepository {
             [
                 {
                     user: data.user ?? undefined,
+                    restaurantId: data.restaurantId,
                     branchId: data.branchId,
                     orderCode: data.orderCode,
                     items: data.items,

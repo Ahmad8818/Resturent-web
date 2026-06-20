@@ -15,12 +15,18 @@ import { CategoriesView } from './pages/CategoriesView';
 import { BookingsView } from './pages/BookingsView';
 import { BookingManagementView } from './pages/BookingManagementView';
 import { BranchesView } from './pages/BranchesView';
+import { RestaurantManagementView } from './pages/RestaurantManagementView';
 import { CustomersView } from './pages/CustomersView';
 import { ReviewsView } from './pages/ReviewsView';
 import { KitchenView } from './pages/KitchenView';
 import { WaiterView } from './pages/WaiterView';
 import { DeliveryView } from './pages/DeliveryView';
 import { StaffManagementView } from './pages/StaffManagementView';
+import { ShiftManagementView } from './pages/ShiftManagementView';
+import { AttendanceView } from './pages/AttendanceView';
+import { LeaveManagementView } from './pages/LeaveManagementView';
+import { PayrollView } from './pages/PayrollView';
+import { ManagerPortal } from './pages/ManagerPortal';
 import { GenericConstructionView } from './pages/PlaceholderViews';
 import { InventoryView } from './pages/InventoryView';
 import { RecipesView } from './pages/RecipesView';
@@ -47,8 +53,9 @@ const RoleBasedRedirect = () => {
   if (!isAuthenticated || !user) return <Navigate to="/login" replace />;
 
   switch (user.role) {
-    case 'admin':
     case 'manager':
+      return <Navigate to="/admin/manager-portal" replace />;
+    case 'admin':
       return <Navigate to="/admin/dashboard" replace />;
     case 'kitchen':
       return <Navigate to="/admin/kitchen" replace />;
@@ -118,70 +125,81 @@ const DashboardLayout = () => {
   );
 };
 
+import { BranchProvider } from './context/BranchContext';
+
 export default function App() {
   return (
     <>
       <Toaster />
       <Router>
         <AuthProvider>
-          <Routes>
-            {/* Public Auth Routes */}
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/signup" element={<SignupPage />} />
-            <Route path="/verify-email" element={<VerifyEmailPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-            <Route path="/reset-password" element={<ResetPasswordPage />} />
-            <Route path="/unauthorized" element={<UnauthorizedPage />} />
+          <BranchProvider>
+            <Routes>
+              {/* Public Auth Routes */}
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/signup" element={<SignupPage />} />
+              <Route path="/verify-email" element={<VerifyEmailPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="/unauthorized" element={<UnauthorizedPage />} />
 
-            {/* Smart Root Redirect */}
-            <Route path="/" element={<RoleBasedRedirect />} />
+              {/* Smart Root Redirect */}
+              <Route path="/" element={<RoleBasedRedirect />} />
 
-            <Route path="/admin" element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
-              {/* Admins & Managers */}
-              <Route path="dashboard" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><DashboardView /></ProtectedRoute>} />
-              <Route path="products" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><ProductsView /></ProtectedRoute>} />
-              <Route path="categories" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><CategoriesView /></ProtectedRoute>} />
-              <Route path="bookings" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><BookingsView /></ProtectedRoute>} />
-              <Route path="booking-management" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><BookingManagementView /></ProtectedRoute>} />
-              <Route path="staff" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><StaffManagementView /></ProtectedRoute>} />
-              <Route path="inventory" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><InventoryView /></ProtectedRoute>} />
-              <Route path="recipes" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><RecipesView /></ProtectedRoute>} />
-              <Route path="stock-logs" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><StockLogsView /></ProtectedRoute>} />
-              <Route path="reservations" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><ReservationsView /></ProtectedRoute>} />
-              <Route path="coupons" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><CouponsView /></ProtectedRoute>} />
-              <Route path="loyalty" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><LoyaltyView /></ProtectedRoute>} />
-              <Route path="refunds" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><RefundsView /></ProtectedRoute>} />
-              <Route path="reports" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><ReportsView /></ProtectedRoute>} />
+              <Route path="/admin" element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
+                {/* Manager Portal (Consolidated view) */}
+                <Route path="manager-portal" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><ManagerPortal /></ProtectedRoute>} />
 
-              {/* Admin Only */}
-              <Route path="branches" element={<ProtectedRoute allowedRoles={['admin']}><BranchesView /></ProtectedRoute>} />
-              <Route path="tables" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><TablesView /> </ProtectedRoute>}
-/>
-              <Route path="customers" element={<ProtectedRoute allowedRoles={['admin']}><CustomersView /></ProtectedRoute>} />
-              <Route path="reviews" element={<ProtectedRoute allowedRoles={['admin']}><ReviewsView /></ProtectedRoute>} />
-              <Route path="chefs" element={<ProtectedRoute allowedRoles={['admin']}><ChefsView /></ProtectedRoute>} />
-              <Route path="analytics" element={<ProtectedRoute allowedRoles={['admin']}><AnalyticsView /></ProtectedRoute>} />
-              <Route path="settings" element={<ProtectedRoute allowedRoles={['admin']}><GenericConstructionView title="Settings" icon={Settings} description="Configure restaurant hours, payment gateways, tax rates, and administrative roles." /></ProtectedRoute>} />
+                {/* Admins & Managers */}
+                <Route path="dashboard" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><DashboardView /></ProtectedRoute>} />
+                <Route path="products" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><ProductsView /></ProtectedRoute>} />
+                <Route path="categories" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><CategoriesView /></ProtectedRoute>} />
+                <Route path="bookings" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><BookingsView /></ProtectedRoute>} />
+                <Route path="booking-management" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><BookingManagementView /></ProtectedRoute>} />
+                <Route path="staff" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><StaffManagementView /></ProtectedRoute>} />
+                <Route path="shifts" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><ShiftManagementView /></ProtectedRoute>} />
+                <Route path="attendance" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><AttendanceView /></ProtectedRoute>} />
+                <Route path="leaves" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><LeaveManagementView /></ProtectedRoute>} />
+                <Route path="payroll" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><PayrollView /></ProtectedRoute>} />
+                <Route path="inventory" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><InventoryView /></ProtectedRoute>} />
+                <Route path="recipes" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><RecipesView /></ProtectedRoute>} />
+                <Route path="stock-logs" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><StockLogsView /></ProtectedRoute>} />
+                <Route path="reservations" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><ReservationsView /></ProtectedRoute>} />
+                <Route path="coupons" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><CouponsView /></ProtectedRoute>} />
+                <Route path="loyalty" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><LoyaltyView /></ProtectedRoute>} />
+                <Route path="refunds" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><RefundsView /></ProtectedRoute>} />
+                <Route path="reports" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><ReportsView /></ProtectedRoute>} />
 
-              {/* Shared with Staff */}
-              <Route path="orders" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'kitchen', 'waiter']}><OrdersView /></ProtectedRoute>} />
-              <Route path="kitchen" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'kitchen']}><KitchenView /></ProtectedRoute>} />
-              <Route path="waiter" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'waiter']}><WaiterView /></ProtectedRoute>} />
-              <Route path="delivery" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'delivery']}><DeliveryView /></ProtectedRoute>} />
-            </Route>
+                {/* Admin Only */}
+                <Route path="restaurants" element={<ProtectedRoute allowedRoles={['admin']}><RestaurantManagementView /></ProtectedRoute>} />
+                <Route path="branches" element={<ProtectedRoute allowedRoles={['admin']}><BranchesView /></ProtectedRoute>} />
+                <Route path="tables" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><TablesView /> </ProtectedRoute>} />
+                <Route path="customers" element={<ProtectedRoute allowedRoles={['admin']}><CustomersView /></ProtectedRoute>} />
+                <Route path="reviews" element={<ProtectedRoute allowedRoles={['admin']}><ReviewsView /></ProtectedRoute>} />
+                <Route path="chefs" element={<ProtectedRoute allowedRoles={['admin']}><ChefsView /></ProtectedRoute>} />
+                <Route path="analytics" element={<ProtectedRoute allowedRoles={['admin']}><AnalyticsView /></ProtectedRoute>} />
+                <Route path="settings" element={<ProtectedRoute allowedRoles={['admin']}><GenericConstructionView title="Settings" icon={Settings} description="Configure restaurant hours, payment gateways, tax rates, and administrative roles." /></ProtectedRoute>} />
 
-            <Route
-              path="/account"
-              element={
-                <ProtectedRoute>
-                  <AccountPage />
-                </ProtectedRoute>
-              }
-            />
+                {/* Shared with Staff */}
+                <Route path="orders" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'kitchen', 'waiter']}><OrdersView /></ProtectedRoute>} />
+                <Route path="kitchen" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'kitchen']}><KitchenView /></ProtectedRoute>} />
+                <Route path="waiter" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'waiter']}><WaiterView /></ProtectedRoute>} />
+                <Route path="delivery" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'delivery']}><DeliveryView /></ProtectedRoute>} />
+              </Route>
 
-            {/* Catch all - redirect to smart redirector */}
-            <Route path="*" element={<RoleBasedRedirect />} />
-          </Routes>
+              <Route
+                path="/account"
+                element={
+                  <ProtectedRoute>
+                    <AccountPage />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Catch all - redirect to smart redirector */}
+              <Route path="*" element={<RoleBasedRedirect />} />
+            </Routes>
+          </BranchProvider>
         </AuthProvider>
       </Router>
     </>

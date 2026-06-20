@@ -2,14 +2,23 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { menuService } from '../../services/menuService';
 import { IMenuItem } from '../../types';
 import { useAuth } from '../useAuth';
+import { useBranch } from '../../context/BranchContext';
 import toast from 'react-hot-toast';
 
 export const MENU_QUERY_KEY = ['menu'];
 
 export const useMenuQuery = (params?: Record<string, string>) => {
+  const { selectedBranchId } = useBranch();
+  
   return useQuery<IMenuItem[]>({
-    queryKey: [...MENU_QUERY_KEY, params],
-    queryFn: () => menuService.getAllMenuItems(params),
+    queryKey: [...MENU_QUERY_KEY, params, selectedBranchId],
+    queryFn: () => {
+      const queryParams: Record<string, string | number | undefined> = { ...params };
+      if (selectedBranchId && selectedBranchId !== 'all') {
+        queryParams.branchId = selectedBranchId;
+      }
+      return menuService.getAllMenuItems(queryParams);
+    },
   });
 };
 
