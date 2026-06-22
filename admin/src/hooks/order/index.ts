@@ -20,17 +20,47 @@ export const useOrdersQuery = (params?: Record<string, string | number>) => {
  * Only fetches 'Active' states, and pauses nicely when tab is hidden.
  * Now includes branch context in query key for proper cache invalidation.
  */
+// export const useLiveOrders = () => {
+//   const { selectedBranchId } = useBranch();
+  
+//   return useQuery<Order[]>({
+//     queryKey: [...ORDER_QUERY_KEY, 'live', selectedBranchId],
+//     queryFn: () => orderService.fetchAllOrders({ status: 'pending,preparing,ready', branchId: selectedBranchId !== 'all' ? selectedBranchId : undefined }),
+//     refetchInterval: 10000,
+//     refetchIntervalInBackground: false,
+//     refetchOnWindowFocus: true,
+//     refetchOnMount: 'always',   // Always refetch when component mounts — prevents stale chef onDuty status
+//     staleTime: 0,               // Treat cached data as immediately stale
+//   });
+// };
+
 export const useLiveOrders = () => {
   const { selectedBranchId } = useBranch();
-  
+
   return useQuery<Order[]>({
     queryKey: [...ORDER_QUERY_KEY, 'live', selectedBranchId],
-    queryFn: () => orderService.fetchAllOrders({ status: 'pending,preparing,ready', branchId: selectedBranchId !== 'all' ? selectedBranchId : undefined }),
-    refetchInterval: 10000,
+
+    queryFn: () =>
+      orderService.fetchAllOrders({
+        status: 'pending,preparing,ready',
+        branchId: selectedBranchId !== 'all'
+          ? selectedBranchId
+          : undefined,
+      }),
+
+    // refresh every 20 seconds
+    refetchInterval: 20000,
+
+    // stop polling when tab is hidden
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: true,
-    refetchOnMount: 'always',   // Always refetch when component mounts — prevents stale chef onDuty status
-    staleTime: 0,               // Treat cached data as immediately stale
+
+    // don't hammer API when switching tabs
+    refetchOnWindowFocus: false,
+
+    // only fetch when no cache
+    refetchOnMount: false,
+
+    staleTime: 10000,
   });
 };
 

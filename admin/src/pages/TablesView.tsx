@@ -22,6 +22,7 @@ import toast from 'react-hot-toast';
 import api from '../config/api';
 import { tableService } from '../services/tableService';
 import { ITable, TableType } from '../types';
+import { useAuth } from '../context/AuthContext';
 
 type BranchItem = {
   _id: string;
@@ -37,9 +38,10 @@ type BranchItem = {
 
 type LiveTable = ITable & {
   branchId?: string | { _id: string; name: string; location?: { city?: string } };
-  liveStatus?: 'available' | 'booked';
+  liveStatus?: 'available' | 'booked' | 'reserved' | 'occupied' | 'no_show';
   bookingCount?: number;
   bookings?: Array<{ time: string; name: string }>;
+  status?: 'available' | 'reserved' | 'occupied' | 'no_show';
 };
 
 type TableFormState = {
@@ -52,11 +54,20 @@ type TableFormState = {
 
 const TABLE_TYPES: TableType[] = ['couple', 'friends', 'family', 'business'];
 
-const getBranchIdValue = (table: LiveTable) => {
-  if (!table.branchId) return '';
-  if (typeof table.branchId === 'string') return table.branchId;
-  return table.branchId._id;
+const resolveBranchId = (value: unknown): string => {
+  if (!value) return '';
+  if (typeof value === 'string') return value;
+
+  if (typeof value === 'object' && value !== null) {
+    const obj = value as { _id?: unknown; id?: unknown };
+    if (typeof obj._id === 'string') return obj._id;
+    if (typeof obj.id === 'string') return obj.id;
+  }
+
+  return '';
 };
+
+const getBranchIdValue = (table: LiveTable) => resolveBranchId(table.branchId);
 
 const getBranchName = (table: LiveTable) => {
   if (!table.branchId) return 'Unknown Branch';
@@ -74,10 +85,20 @@ const getStatusPill = (isActive: boolean) =>
     ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
     : 'bg-slate-500/10 text-slate-400 border-slate-500/20';
 
-const getLiveStatusPill = (status?: 'available' | 'booked') =>
-  status === 'booked'
-    ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-    : 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20';
+const getLiveStatusPill = (
+  status?: 'available' | 'booked' | 'reserved' | 'occupied' | 'no_show',
+) => {
+  if (status === 'booked' || status === 'occupied') {
+    return 'bg-rose-500/10 text-rose-400 border-rose-500/20';
+  }
+  if (status === 'reserved') {
+    return 'bg-amber-500/10 text-amber-400 border-amber-500/20';
+  }
+  if (status === 'no_show') {
+    return 'bg-fuchsia-500/10 text-fuchsia-400 border-fuchsia-500/20';
+  }
+  return 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20';
+};
 
 const emptyForm = (defaultBranchId = ''): TableFormState => ({
   tableNumber: '',
@@ -89,68 +110,114 @@ const emptyForm = (defaultBranchId = ''): TableFormState => ({
 
 export const TablesView = () => {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBranchId, setSelectedBranchId] = useState<'all' | string>('all');
   const [selectedType, setSelectedType] = useState<'all' | TableType>('all');
   const [activeFilter, setActiveFilter] = useState<'all' | 'active' | 'inactive'>('all');
-  const [liveFilter, setLiveFilter] = useState<'all' | 'available' | 'booked'>('all');
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [liveFilter, setLiveFilter] = useState<
+    'all' | 'available' | 'booked' | 'reserved' | 'occupied' | 'no_show'
+  >('all');
+  const [selectedDate, setSelectedDate] = useState(
+    () => new Date().toISOString().split('T')[0],
+  );
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTable, setEditingTable] = useState<LiveTable | null>(null);
   const [form, setForm] = useState<TableFormState>(emptyForm());
 
-  const fetchBranches = async (): Promise<BranchItem[]> => {
-    const response = await api.get('/branches');
-    return response.data?.data || [];
-  };
+  const storedUser = useMemo(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = localStorage.getItem('currentUser');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }, []);
 
-  const fetchAllTables = async (): Promise<LiveTable[]> => {
-    return (await tableService.getAllTables()) as LiveTable[];
-  };
+  const effectiveUser = user ?? storedUser;
+  const isManager = String(effectiveUser?.role || '').toLowerCase() === 'manager';
 
-  const fetchStatusSnapshot = async (date: string): Promise<LiveTable[]> => {
-    return (await tableService.getTablesWithStatus(date)) as LiveTable[];
-  };
-
-  const {
-    data: branches = [],
-    isLoading: isBranchesLoading,
-  } = useQuery({
+  const fetchedBranches = useQuery({
     queryKey: ['branches'],
-    queryFn: fetchBranches,
+    queryFn: async (): Promise<BranchItem[]> => {
+      const response = await api.get('/branches');
+      return response.data?.data || [];
+    },
   });
 
-  const {
-    data: allTables = [],
-    isLoading: isTablesLoading,
-  } = useQuery({
-    queryKey: ['tables', 'all'],
-    queryFn: fetchAllTables,
-  });
+  const branches = fetchedBranches.data || [];
+  const isBranchesLoading = fetchedBranches.isLoading;
 
-  const {
-    data: liveSnapshot = [],
-    isLoading: isSnapshotLoading,
-  } = useQuery({
-    queryKey: ['tables', 'status', selectedDate],
-    queryFn: () => fetchStatusSnapshot(selectedDate),
-    refetchInterval: 3 * 60 * 1000,
-  });
+  const managerBranchId = useMemo(() => {
+    if (!isManager) return '';
+    return resolveBranchId(
+      effectiveUser?.branchId ??
+        effectiveUser?.branch ??
+        effectiveUser?.assignedBranch ??
+        effectiveUser?.branchInfo,
+    );
+  }, [effectiveUser, isManager]);
+
+  const resolvedManagerBranchId = useMemo(() => {
+    if (!isManager) return '';
+    return managerBranchId || branches[0]?._id || '';
+  }, [isManager, managerBranchId, branches]);
 
   useEffect(() => {
-    if (!form.branchId && branches.length > 0) {
-      setForm((prev) => ({ ...prev, branchId: branches[0]._id }));
+    if (isManager && resolvedManagerBranchId) {
+      setSelectedBranchId(resolvedManagerBranchId);
+      setForm((prev) => ({ ...prev, branchId: resolvedManagerBranchId }));
     }
-  }, [branches, form.branchId]);
+  }, [isManager, resolvedManagerBranchId]);
+
+  const branchScopeId =
+    isManager
+      ? resolvedManagerBranchId || undefined
+      : selectedBranchId === 'all'
+        ? undefined
+        : selectedBranchId;
+
+  const canLoadTables = Boolean(effectiveUser) && (!isManager || Boolean(resolvedManagerBranchId));
+
+  const { data: allTables = [], isLoading: isTablesLoading } = useQuery({
+    queryKey: ['tables', 'all', branchScopeId ?? 'all'],
+    queryFn: () => tableService.getAllTables(branchScopeId),
+    enabled: canLoadTables,
+  });
+
+  const { data: liveSnapshot = [], isLoading: isSnapshotLoading } = useQuery({
+    queryKey: ['tables', 'status', selectedDate, branchScopeId ?? 'all'],
+    queryFn: () => tableService.getTablesWithStatus(selectedDate, branchScopeId),
+    refetchInterval: 3 * 60 * 1000,
+    enabled: canLoadTables,
+  });
+
+  const defaultBranchId = useMemo(() => {
+    if (isManager) return resolvedManagerBranchId || '';
+    return branches[0]?._id || '';
+  }, [branches, isManager, resolvedManagerBranchId]);
+
+  useEffect(() => {
+    if (!form.branchId && defaultBranchId) {
+      setForm((prev) => ({ ...prev, branchId: defaultBranchId }));
+    }
+  }, [defaultBranchId, form.branchId]);
 
   const liveStatusMap = useMemo(() => {
     return new Map(
-      liveSnapshot.map((table) => [
+      liveSnapshot.map((table: any) => [
         table._id,
         {
-          liveStatus: table.status as 'available' | 'booked' | undefined,
+          liveStatus: (table.status || table.liveStatus) as
+            | 'available'
+            | 'booked'
+            | 'reserved'
+            | 'occupied'
+            | 'no_show'
+            | undefined,
           bookingCount: table.bookings?.length || 0,
         },
       ]),
@@ -165,25 +232,42 @@ export const TablesView = () => {
         const live = liveStatusMap.get(table._id);
         return {
           ...table,
-          liveStatus: live?.liveStatus,
+          liveStatus: live?.liveStatus ,
           bookingCount: live?.bookingCount || 0,
         };
       });
   }, [allTables, liveStatusMap]);
 
+  const branchesToDisplay = useMemo(() => {
+    if (isManager && resolvedManagerBranchId) {
+      return branches.filter((branch) => String(branch._id) === String(resolvedManagerBranchId));
+    }
+    return branches;
+  }, [branches, isManager, resolvedManagerBranchId]);
+
+  const visibleBranchTables = useMemo(() => {
+    if (isManager) {
+      if (!resolvedManagerBranchId) return [];
+      return mergedTables.filter(
+        (table) => String(getBranchIdValue(table)) === String(resolvedManagerBranchId),
+      );
+    }
+
+    if (selectedBranchId === 'all') return mergedTables;
+
+    return mergedTables.filter(
+      (table) => String(getBranchIdValue(table)) === String(selectedBranchId),
+    );
+  }, [mergedTables, selectedBranchId, isManager, resolvedManagerBranchId]);
+
   const filteredTables = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
-    return mergedTables.filter((table) => {
-      const branchId = getBranchIdValue(table);
+    return visibleBranchTables.filter((table) => {
       const branchName = getBranchName(table).toLowerCase();
       const branchCity = getBranchCity(table).toLowerCase();
 
-      const matchesBranch =
-        selectedBranchId === 'all' || branchId === selectedBranchId;
-
-      const matchesType =
-        selectedType === 'all' || table.type === selectedType;
+      const matchesType = selectedType === 'all' || table.type === selectedType;
 
       const matchesActive =
         activeFilter === 'all'
@@ -192,10 +276,8 @@ export const TablesView = () => {
             ? table.isActive
             : !table.isActive;
 
-      const matchesLive =
-        liveFilter === 'all'
-          ? true
-          : (table.liveStatus || 'available') === liveFilter;
+      const currentLiveStatus = table.liveStatus || 'available';
+      const matchesLive = liveFilter === 'all' ? true : currentLiveStatus === liveFilter;
 
       const matchesSearch =
         query === '' ||
@@ -205,31 +287,21 @@ export const TablesView = () => {
         branchName.includes(query) ||
         branchCity.includes(query);
 
-      return (
-        matchesBranch &&
-        matchesType &&
-        matchesActive &&
-        matchesLive &&
-        matchesSearch
-      );
+      return matchesType && matchesActive && matchesLive && matchesSearch;
     });
-  }, [mergedTables, searchQuery, selectedBranchId, selectedType, activeFilter, liveFilter]);
-
-  const visibleBranchTables = useMemo(() => {
-    if (selectedBranchId === 'all') return mergedTables;
-    return mergedTables.filter((table) => getBranchIdValue(table) === selectedBranchId);
-  }, [mergedTables, selectedBranchId]);
-
-  const selectedBranch = useMemo(() => {
-    if (selectedBranchId === 'all') return null;
-    return branches.find((branch) => branch._id === selectedBranchId) || null;
-  }, [branches, selectedBranchId]);
+  }, [visibleBranchTables, searchQuery, selectedType, activeFilter, liveFilter]);
 
   const branchStats = useMemo(() => {
-    return branches.map((branch) => {
-      const branchTables = mergedTables.filter((table) => getBranchIdValue(table) === branch._id);
+    return branchesToDisplay.map((branch) => {
+      const branchTables = mergedTables.filter(
+        (table) => String(getBranchIdValue(table)) === String(branch._id),
+      );
       const activeTables = branchTables.filter((table) => table.isActive);
-      const bookedTables = branchTables.filter((table) => table.liveStatus === 'booked');
+      const bookedTables = branchTables.filter(
+        (table) =>
+          (table.liveStatus || 'available') === 'booked' ||
+          (table.liveStatus || 'available') === 'occupied',
+      );
 
       const usedCapacity = activeTables.reduce((sum, table) => sum + (table.capacity || 0), 0);
       const totalCapacity = branch.totalCapacity || 0;
@@ -242,27 +314,34 @@ export const TablesView = () => {
         usedCapacity,
         totalCapacity,
         utilization:
-          totalCapacity > 0 ? Math.min(100, Math.round((usedCapacity / totalCapacity) * 100)) : 0,
+          totalCapacity > 0
+            ? Math.min(100, Math.round((usedCapacity / totalCapacity) * 100))
+            : 0,
       };
     });
-  }, [branches, mergedTables]);
+  }, [branchesToDisplay, mergedTables]);
 
   const overallStats = useMemo(() => {
-    const source = selectedBranchId === 'all' ? mergedTables : visibleBranchTables;
+    const source =
+      isManager
+        ? visibleBranchTables
+        : selectedBranchId === 'all'
+          ? mergedTables
+          : visibleBranchTables;
 
     return {
       total: source.length,
       active: source.filter((t) => t.isActive).length,
       inactive: source.filter((t) => !t.isActive).length,
-      booked: source.filter((t) => t.liveStatus === 'booked').length,
+      booked: source.filter(
+        (t) =>
+          (t.liveStatus || 'available') === 'booked' ||
+          (t.liveStatus || 'available') === 'occupied',
+      ).length,
       available: source.filter((t) => (t.liveStatus || 'available') === 'available').length,
       seats: source.reduce((sum, table) => sum + (table.capacity || 0), 0),
     };
-  }, [mergedTables, selectedBranchId, visibleBranchTables]);
-
-  const defaultBranchId = useMemo(() => {
-    return branches[0]?._id || '';
-  }, [branches]);
+  }, [mergedTables, selectedBranchId, visibleBranchTables, isManager]);
 
   const closeModal = () => {
     setIsModalOpen(false);
@@ -271,8 +350,21 @@ export const TablesView = () => {
   };
 
   const openCreateModal = () => {
+    const branchIdToUse = isManager ? resolvedManagerBranchId : defaultBranchId;
+
+    if (!branchIdToUse) {
+      toast.error('Please choose branch first');
+      return;
+    }
+
     setEditingTable(null);
-    setForm(emptyForm(selectedBranchId === 'all' ? defaultBranchId : selectedBranchId));
+    setForm({
+      tableNumber: '',
+      capacity: '',
+      type: 'friends',
+      branchId: branchIdToUse,
+      isActive: true,
+    });
     setIsModalOpen(true);
   };
 
@@ -290,11 +382,13 @@ export const TablesView = () => {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
+      const branchIdToUse = isManager ? resolvedManagerBranchId : form.branchId;
+
       const payload = {
         tableNumber: Number(form.tableNumber),
         capacity: Number(form.capacity),
         type: form.type,
-        branchId: form.branchId,
+        branchId: branchIdToUse,
         isActive: form.isActive,
       };
 
@@ -307,7 +401,7 @@ export const TablesView = () => {
       }
 
       if (!payload.branchId) {
-        throw new Error('Please select a branch');
+        throw new Error('Please choose branch first');
       }
 
       if (editingTable) {
@@ -318,7 +412,10 @@ export const TablesView = () => {
     },
     onSuccess: async (response: any) => {
       await queryClient.invalidateQueries({ queryKey: ['tables'] });
-      toast.success(response?.message || (editingTable ? 'Table updated successfully' : 'Table created successfully'));
+      toast.success(
+        response?.message ||
+          (editingTable ? 'Table updated successfully' : 'Table created successfully'),
+      );
       closeModal();
     },
     onError: (error: any) => {
@@ -348,13 +445,18 @@ export const TablesView = () => {
   });
 
   const seedMutation = useMutation({
-    mutationFn: async (branchId: string) => {
-      const response = await api.post('/tables/seed', { branchId });
-      return response.data?.message || 'Tables seeded successfully';
+    mutationFn: async (branchId?: string) => {
+      const branchIdToUse = isManager ? resolvedManagerBranchId : branchId;
+
+      if (!branchIdToUse) {
+        throw new Error('Please choose branch first');
+      }
+
+      return tableService.seedTables(branchIdToUse);
     },
-    onSuccess: async (message: string) => {
+    onSuccess: async (message) => {
       await queryClient.invalidateQueries({ queryKey: ['tables'] });
-      toast.success(message);
+      toast.success(message || 'Tables seeded successfully');
     },
     onError: (error: any) => {
       const message =
@@ -377,13 +479,22 @@ export const TablesView = () => {
   };
 
   const handleSeed = () => {
-    const branchId = selectedBranchId === 'all' ? defaultBranchId : selectedBranchId;
-    if (!branchId) {
-      toast.error('Please create a branch first or select a branch');
+    const branchIdToUse = isManager
+      ? resolvedManagerBranchId
+      : selectedBranchId === 'all'
+        ? defaultBranchId
+        : selectedBranchId;
+
+    if (!branchIdToUse) {
+      toast.error('Please choose branch first');
       return;
     }
-    if (!window.confirm('This will create the default 10 tables for the selected branch. Continue?')) return;
-    seedMutation.mutate(branchId);
+
+    if (!window.confirm('This will create the default 10 tables for the selected branch. Continue?')) {
+      return;
+    }
+
+    seedMutation.mutate(branchIdToUse);
   };
 
   const isBusy =
@@ -393,6 +504,8 @@ export const TablesView = () => {
     saveMutation.isPending ||
     deleteMutation.isPending ||
     seedMutation.isPending;
+
+  const canCreateOrSeed = isManager ? Boolean(resolvedManagerBranchId) : branchesToDisplay.length > 0;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -414,7 +527,7 @@ export const TablesView = () => {
         <div className="flex flex-wrap gap-3">
           <button
             onClick={handleSeed}
-            disabled={seedMutation.isPending || !branches.length}
+            disabled={seedMutation.isPending || !canCreateOrSeed}
             className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl border border-white/10 bg-white/5 text-gray-200 hover:bg-white/10 disabled:opacity-50 transition-all"
           >
             {seedMutation.isPending ? (
@@ -427,7 +540,7 @@ export const TablesView = () => {
 
           <button
             onClick={openCreateModal}
-            disabled={!branches.length}
+            disabled={!canCreateOrSeed}
             className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-indigo-500 text-white hover:bg-indigo-600 disabled:opacity-50 transition-all shadow-lg shadow-indigo-500/20"
           >
             <Plus className="w-4 h-4" />
@@ -460,52 +573,59 @@ export const TablesView = () => {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        {branchStats.slice(0, 3).map(({ branch, totalTables, activeTables, bookedTables, usedCapacity, totalCapacity, utilization }) => (
-          <div key={branch._id} className="rounded-3xl border border-white/10 bg-white/5 p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-white font-bold text-lg">{branch.name}</p>
-                <p className="text-xs text-gray-400 mt-1 flex items-center gap-1">
-                  <MapPin className="w-3 h-3" />
-                  {branch.location?.city || 'No city set'}
-                </p>
+        {branchStats.slice(0, 3).map(
+          ({
+            branch,
+            totalTables,
+            activeTables,
+            bookedTables,
+            usedCapacity,
+            totalCapacity,
+            utilization,
+          }) => (
+            <div key={branch._id} className="rounded-3xl border border-white/10 bg-white/5 p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-white font-bold text-lg">{branch.name}</p>
+                  <p className="text-xs text-gray-400 mt-1 flex items-center gap-1">
+                    <MapPin className="w-3 h-3" />
+                    {branch.location?.city || 'No city set'}
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold border border-white/10 text-gray-300">
+                  {totalTables} tables
+                </span>
               </div>
-              <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold border border-white/10 text-gray-300">
-                {totalTables} tables
-              </span>
-            </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-3 text-center">
-              <div className="rounded-2xl border border-white/10 bg-black/20 p-3">
-                <p className="text-[10px] text-gray-400 uppercase">Active</p>
-                <p className="text-white font-black mt-1">{activeTables}</p>
+              <div className="mt-4 grid grid-cols-3 gap-3 text-center">
+                <div className="rounded-2xl border border-white/10 bg-black/20 p-3">
+                  <p className="text-[10px] text-gray-400 uppercase">Active</p>
+                  <p className="text-white font-black mt-1">{activeTables}</p>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-black/20 p-3">
+                  <p className="text-[10px] text-gray-400 uppercase">Booked</p>
+                  <p className="text-white font-black mt-1">{bookedTables}</p>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-black/20 p-3">
+                  <p className="text-[10px] text-gray-400 uppercase">Seats</p>
+                  <p className="text-white font-black mt-1">
+                    {usedCapacity}/{totalCapacity}
+                  </p>
+                </div>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-black/20 p-3">
-                <p className="text-[10px] text-gray-400 uppercase">Booked</p>
-                <p className="text-white font-black mt-1">{bookedTables}</p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-black/20 p-3">
-                <p className="text-[10px] text-gray-400 uppercase">Seats</p>
-                <p className="text-white font-black mt-1">
-                  {usedCapacity}/{totalCapacity}
-                </p>
-              </div>
-            </div>
 
-            <div className="mt-4">
-              <div className="flex items-center justify-between text-xs text-gray-400 mb-2">
-                <span>Utilization</span>
-                <span>{utilization}%</span>
-              </div>
-              <div className="h-2 rounded-full bg-white/10 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-indigo-500"
-                  style={{ width: `${utilization}%` }}
-                />
+              <div className="mt-4">
+                <div className="flex items-center justify-between text-xs text-gray-400 mb-2">
+                  <span>Utilization</span>
+                  <span>{utilization}%</span>
+                </div>
+                <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                  <div className="h-full rounded-full bg-indigo-500" style={{ width: `${utilization}%` }} />
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          ),
+        )}
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-4">
@@ -530,19 +650,27 @@ export const TablesView = () => {
           </label>
           <div className="relative">
             <Building2 className="w-4 h-4 text-gray-500 absolute left-4 top-1/2 -translate-y-1/2" />
-            <select
-              value={selectedBranchId}
-              onChange={(e) => setSelectedBranchId(e.target.value as 'all' | string)}
-              className="w-full pl-11 pr-10 py-3 rounded-2xl bg-black/20 border border-white/10 text-white outline-none focus:border-indigo-500 appearance-none"
-            >
-              <option value="all">All branches</option>
-              {branches.map((branch) => (
-                <option className='text-black/80 font-medium' key={branch._id} value={branch._id}>
-                  {branch.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-4 h-4 text-gray-500 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+            {isManager ? (
+              <div className="w-full px-4 py-3 rounded-2xl bg-black/20 border border-white/10 text-white opacity-90">
+                {branchesToDisplay[0]?.name || 'Assigned Branch'}
+              </div>
+            ) : (
+              <select
+                value={selectedBranchId}
+                onChange={(e) => setSelectedBranchId(String(e.target.value))}
+                className="w-full pl-11 pr-10 py-3 rounded-2xl bg-black/20 border border-white/10 text-white outline-none focus:border-indigo-500 appearance-none"
+              >
+                <option value="all">All branches</option>
+                {branches.map((branch) => (
+                  <option className="text-black/80 font-medium" key={branch._id} value={branch._id}>
+                    {branch.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {!isManager && (
+              <ChevronDown className="w-4 h-4 text-gray-500 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+            )}
           </div>
         </div>
 
@@ -559,7 +687,7 @@ export const TablesView = () => {
             >
               <option value="all">All types</option>
               {TABLE_TYPES.map((type) => (
-                <option className='text-black/80 font-medium' key={type} value={type}>
+                <option className="text-black/80 font-medium" key={type} value={type}>
                   {type.charAt(0).toUpperCase() + type.slice(1)}
                 </option>
               ))}
@@ -576,11 +704,17 @@ export const TablesView = () => {
             <select
               value={activeFilter}
               onChange={(e) => setActiveFilter(e.target.value as 'all' | 'active' | 'inactive')}
-              className={`w-full pr-10 py-3 rounded-2xl bg-black/20 border border-white/10 text-white outline-none focus:border-indigo-500 appearance-none`}
+              className="w-full pr-10 py-3 rounded-2xl bg-black/20 border border-white/10 text-white outline-none focus:border-indigo-500 appearance-none"
             >
-              <option className='text-black/80 font-medium' value="all">All</option>
-              <option className='text-black/80 font-medium' value="active">Active</option>
-              <option className='text-black/80 font-medium' value="inactive">Inactive</option>
+              <option className="text-black/80 font-medium" value="all">
+                All
+              </option>
+              <option className="text-black/80 font-medium" value="active">
+                Active
+              </option>
+              <option className="text-black/80 font-medium" value="inactive">
+                Inactive
+              </option>
             </select>
             <ChevronDown className="w-4 h-4 text-gray-500 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
@@ -606,19 +740,21 @@ export const TablesView = () => {
             Live status
           </label>
           <div className="flex flex-wrap gap-2">
-            {(['all', 'available', 'booked'] as const).map((value) => (
-              <button
-                key={value}
-                onClick={() => setLiveFilter(value)}
-                className={`px-4 py-2 rounded-2xl border text-sm font-semibold transition-all ${
-                  liveFilter === value
-                    ? 'bg-indigo-500 text-white border-indigo-500'
-                    : 'bg-black/20 text-gray-300 border-white/10 hover:bg-white/10'
-                }`}
-              >
-                {value.charAt(0).toUpperCase() + value.slice(1)}
-              </button>
-            ))}
+            {(['all', 'available', 'booked', 'reserved', 'occupied', 'no_show'] as const).map(
+              (value) => (
+                <button
+                  key={value}
+                  onClick={() => setLiveFilter(value)}
+                  className={`px-4 py-2 rounded-2xl border text-sm font-semibold transition-all ${
+                    liveFilter === value
+                      ? 'bg-indigo-500 text-white border-indigo-500'
+                      : 'bg-black/20 text-gray-300 border-white/10 hover:bg-white/10'
+                  }`}
+                >
+                  {value.charAt(0).toUpperCase() + value.slice(1)}
+                </button>
+              ),
+            )}
           </div>
         </div>
       </div>
@@ -655,7 +791,7 @@ export const TablesView = () => {
             </p>
             <button
               onClick={openCreateModal}
-              disabled={!branches.length}
+              disabled={!canCreateOrSeed}
               className="mt-6 inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-indigo-500 text-white hover:bg-indigo-600 disabled:opacity-50"
             >
               <Plus className="w-4 h-4" />
@@ -686,10 +822,18 @@ export const TablesView = () => {
                   </div>
 
                   <div className="flex flex-col items-end gap-2">
-                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${getStatusPill(Boolean(table.isActive))}`}>
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${getStatusPill(
+                        Boolean(table.isActive),
+                      )}`}
+                    >
                       {table.isActive ? 'Active' : 'Inactive'}
                     </span>
-                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${getLiveStatusPill(table.liveStatus)}`}>
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${getLiveStatusPill(
+                        table.liveStatus,
+                      )}`}
+                    >
                       {table.liveStatus || 'available'}
                     </span>
                   </div>
@@ -804,7 +948,7 @@ export const TablesView = () => {
                     className="w-full px-4 py-3 rounded-2xl bg-black/20 border border-white/10 text-white outline-none focus:border-indigo-500 appearance-none"
                   >
                     {TABLE_TYPES.map((type) => (
-                      <option className='text-black/80 font-medium' key={type} value={type}>
+                      <option className="text-black/80 font-medium" key={type} value={type}>
                         {type.charAt(0).toUpperCase() + type.slice(1)}
                       </option>
                     ))}
@@ -815,18 +959,24 @@ export const TablesView = () => {
                   <label className="block text-xs uppercase tracking-widest text-gray-400 mb-2">
                     Branch *
                   </label>
-                  <select
-                    value={form.branchId}
-                    onChange={(e) => setForm((prev) => ({ ...prev, branchId: e.target.value }))}
-                    className="w-full px-4 py-3 rounded-2xl bg-black/20 border border-white/10 text-white outline-none focus:border-indigo-500 appearance-none"
-                  >
-                    <option value="">Select branch</option>
-                    {branches.map((branch) => (
-                      <option key={branch._id} value={branch._id}>
-                        {branch.name}
-                      </option>
-                    ))}
-                  </select>
+                  {isManager ? (
+                    <div className="w-full px-4 py-3 rounded-2xl bg-black/20 border border-white/10 text-white">
+                      {branchesToDisplay[0]?.name || 'Assigned Branch'}
+                    </div>
+                  ) : (
+                    <select
+                      value={form.branchId}
+                      onChange={(e) => setForm((prev) => ({ ...prev, branchId: e.target.value }))}
+                      className="w-full px-4 py-3 rounded-2xl bg-black/20 border border-white/10 text-white outline-none focus:border-indigo-500 appearance-none"
+                    >
+                      <option value="">Select branch</option>
+                      {branches.map((branch) => (
+                        <option key={branch._id} value={branch._id}>
+                          {branch.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
               </div>
 

@@ -132,20 +132,20 @@ const authMiddleware = async (req: Request, res: Response, next: NextFunction): 
         let effectivePermissions: string[] = [];
         
         // Add direct user permissions
-        if (currentUser.permissions && Array.isArray(currentUser.permissions)) {
-            effectivePermissions = [...currentUser.permissions];
-        }
+        // if (currentUser.permissions && Array.isArray(currentUser.permissions)) {
+        //     effectivePermissions = [...currentUser.permissions];
+        // }
         
         // Add role-based permissions if a valid active role is attached
-        if (currentUser.roleRef) {
-            const roleDoc = currentUser.roleRef as any;
-            if (roleDoc.isActive && roleDoc.permissions && Array.isArray(roleDoc.permissions)) {
-                effectivePermissions = [...effectivePermissions, ...roleDoc.permissions];
-            }
-        }
+        // if (currentUser.roleRef) {
+        //     const roleDoc = currentUser.roleRef as any;
+        //     if (roleDoc.isActive && roleDoc.permissions && Array.isArray(roleDoc.permissions)) {
+        //         effectivePermissions = [...effectivePermissions, ...roleDoc.permissions];
+        //     }
+        // }
         
         // Attach effective permissions to the user object (temporarily modifying the Document type or assigning it)
-        currentUser.permissions = Array.from(new Set(effectivePermissions));
+        // currentUser.permissions = Array.from(new Set(effectivePermissions));
         
         // 6. Resolve restaurantId (from JWT, User document, or StaffProfile)
         let restaurantId = currentUser.restaurantId?.toString() || decoded.restaurantId;
@@ -173,7 +173,7 @@ const authMiddleware = async (req: Request, res: Response, next: NextFunction): 
             restaurantId: req.restaurantId,
             branchId: req.branchId,
             role: currentUser.role,
-            permissions: currentUser.permissions
+            // permissions: currentUser.permissions
         };
         
         next();

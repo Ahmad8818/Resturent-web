@@ -10,26 +10,40 @@ import { Modal } from '../components/Modal';
 import { FormField } from '../components/FormField';
 import { Alert } from '../components/Alert';
 import { useTablesWithStatus, useCreateTable, useSeedTables } from '../hooks/table';
+import { useAuth } from '../context/AuthContext';
+import toast from 'react-hot-toast';
 
 export const BookingManagementView = () => {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [isModalOpen, setModalOpen] = useState(false);
   const [newTable, setNewTable] = useState<{ tableNumber: string; capacity: string; type: TableType }>({ tableNumber: '', capacity: '', type: 'couple' });
 
-  const { data: tables = [], isLoading, error, refetch } = useTablesWithStatus(selectedDate);
+  const { data: tables = [], isLoading, error, refetch } = useTablesWithStatus(selectedDate, user?.branchId ? String(user.branchId) : undefined);
   const createTableMutation = useCreateTable();
   const seedMutation = useSeedTables();
 
-  const handleSeed = () => seedMutation.mutate({} as any);
+  const handleSeed = () => {
+    if (!user?.branchId) {
+      toast.error('Branch ID not found for your user context.');
+      return;
+    }
+    seedMutation.mutate(String(user.branchId));
+  };
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user?.branchId) {
+      toast.error('Branch ID not found for your user context.');
+      return;
+    }
     createTableMutation.mutate({
       tableNumber: parseInt(newTable.tableNumber),
       capacity: parseInt(newTable.capacity),
       type: newTable.type,
+      branchId: String(user.branchId) as any,
       isActive: true
     }, {
       onSuccess: () => {

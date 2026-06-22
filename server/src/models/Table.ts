@@ -1,63 +1,120 @@
+// import mongoose, { Schema, Document, Types } from 'mongoose';
+
+// export type TableType = 'couple' | 'friends' | 'family' | 'business';
+
+// export interface ITable extends Document {
+//     _id: Types.ObjectId;
+//     tableNumber: number;
+//     capacity: number;
+//     type: TableType;
+//     branchId: Types.ObjectId; // Reference to Branch
+//     isActive: boolean;
+//     createdAt: Date;
+//     updatedAt: Date;
+// }
+
+// const tableSchema = new Schema<ITable>(
+//     {
+//         tableNumber: {
+//             type: Number,
+//             required: [true, 'Table number is required'],
+//             // unique: true,
+//             min: [1, 'Table number must be positive'],
+//         },
+//         capacity: {
+//             type: Number,
+//             required: [true, 'Capacity is required'],
+//             min: [1, 'Capacity must be at least 1'],
+//         },
+//         type: {
+//             type: String,
+//             enum: ['couple', 'friends', 'family', 'business'],
+//             required: [true, 'Table type is required'],
+//         },
+//         branchId: {
+//             type: Schema.Types.ObjectId,
+//             ref: 'Branch',
+//             required: [true, 'Branch ID is required'],
+//         },
+//         isActive: {
+//             type: Boolean,
+//             default: true,
+//         },
+//     },
+//     { timestamps: true },
+// );
+
+// // Add index for branch queries
+// tableSchema.index({ branchId: 1 });
+// tableSchema.index(
+//    {
+//       branchId: 1,
+//       tableNumber: 1
+//    },
+//    {
+//       unique: true
+//    }
+// );
+// const TableModel = mongoose.model<ITable>('Table', tableSchema);
+// export default TableModel;
+
+// // note:test code 
+
+
+
 import mongoose, { Schema, Document, Types } from 'mongoose';
 
 export type TableType = 'couple' | 'friends' | 'family' | 'business';
 
 export interface ITable extends Document {
-    _id: Types.ObjectId;
-    tableNumber: number;
-    capacity: number;
-    type: TableType;
-    branchId: Types.ObjectId; // Reference to Branch
-    isActive: boolean;
-    createdAt: Date;
-    updatedAt: Date;
+  _id: Types.ObjectId;
+  tableNumber: number;
+  capacity: number;
+  type: TableType;
+  branchId: Types.ObjectId;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 const tableSchema = new Schema<ITable>(
-    {
-        tableNumber: {
-            type: Number,
-            required: [true, 'Table number is required'],
-            // unique: true,
-            min: [1, 'Table number must be positive'],
-        },
-        capacity: {
-            type: Number,
-            required: [true, 'Capacity is required'],
-            min: [1, 'Capacity must be at least 1'],
-        },
-        type: {
-            type: String,
-            enum: ['couple', 'friends', 'family', 'business'],
-            required: [true, 'Table type is required'],
-        },
-        branchId: {
-            type: Schema.Types.ObjectId,
-            ref: 'Branch',
-            required: [true, 'Branch ID is required'],
-        },
-        isActive: {
-            type: Boolean,
-            default: true,
-        },
+  {
+    tableNumber: {
+      type: Number,
+      required: [true, 'Table number is required'],
+      min: [1, 'Table number must be positive'],
     },
-    { timestamps: true },
+    capacity: {
+      type: Number,
+      required: [true, 'Capacity is required'],
+      min: [1, 'Capacity must be at least 1'],
+    },
+    type: {
+      type: String,
+      enum: ['couple', 'friends', 'family', 'business'],
+      required: [true, 'Table type is required'],
+    },
+    branchId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Branch',
+      required: [true, 'Branch ID is required'],
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+  },
+  { timestamps: true },
 );
 
-// Add index for branch queries
+// Branch-wise queries
 tableSchema.index({ branchId: 1 });
+
+// IMPORTANT: same table number is allowed in different branches
 tableSchema.index(
-   {
-      branchId: 1,
-      tableNumber: 1
-   },
-   {
-      unique: true
-   }
+  { branchId: 1, tableNumber: 1 },
+  { unique: true, name: 'uniq_branch_tableNumber' },
 );
+
 const TableModel = mongoose.model<ITable>('Table', tableSchema);
 export default TableModel;
-
-// note:test code 
-
-

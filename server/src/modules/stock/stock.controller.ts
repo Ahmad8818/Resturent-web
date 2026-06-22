@@ -6,14 +6,17 @@ import StockReservationModel from './stockReservation.model';
 import '../order/order.model'; // Register Order model schema for mongoose populate
 
 export const getStockLogs = asyncHandler(async (req: Request, res: Response) => {
-    const branchId = req.user?.branchId || process.env.DEFAULT_BRANCH_ID;
+    const { enforceBranchScope } = await import('../../utils/security');
+    const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
     const { type, source, itemId } = req.query;
 
-    const query: any = { branchId };
+    let query: any = {};
 
     if (type) query.type = type;
     if (source) query.source = source;
     if (itemId) query.itemId = itemId;
+
+    query = enforceBranchScope(query, req.user, branchIdFromHeader);
 
     const logs = await StockLogModel.find(query)
         .populate('itemId', 'name unit')
@@ -25,8 +28,10 @@ export const getStockLogs = asyncHandler(async (req: Request, res: Response) => 
 });
 
 export const getReservations = asyncHandler(async (req: Request, res: Response) => {
-    const branchId = req.user?.branchId || process.env.DEFAULT_BRANCH_ID;
-    const query: any = { branchId };
+    const { enforceBranchScope } = await import('../../utils/security');
+    const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
+    
+    const query = enforceBranchScope({}, req.user, branchIdFromHeader);
 
     const reservations = await StockReservationModel.find(query)
         .populate({

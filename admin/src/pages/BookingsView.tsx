@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Calendar, Users, Clock, Trash2, CheckCircle, AlertCircle, Settings } from 'lucide-react';
 import { GlassCard } from '../components/ui/Cards';
 import { Modal } from '../components/Modal';
@@ -9,6 +9,7 @@ import { Pagination } from '../components/Pagination';
 import { CanAccess } from '../components/CanAccess';
 import { useBookingsQuery, useUpdateBookingStatus, useDeleteBooking } from '../hooks/booking';
 import { ITableBooking, BookingStatus } from '../types';
+
 
 export const BookingsView = () => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -32,6 +33,10 @@ export const BookingsView = () => {
   const totalItems = response?.data?.total || 0;
   const itemsPerPage = 10;
   const totalPages = Math.ceil(totalItems / itemsPerPage);
+
+  useEffect(() => {
+  setCurrentPage(1);
+}, [searchQuery, statusFilter, tableTypeFilter]);
 
   const handleStatusChange = (bookingId: string, newStatus: BookingStatus) => {
     updateStatusMutation.mutate({ id: bookingId, status: newStatus }, {
