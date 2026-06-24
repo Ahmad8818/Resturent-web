@@ -1,134 +1,3 @@
-// import api from '../config/api';
-
-// const PAYROLL_API = '/payroll';
-
-// // ── Types ────────────────────────────────────────────────────────────────────
-
-// export interface SalaryProfile {
-//   _id: string;
-//   staffId: string;
-//   staffName?: string;
-//   baseSalary: number;
-//   allowances: number;
-//   deductions: number;
-//   netSalary: number;
-//   bankName?: string;
-//   bankAccount?: string;
-//   createdAt: string;
-//   updatedAt: string;
-// }
-
-// export interface AdvanceRequest {
-//   _id: string;
-//   staffId: string;
-//   staffName?: string;
-//   amount: number;
-//   reason: string;
-//   status: 'pending' | 'approved' | 'rejected';
-//   reviewedBy?: string;
-//   reviewedAt?: string;
-//   reviewNote?: string;
-//   createdAt: string;
-//   updatedAt: string;
-// }
-
-// export interface StaffDue {
-//   _id: string;
-//   staffId: string;
-//   staffName?: string;
-//   amount: number;
-//   description: string;
-//   type: 'deduction' | 'bonus' | 'penalty' | 'other';
-//   date: string;
-//   createdAt: string;
-// }
-
-// export interface PayrollRecord {
-//   _id: string;
-//   staffId: string;
-//   staffName?: string;
-//   month: number;
-//   year: number;
-//   baseSalary: number;
-//   allowances: number;
-//   deductions: number;
-//   advances: number;
-//   dues: number;
-//   netPay: number;
-//   status: 'generated' | 'paid' | 'cancelled';
-//   generatedAt: string;
-// }
-
-// export interface CreateSalaryProfileInput {
-//   staffId: string;
-//   baseSalary: number;
-//   allowances?: number;
-//   deductions?: number;
-//   bankName?: string;
-//   bankAccount?: string;
-// }
-
-// export interface RequestAdvanceInput {
-//   staffId: string;
-//   amount: number;
-//   reason: string;
-// }
-
-// export interface ReviewAdvanceInput {
-//   status: 'approved' | 'rejected';
-//   reviewNote?: string;
-// }
-
-// export interface AddDueInput {
-//   staffId: string;
-//   amount: number;
-//   description: string;
-//   type: StaffDue['type'];
-//   date?: string;
-// }
-
-// export interface GeneratePayrollInput {
-//   month: number;
-//   year: number;
-//   branchId?: string;
-// }
-
-// // ── Service ──────────────────────────────────────────────────────────────────
-
-// export const payrollService = {
-//   /** Create / update a salary profile for a staff member */
-//   createSalaryProfile: async (input: CreateSalaryProfileInput): Promise<SalaryProfile> => {
-//     const { data } = await api.post(`${PAYROLL_API}/profile`, input);
-//     return data.data;
-//   },
-
-//   /** Request a salary advance */
-//   requestAdvance: async (input: RequestAdvanceInput): Promise<AdvanceRequest> => {
-//     const { data } = await api.post(`${PAYROLL_API}/advance`, input);
-//     return data.data;
-//   },
-
-//   /** Review (approve / reject) an advance request */
-//   reviewAdvance: async (id: string, input: ReviewAdvanceInput): Promise<AdvanceRequest> => {
-//     const { data } = await api.patch(`${PAYROLL_API}/advance/${id}/review`, input);
-//     return data.data;
-//   },
-
-//   /** Add a due (deduction, bonus, penalty, etc.) against a staff member */
-//   addDue: async (input: AddDueInput): Promise<StaffDue> => {
-//     const { data } = await api.post(`${PAYROLL_API}/due`, input);
-//     return data.data;
-//   },
-
-//   /** Generate monthly payroll for a branch */
-//   generatePayroll: async (input: GeneratePayrollInput): Promise<PayrollRecord[]> => {
-//     const { data } = await api.post(`${PAYROLL_API}/generate`, input);
-//     return data.data;
-//   },
-// };
-
-
-
 import api from '../config/api';
 
 const PAYROLL_API = '/payroll';
@@ -136,7 +5,8 @@ const PAYROLL_API = '/payroll';
 export type SalaryType = 'monthly' | 'daily' | 'hourly';
 export type PaymentMethod = 'bank_transfer' | 'cash' | 'cheque';
 export type PaymentStatus = 'pending' | 'processing' | 'paid' | 'failed' | 'cancelled';
-export type AdjustmentType = 'bonus' | 'deduction' | 'penalty' | 'other';
+export type AdvanceStatus = 'pending' | 'approved' | 'rejected' | 'paid_out' | 'settled';
+export type DueStatus = 'unpaid' | 'partial' | 'paid' | 'cancelled';
 
 export interface SalaryProfile {
   _id: string;
@@ -161,7 +31,7 @@ export interface AdvanceRequest {
   userId: string | { _id: string; name?: string; email?: string };
   amountRequested: number;
   reason: string;
-  status: 'pending' | 'approved' | 'rejected' | 'paid_out' | 'settled';
+  status: AdvanceStatus;
   amountApproved?: number;
   monthlyDeductionInstallment?: number;
   amountSettled?: number;
@@ -180,7 +50,7 @@ export interface StaffDue {
   description: string;
   totalAmount: number;
   amountPaid: number;
-  status: 'unpaid' | 'partial' | 'paid' | 'cancelled';
+  status: DueStatus;
   incurredDate: string;
   createdAt: string;
   updatedAt: string;
@@ -251,6 +121,22 @@ export interface CreateSalaryProfileInput {
   iban?: string;
 }
 
+// export interface UpdateSalaryProfileInput extends CreateSalaryProfileInput {
+//   isActive?: boolean;
+// }
+
+export interface  UpdateSalaryProfileInput  {
+  salaryType?: SalaryType;
+  baseAmount?: number;
+  standardHoursPerDay?: number;
+  paymentMethod?: PaymentMethod;
+  bankName?: string;
+  accountTitle?: string;
+  accountNumber?: string;
+  iban?: string;
+  isActive?: boolean;
+};
+
 export interface RequestAdvanceInput {
   staffProfileId: string;
   amount: number;
@@ -280,6 +166,10 @@ export interface PayrollSummaryResponse {
   totalPayable: number;
   paidCount: number;
   pendingCount: number;
+  totalGross?: number;
+  totalDeductions?: number;
+  totalAdvanceDeduction?: number;
+  totalOtherDuesDeduction?: number;
 }
 
 export interface Pagination {
@@ -288,6 +178,24 @@ export interface Pagination {
   limit: number;
   pages: number;
 }
+
+export interface PayrollListParams {
+  page?: number;
+  limit?: number;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+  period?: string;
+  branchId?: string;
+  staffProfileId?: string;
+  status?: string;
+  search?: string;
+  isActive?: boolean;
+}
+
+type ListPayload<T> = {
+  data: T[];
+  pagination: Pagination;
+};
 
 function unwrapApiData<T>(response: any): T {
   return response?.data?.data ?? response?.data ?? response;
@@ -303,29 +211,129 @@ function cleanObject<T extends Record<string, any>>(obj: T): Partial<T> {
   return cleaned as Partial<T>;
 }
 
+function extractListPayload<T>(response: any, keys: string[]): ListPayload<T> {
+  const payload = unwrapApiData<any>(response);
+
+  for (const key of keys) {
+    if (Array.isArray(payload?.[key])) {
+      return {
+        data: payload[key],
+        pagination: payload?.pagination ?? { total: 0, page: 1, limit: 20, pages: 0 },
+      };
+    }
+
+    if (Array.isArray(payload?.data?.[key])) {
+      return {
+        data: payload.data[key],
+        pagination: payload?.data?.pagination ?? payload?.pagination ?? { total: 0, page: 1, limit: 20, pages: 0 },
+      };
+    }
+  }
+
+  if (Array.isArray(payload?.data)) {
+    return {
+      data: payload.data,
+      pagination: payload?.pagination ?? { total: 0, page: 1, limit: 20, pages: 0 },
+    };
+  }
+
+  return {
+    data: [],
+    pagination: payload?.pagination ?? payload?.data?.pagination ?? { total: 0, page: 1, limit: 20, pages: 0 },
+  };
+}
+
 export const payrollService = {
   createSalaryProfile: async (input: CreateSalaryProfileInput): Promise<SalaryProfile> => {
     const { data } = await api.post(`${PAYROLL_API}/salary-profile`, cleanObject(input));
     const payload = unwrapApiData<any>(data);
-    return payload?.data ?? payload;
+    return payload?.profile ?? payload?.data?.profile ?? payload?.data ?? payload;
+  },
+
+  updateSalaryProfile: async (
+    id: string,
+    input: UpdateSalaryProfileInput,
+  ): Promise<SalaryProfile> => {
+    const { data } = await api.patch(`${PAYROLL_API}/salary-profiles/${id}`, cleanObject(input));
+    const payload = unwrapApiData<any>(data);
+    return payload?.profile ?? payload?.data?.profile ?? payload?.data ?? payload;
+  },
+
+  listSalaryProfiles: async (params?: PayrollListParams): Promise<ListPayload<SalaryProfile>> => {
+    const { data } = await api.get(`${PAYROLL_API}/salary-profiles`, {
+      params: cleanObject(params || {}),
+    });
+    return extractListPayload<SalaryProfile>(data, ['profiles', 'salaryProfiles']);
+  },
+
+  getSalaryProfile: async (id: string): Promise<SalaryProfile> => {
+    const { data } = await api.get(`${PAYROLL_API}/salary-profiles/${id}`);
+    const payload = unwrapApiData<any>(data);
+    return payload?.profile ?? payload?.data?.profile ?? payload?.data ?? payload;
+  },
+
+  getSalaryProfileByStaff: async (
+    staffProfileId: string,
+    branchId?: string,
+  ): Promise<SalaryProfile | null> => {
+    const { data } = await api.get(`${PAYROLL_API}/salary-profiles`, {
+      params: cleanObject({
+        staffProfileId,
+        branchId,
+        page: 1,
+        limit: 1,
+        isActive: true,
+        sortBy: 'createdAt',
+        sortOrder: 'desc',
+      }),
+    });
+
+    const payload = unwrapApiData<any>(data);
+    return payload?.profiles?.[0] ?? payload?.data?.profiles?.[0] ?? payload?.data?.[0] ?? null;
   },
 
   requestAdvance: async (input: RequestAdvanceInput): Promise<AdvanceRequest> => {
     const { data } = await api.post(`${PAYROLL_API}/advance/request`, cleanObject(input));
     const payload = unwrapApiData<any>(data);
-    return payload?.data ?? payload;
+    return payload?.advance ?? payload?.data?.advance ?? payload?.data ?? payload;
+  },
+
+  listAdvances: async (params?: PayrollListParams): Promise<ListPayload<AdvanceRequest>> => {
+    const { data } = await api.get(`${PAYROLL_API}/advances`, {
+      params: cleanObject(params || {}),
+    });
+    return extractListPayload<AdvanceRequest>(data, ['advances', 'advanceRequests']);
+  },
+
+  getAdvance: async (id: string): Promise<AdvanceRequest> => {
+    const { data } = await api.get(`${PAYROLL_API}/advances/${id}`);
+    const payload = unwrapApiData<any>(data);
+    return payload?.advance ?? payload?.data?.advance ?? payload?.data ?? payload;
   },
 
   reviewAdvance: async (id: string, input: ReviewAdvanceInput): Promise<AdvanceRequest> => {
     const { data } = await api.patch(`${PAYROLL_API}/advance/${id}/review`, cleanObject(input));
     const payload = unwrapApiData<any>(data);
-    return payload?.data ?? payload;
+    return payload?.advance ?? payload?.data?.advance ?? payload?.data ?? payload;
   },
 
   addDue: async (input: AddDueInput): Promise<StaffDue> => {
     const { data } = await api.post(`${PAYROLL_API}/due`, cleanObject(input));
     const payload = unwrapApiData<any>(data);
-    return payload?.data ?? payload;
+    return payload?.due ?? payload?.data?.due ?? payload?.data ?? payload;
+  },
+
+  listDues: async (params?: PayrollListParams): Promise<ListPayload<StaffDue>> => {
+    const { data } = await api.get(`${PAYROLL_API}/dues`, {
+      params: cleanObject(params || {}),
+    });
+    return extractListPayload<StaffDue>(data, ['dues', 'staffDues']);
+  },
+
+  getDue: async (id: string): Promise<StaffDue> => {
+    const { data } = await api.get(`${PAYROLL_API}/dues/${id}`);
+    const payload = unwrapApiData<any>(data);
+    return payload?.due ?? payload?.data?.due ?? payload?.data ?? payload;
   },
 
   generatePayroll: async (input: GeneratePayrollInput): Promise<PayrollRecord[]> => {
@@ -334,29 +342,36 @@ export const payrollService = {
     return payload?.payments ?? payload?.data?.payments ?? payload?.data ?? payload ?? [];
   },
 
-  getPayrollSummary: async (period: string): Promise<PayrollSummaryResponse> => {
-    const { data } = await api.get(`${PAYROLL_API}/summary`, { params: { period } });
+  getPayrollSummary: async (
+    period: string,
+    branchId?: string,
+  ): Promise<PayrollSummaryResponse> => {
+    const { data } = await api.get(`${PAYROLL_API}/summary`, {
+      params: cleanObject({ period, branchId }),
+    });
     const payload = unwrapApiData<any>(data);
     return payload?.summary ?? payload?.data?.summary ?? payload ?? {
       totalPayable: 0,
       paidCount: 0,
       pendingCount: 0,
+      totalGross: 0,
+      totalDeductions: 0,
+      totalAdvanceDeduction: 0,
+      totalOtherDuesDeduction: 0,
     };
   },
 
-  listPayments: async (params?: {
-    page?: number;
-    limit?: number;
-    sortBy?: string;
-    sortOrder?: 'asc' | 'desc';
-  }): Promise<{ data: PayrollRecord[]; pagination: Pagination }> => {
-    const { data } = await api.get(`${PAYROLL_API}/payments`, { params: cleanObject(params || {}) });
-    const payload = unwrapApiData<any>(data);
+  listPayments: async (params?: PayrollListParams): Promise<ListPayload<PayrollRecord>> => {
+    const { data } = await api.get(`${PAYROLL_API}/payments`, {
+      params: cleanObject(params || {}),
+    });
+    return extractListPayload<PayrollRecord>(data, ['payments', 'records', 'salaryPayments']);
+  },
 
-    return {
-      data: payload?.data ?? payload?.payments ?? [],
-      pagination: payload?.pagination ?? { total: 0, page: 1, limit: 20, pages: 0 },
-    };
+  getPayment: async (id: string): Promise<PayrollRecord> => {
+    const { data } = await api.get(`${PAYROLL_API}/payments/${id}`);
+    const payload = unwrapApiData<any>(data);
+    return payload?.payment ?? payload?.data?.payment ?? payload?.data ?? payload;
   },
 
   markPaid: async (id: string, referenceNumber?: string): Promise<PayrollRecord> => {
@@ -364,6 +379,6 @@ export const payrollService = {
       referenceNumber,
     });
     const payload = unwrapApiData<any>(data);
-    return payload?.data ?? payload;
+    return payload?.data ?? payload?.payment ?? payload;
   },
 };

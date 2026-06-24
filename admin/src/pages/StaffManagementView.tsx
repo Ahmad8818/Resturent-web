@@ -125,12 +125,6 @@ export const StaffManagementView = () => {
   const { selectedBranchId } = useBranch();
   const { data: branches = [] } = useBranchesQuery();
 
-  // const effectiveBranchId =
-  //   currentUser?.role === 'manager'
-  //     ? String(currentUser?.branchId || '')
-  //     : selectedBranchId && selectedBranchId !== 'all'
-  //       ? selectedBranchId
-  //       : String(currentUser?.branchId || '');
 
   const effectiveBranchId =
   selectedBranchId && selectedBranchId !== 'all'
@@ -138,8 +132,6 @@ export const StaffManagementView = () => {
     : currentUser?.role === 'manager'
       ? String(
           currentUser?.branchId ||
-          // currentUser?.staffProfile?.branchId ||
-          // currentUser?.assignedBranch?._id ||
           ''
         )
       : String(currentUser?.branchId || '');
@@ -162,7 +154,6 @@ export const StaffManagementView = () => {
 
   const canCreateStaff = currentUser?.role === 'manager' || currentUser?.role === 'admin';
   const branchName = getBranchName(branches, effectiveBranchId);
-  // const hasBranchSelected = !!effectiveBranchId;
   const hasBranchSelected =
   Boolean(effectiveBranchId && effectiveBranchId !== 'all');
 
@@ -374,11 +365,6 @@ export const StaffManagementView = () => {
         </div>
       </div>
 
-      {/* {!hasBranchSelected && (
-        <GlassCard className="p-4 border border-amber-400/20 bg-amber-400/10 text-amber-200">
-          Select a branch first to view or create staff.
-        </GlassCard>
-      )} */}
 
       {!hasBranchSelected && currentUser?.role !== "manager" && (
  <GlassCard className="p-4 border border-amber-400/20 bg-amber-400/10 text-amber-200">
@@ -657,7 +643,7 @@ export const StaffManagementView = () => {
                   type="date"
                   defaultValue={safeDate(selectedStaff.dateOfBirth)}
                 />
-                <Field label="Salary" name="salary" type="number" step="0.01" defaultValue={selectedStaff.salary} />
+                {/* <Field label="Salary" name="salary" type="number" step="0.01" defaultValue={selectedStaff.salary} /> */}
                 <Field label="CNIC" name="cnic" defaultValue={selectedStaff.cnic} />
                 <Field label="City" name="city" defaultValue={selectedStaff.city} />
                 <Field label="Address" name="address" defaultValue={selectedStaff.address} />

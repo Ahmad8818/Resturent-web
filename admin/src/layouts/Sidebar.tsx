@@ -68,6 +68,8 @@ export const Sidebar = () => {
       { id: 'attendance', label: 'Attendance', icon: UserCheck },
       { id: 'leaves', label: 'Leave Requests', icon: CalendarOff },
       { id: 'tables', label: 'Tables', icon: Grid},
+      { id: 'payroll', label: 'Payroll', icon: Wallet },
+
     ],
     kitchen: [
       // { id: 'orders', label: 'Orders', icon: ShoppingBag },

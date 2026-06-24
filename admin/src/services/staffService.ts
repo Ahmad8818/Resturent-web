@@ -52,43 +52,6 @@ export interface EmergencyContact {
   phone: string;
 }
 
-// export interface StaffMember {
-//   _id: string;
-//   userId?: StaffUserLite | string;
-//   name?: string;
-//   email?: string;
-//   phone?: string;
-//   role?: string;
-//   employeeCode?: string;
-//   employmentType?: EmploymentType;
-//   joiningDate?: string;
-//   status: StaffStatus;
-//   salary?: number;
-//   restaurantId?: string;
-//   branchId?: string | { _id: string; name?: string };
-//   address?: string;
-//   city?: string;
-//   cnic?: string;
-//   dateOfBirth?: string;
-//   gender?: 'male' | 'female' | 'other';
-//   vehicleType?: string;
-//   vehicleNumber?: string;
-//   vehicleRegistration?: string;
-//   emergencyContact?: EmergencyContact;
-//   documents?: StaffDocument[];
-//   notes?: string;
-//   currentShift?: {
-//   assignmentId?: string;
-//   shift?: {
-//     _id:string;
-//     name:string;
-//     startTime:string;
-//     endTime:string;
-//   } | null;
-// };
-//   createdAt: string;
-//   updatedAt: string;
-// }
 
 export interface StaffMember {
   _id: string;
@@ -101,7 +64,7 @@ export interface StaffMember {
   employmentType?: EmploymentType;
   joiningDate?: string;
   status: StaffStatus;
-  salary?: number;
+  // salary?: number;
   restaurantId?: string;
   branchId?: string | { _id: string; name?: string };
   address?: string;

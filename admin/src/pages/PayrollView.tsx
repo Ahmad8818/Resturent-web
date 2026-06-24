@@ -1,430 +1,48 @@
-// import React, { useState } from 'react';
-// import { 
-//   Wallet, Plus, DollarSign, Calendar, RefreshCw, Loader2, ArrowUpRight, ArrowDownRight, ShieldAlert, Sparkles, PlusCircle
-// } from 'lucide-react';
-// import { GlassCard } from '../components/ui/Cards';
-// import { useBranch } from '../context/BranchContext';
-// import { 
-//   useCreateSalaryProfile, 
-//   useRequestAdvance, 
-//   useReviewAdvance, 
-//   useAddStaffDue, 
-//   useGeneratePayroll 
-// } from '../hooks/payroll';
-// import { useStaffList } from '../hooks/staff';
-
-// export const PayrollView = () => {
-//   const { selectedBranchId } = useBranch();
-//   const [activeTab, setActiveTab] = useState<'profiles' | 'advances' | 'runs'>('profiles');
-//   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
-//   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
-
-//   // Dialogs
-//   const [showProfileModal, setShowProfileModal] = useState(false);
-//   const [showAdvanceModal, setShowAdvanceModal] = useState(false);
-//   const [showDueModal, setShowDueModal] = useState(false);
-
-//   // Queries
-//   const { data: staffData, isLoading: staffLoading } = useStaffList({ limit: 100 });
-//   const staffMembers = staffData?.staff || [];
-
-//   // Mutations
-//   const createProfileMutation = useCreateSalaryProfile();
-//   const requestAdvanceMutation = useRequestAdvance();
-//   const addDueMutation = useAddStaffDue();
-//   const generatePayrollMutation = useGeneratePayroll();
-
-//   const handleProfileSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-//     e.preventDefault();
-//     const fd = new FormData(e.currentTarget);
-//     const payload = {
-//       staffId: fd.get('staffId') as string,
-//       baseSalary: Number(fd.get('baseSalary')),
-//       allowances: Number(fd.get('allowances')) || 0,
-//       deductions: Number(fd.get('deductions')) || 0,
-//       bankName: fd.get('bankName') as string || undefined,
-//       bankAccount: fd.get('bankAccount') as string || undefined,
-//     };
-
-//     try {
-//       await createProfileMutation.mutateAsync(payload);
-//       setShowProfileModal(false);
-//     } catch (e) {
-//       // toast in hook
-//     }
-//   };
-
-//   const handleAdvanceSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-//     e.preventDefault();
-//     const fd = new FormData(e.currentTarget);
-//     const payload = {
-//       staffId: fd.get('staffId') as string,
-//       amount: Number(fd.get('amount')),
-//       reason: fd.get('reason') as string,
-//     };
-
-//     try {
-//       await requestAdvanceMutation.mutateAsync(payload);
-//       setShowAdvanceModal(false);
-//     } catch (e) {
-//       // toast in hook
-//     }
-//   };
-
-//   const handleDueSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-//     e.preventDefault();
-//     const fd = new FormData(e.currentTarget);
-//     const payload = {
-//       staffId: fd.get('staffId') as string,
-//       amount: Number(fd.get('amount')),
-//       description: fd.get('description') as string,
-//       type: fd.get('type') as any,
-//       date: new Date().toISOString().slice(0, 10),
-//     };
-
-//     try {
-//       await addDueMutation.mutateAsync(payload);
-//       setShowDueModal(false);
-//     } catch (e) {
-//       // toast in hook
-//     }
-//   };
-
-//   const handleRunPayroll = async () => {
-//     if (window.confirm(`Generate payroll for branch for ${selectedMonth}/${selectedYear}?`)) {
-//       try {
-//         await generatePayrollMutation.mutateAsync({
-//           month: selectedMonth,
-//           year: selectedYear,
-//         });
-//       } catch (e) {
-//         // toast in hook
-//       }
-//     }
-//   };
-
-//   return (
-//     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-//       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-//         <div>
-//           <h1 className="text-3xl font-black text-white tracking-tight">Payroll Operations</h1>
-//           <p className="text-gray-400 font-medium mt-1">
-//             Setup base salaries, manage advance payouts, add bonus/dues, and run monthly payroll cycles.
-//           </p>
-//         </div>
-//         <div className="flex gap-2.5">
-//           <button
-//             onClick={() => setShowDueModal(true)}
-//             className="flex items-center px-4 py-2.5 bg-white/5 border border-white/10 hover:bg-white/10 text-white rounded-xl transition-all font-bold text-xs uppercase"
-//           >
-//             <PlusCircle className="w-4 h-4 mr-1.5 text-purple-400" /> Record Due/Bonus
-//           </button>
-//           <button
-//             onClick={() => setShowAdvanceModal(true)}
-//             className="flex items-center px-4 py-2.5 bg-white/5 border border-white/10 hover:bg-white/10 text-white rounded-xl transition-all font-bold text-xs uppercase"
-//           >
-//             <ArrowUpRight className="w-4 h-4 mr-1.5 text-amber-400" /> Advance Request
-//           </button>
-//           <button
-//             onClick={() => setShowProfileModal(true)}
-//             className="flex items-center px-5 py-3 bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white rounded-2xl shadow-xl transition-all font-black text-sm uppercase tracking-wider"
-//           >
-//             <Wallet className="w-4 h-4 mr-2" /> Setup Profile
-//           </button>
-//         </div>
-//       </div>
-
-//       {/* Tabs */}
-//       <div className="flex border-b border-white/5 gap-6">
-//         {[
-//           { id: 'profiles', label: 'Salary Profiles' },
-//           { id: 'advances', label: 'Dues & Adjustments' },
-//           { id: 'runs', label: 'Payroll Generation' },
-//         ].map(tab => (
-//           <button
-//             key={tab.id}
-//             onClick={() => setActiveTab(tab.id as any)}
-//             className={`pb-4 text-sm font-black uppercase tracking-wider transition-all relative ${
-//               activeTab === tab.id ? 'text-white' : 'text-gray-500 hover:text-gray-300'
-//             }`}
-//           >
-//             {tab.label}
-//             {activeTab === tab.id && (
-//               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-500 shadow-[0_0_8px_rgba(99,102,241,1)]" />
-//             )}
-//           </button>
-//         ))}
-//       </div>
-
-//       {/* Content views */}
-//       {activeTab === 'profiles' && (
-//         <GlassCard className="overflow-hidden">
-//           <div className="px-6 py-4 border-b border-white/5">
-//             <h2 className="text-lg font-bold text-white">Staff Compensation Ledger</h2>
-//           </div>
-//           <div className="overflow-x-auto">
-//             <table className="w-full">
-//               <thead>
-//                 <tr className="border-b border-white/5">
-//                   <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Staff Name</th>
-//                   <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Role</th>
-//                   <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Base Salary</th>
-//                   <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Allowances</th>
-//                   <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Deductions</th>
-//                   <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Net Amount</th>
-//                 </tr>
-//               </thead>
-//               <tbody>
-//                 {staffLoading ? (
-//                   <tr><td colSpan={6} className="text-center py-10"><Loader2 className="w-6 h-6 animate-spin mx-auto text-indigo-500" /></td></tr>
-//                 ) : staffMembers.length === 0 ? (
-//                   <tr><td colSpan={6} className="text-center py-12 text-gray-500">No staff setup yet.</td></tr>
-//                 ) : (
-//                   staffMembers.map(s => (
-//                     <tr key={s._id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
-//                       <td className="px-6 py-4 font-semibold text-white">{s.userId.name}</td>
-//                       <td className="px-6 py-4 text-sm text-gray-400 font-bold uppercase">{s.staffType}</td>
-//                       <td className="px-6 py-4 text-sm text-gray-300 font-mono">${s.salary || 0}</td>
-//                       <td className="px-6 py-4 text-sm text-gray-500 font-mono">—</td>
-//                       <td className="px-6 py-4 text-sm text-gray-500 font-mono">—</td>
-//                       <td className="px-6 py-4 text-sm text-indigo-400 font-mono font-bold">${s.salary || 0}</td>
-//                     </tr>
-//                   ))
-//                 )}
-//               </tbody>
-//             </table>
-//           </div>
-//         </GlassCard>
-//       )}
-
-//       {activeTab === 'advances' && (
-//         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-//           <GlassCard className="p-6">
-//             <h3 className="font-bold text-white text-lg mb-4">Record Dues & Penalties</h3>
-//             <p className="text-xs text-gray-400 mb-6 leading-relaxed">
-//               Add financial records against staff members for the current billing cycle. These will be added as line items in payroll calculation.
-//             </p>
-//             <button
-//               onClick={() => setShowDueModal(true)}
-//               className="py-3 px-5 bg-white/5 hover:bg-white/10 text-white rounded-xl font-bold text-xs uppercase tracking-wider transition-all"
-//             >
-//               Add Due Record
-//             </button>
-//           </GlassCard>
-
-//           <GlassCard className="p-6">
-//             <h3 className="font-bold text-white text-lg mb-4">Salary Advance Requests</h3>
-//             <p className="text-xs text-gray-400 mb-6 leading-relaxed">
-//               Staff members can request advance salary components. Management can review and log payouts.
-//             </p>
-//             <button
-//               onClick={() => setShowAdvanceModal(true)}
-//               className="py-3 px-5 bg-white/5 hover:bg-white/10 text-white rounded-xl font-bold text-xs uppercase tracking-wider transition-all"
-//             >
-//               Request Advance Payout
-//             </button>
-//           </GlassCard>
-//         </div>
-//       )}
-
-//       {activeTab === 'runs' && (
-//         <GlassCard className="p-8 max-w-xl mx-auto text-center border border-white/10">
-//           <DollarSign className="w-16 h-16 text-indigo-400 mx-auto mb-6" />
-//           <h2 className="text-2xl font-bold text-white mb-2">Execute Payroll Cycle</h2>
-//           <p className="text-gray-400 text-sm mb-6 leading-relaxed max-w-md mx-auto">
-//             This will calculate monthly dues, adjust active advance approvals, apply deductions, and generate immutable payroll transactions for all active staff in the branch.
-//           </p>
-
-//           <div className="flex gap-4 items-center justify-center mb-8">
-//             <div className="space-y-1">
-//               <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest text-left">Month</label>
-//               <select
-//                 value={selectedMonth}
-//                 onChange={e => setSelectedMonth(Number(e.target.value))}
-//                 className="px-4 py-2.5 bg-[#111827] border border-white/10 rounded-xl text-white text-sm"
-//               >
-//                 {[...Array(12)].map((_, i) => <option key={i+1} value={i+1}>{new Date(2000, i).toLocaleString('default', { month: 'long' })}</option>)}
-//               </select>
-//             </div>
-//             <div className="space-y-1">
-//               <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest text-left">Year</label>
-//               <select
-//                 value={selectedYear}
-//                 onChange={e => setSelectedYear(Number(e.target.value))}
-//                 className="px-4 py-2.5 bg-[#111827] border border-white/10 rounded-xl text-white text-sm"
-//               >
-//                 {[2025, 2026, 2027].map(yr => <option key={yr} value={yr}>{yr}</option>)}
-//               </select>
-//             </div>
-//           </div>
-
-//           <button
-//             onClick={handleRunPayroll}
-//             disabled={generatePayrollMutation.isPending}
-//             className="w-full max-w-sm py-4 bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white rounded-2xl shadow-xl transition-all font-black text-sm uppercase tracking-widest flex items-center justify-center gap-2 mx-auto"
-//           >
-//             {generatePayrollMutation.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-//             Generate Ledger
-//           </button>
-//         </GlassCard>
-//       )}
-
-//       {/* Salary Profile Modal */}
-//       {showProfileModal && (
-//         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-//           <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setShowProfileModal(false)} />
-//           <GlassCard className="relative w-full max-w-md p-8 border border-white/10 shadow-2xl animate-in zoom-in-95 duration-200">
-//             <h2 className="text-xl font-black text-white mb-6">Setup Salary Profile</h2>
-//             <form onSubmit={handleProfileSubmit} className="space-y-4">
-//               <div className="space-y-1">
-//                 <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Select Staff</label>
-//                 <select name="staffId" required className="w-full px-4 py-3 bg-[#111827] border border-white/10 rounded-xl text-white">
-//                   <option value="">Choose staff...</option>
-//                   {staffMembers.map(s => <option key={s._id} value={s._id}>{s.userId.name} (${s.salary}/mo)</option>)}
-//                 </select>
-//               </div>
-//               <div className="space-y-1">
-//                 <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Base Salary ($)</label>
-//                 <input name="baseSalary" type="number" required className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white" />
-//               </div>
-//               <div className="grid grid-cols-2 gap-4">
-//                 <div className="space-y-1">
-//                   <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Allowances ($)</label>
-//                   <input name="allowances" type="number" defaultValue="0" className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white" />
-//                 </div>
-//                 <div className="space-y-1">
-//                   <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Deductions ($)</label>
-//                   <input name="deductions" type="number" defaultValue="0" className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white" />
-//                 </div>
-//               </div>
-//               <div className="grid grid-cols-2 gap-4">
-//                 <div className="space-y-1">
-//                   <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Bank Name</label>
-//                   <input name="bankName" placeholder="e.g., Chase" className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white" />
-//                 </div>
-//                 <div className="space-y-1">
-//                   <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Bank Account</label>
-//                   <input name="bankAccount" placeholder="e.g., 123456789" className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white" />
-//                 </div>
-//               </div>
-//               <button type="submit" disabled={createProfileMutation.isPending} className="w-full py-3.5 bg-gradient-to-r from-indigo-500 to-purple-600 text-white rounded-xl font-bold text-sm mt-4 flex items-center justify-center gap-2">
-//                 {createProfileMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-//                 SAVE COMPENSATION PROFILE
-//               </button>
-//             </form>
-//           </GlassCard>
-//         </div>
-//       )}
-
-//       {/* Advance Modal */}
-//       {showAdvanceModal && (
-//         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-//           <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setShowAdvanceModal(false)} />
-//           <GlassCard className="relative w-full max-w-md p-8 border border-white/10 shadow-2xl animate-in zoom-in-95 duration-200">
-//             <h2 className="text-xl font-black text-white mb-6">Request Salary Advance</h2>
-//             <form onSubmit={handleAdvanceSubmit} className="space-y-4">
-//               <div className="space-y-1">
-//                 <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Select Staff</label>
-//                 <select name="staffId" required className="w-full px-4 py-3 bg-[#111827] border border-white/10 rounded-xl text-white">
-//                   <option value="">Choose staff...</option>
-//                   {staffMembers.map(s => <option key={s._id} value={s._id}>{s.name}</option>)}
-//                 </select>
-//               </div>
-//               <div className="space-y-1">
-//                 <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Advance Amount ($)</label>
-//                 <input name="amount" type="number" required className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white" />
-//               </div>
-//               <div className="space-y-1">
-//                 <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Reason / Memo</label>
-//                 <textarea name="reason" required className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white h-24 resize-none" />
-//               </div>
-//               <button type="submit" disabled={requestAdvanceMutation.isPending} className="w-full py-3.5 bg-indigo-500 hover:bg-indigo-400 text-white rounded-xl font-bold text-sm mt-4 flex items-center justify-center gap-2">
-//                 {requestAdvanceMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-//                 LOG PAYOUT REQUEST
-//               </button>
-//             </form>
-//           </GlassCard>
-//         </div>
-//       )}
-
-//       {/* Due Modal */}
-//       {showDueModal && (
-//         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-//           <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setShowDueModal(false)} />
-//           <GlassCard className="relative w-full max-w-md p-8 border border-white/10 shadow-2xl animate-in zoom-in-95 duration-200">
-//             <h2 className="text-xl font-black text-white mb-6">Record Due / Adjustment</h2>
-//             <form onSubmit={handleDueSubmit} className="space-y-4">
-//               <div className="space-y-1">
-//                 <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Select Staff</label>
-//                 <select name="staffId" required className="w-full px-4 py-3 bg-[#111827] border border-white/10 rounded-xl text-white">
-//                   <option value="">Choose staff...</option>
-//                   {staffMembers.map(s => <option key={s._id} value={s._id}>{s.name}</option>)}
-//                 </select>
-//               </div>
-//               <div className="space-y-1">
-//                 <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Adjustment Type</label>
-//                 <select name="type" required className="w-full px-4 py-3 bg-[#111827] border border-white/10 rounded-xl text-white">
-//                   <option value="bonus">Bonus Payout (+)</option>
-//                   <option value="deduction">Pre-Tax Deduction (-)</option>
-//                   <option value="penalty">Disciplinary Penalty (-)</option>
-//                   <option value="other">Other (+/-)</option>
-//                 </select>
-//               </div>
-//               <div className="space-y-1">
-//                 <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Amount ($)</label>
-//                 <input name="amount" type="number" required className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white" />
-//               </div>
-//               <div className="space-y-1">
-//                 <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Description</label>
-//                 <textarea name="description" required className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white h-20 resize-none" placeholder="Reason for adjustment..." />
-//               </div>
-//               <button type="submit" disabled={addDueMutation.isPending} className="w-full py-3.5 bg-indigo-500 hover:bg-indigo-400 text-white rounded-xl font-bold text-sm mt-4 flex items-center justify-center gap-2">
-//                 {addDueMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-//                 RECORD TRANSACTION
-//               </button>
-//             </form>
-//           </GlassCard>
-//         </div>
-//       )}
-//     </div>
-//   );
-// };
-
-
-
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Wallet,
-  DollarSign,
-  Calendar,
-  RefreshCw,
-  Loader2,
   ArrowUpRight,
-  PlusCircle,
-  Banknote,
-  Calculator,
-  Clock3,
   BadgeDollarSign,
-  Search,
+  Banknote,
+  Calendar,
   CheckCircle2,
-  TriangleAlert,
+  CircleDollarSign,
+  Clock3,
+  Calculator,
+  HandCoins,
+  Loader2,
+  PlusCircle,
   ReceiptText,
-  X,
+  RefreshCw,
+  Search,
   ShieldCheck,
+  TriangleAlert,
+  UserRound,
+  Wallet,
+  X,
 } from 'lucide-react';
-import { GlassCard } from '../components/ui/Cards';
+import toast from 'react-hot-toast';
 import { useBranch } from '../context/BranchContext';
+import { GlassCard } from '../components/ui/Cards';
 import { useStaffList } from '../hooks/staff';
+import { PayrollStaffDetailCard } from '../components/Payroll/PayrollStaffDetailCard';
+import { PayrollSetupProfileModal } from '../components/Payroll/PayrollSetupProfileModal';
 import {
+  useAddStaffDue,
   useCreateSalaryProfile,
+  useGeneratePayroll,
+  useMarkPayrollPaid,
+  usePayrollAdvances,
+  usePayrollDues,
+  usePayrollPayments,
+  usePayrollSalaryProfiles,
+  usePayrollSummary,
   useRequestAdvance,
   useReviewAdvance,
-  useAddStaffDue,
-  useGeneratePayroll,
-  usePayrollPayments,
-  usePayrollSummary,
-  useMarkPayrollPaid,
+  usePayrollSalaryProfile,
 } from '../hooks/payroll';
+
+type AnyObj = Record<string, any>;
+type TabKey = 'overview' | 'payments' | 'advances' | 'profiles' | 'dues' | 'operations';
 
 function currentPeriod() {
   const d = new Date();
@@ -433,15 +51,20 @@ function currentPeriod() {
   return `${y}-${m}`;
 }
 
-function money(v: number) {
+function roundMoney(value: unknown) {
+  const n = Number(value ?? 0);
+  return Number.isFinite(n) ? Math.round(n) : 0;
+}
+
+function money(value: unknown) {
   return new Intl.NumberFormat('en-PK', {
     style: 'currency',
     currency: 'PKR',
-    maximumFractionDigits: 2,
-  }).format(Number(v || 0));
+    maximumFractionDigits: 0,
+  }).format(roundMoney(value));
 }
 
-function formatDate(value?: string) {
+function formatDate(value?: string | Date) {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
@@ -452,18 +75,33 @@ function formatDate(value?: string) {
   }).format(d);
 }
 
-function statLabel(count: number) {
-  return count > 0 ? String(count) : '0';
-}
-
 function safeText(value: any, fallback = '—') {
-  if (!value) return fallback;
+  if (value === null || value === undefined || value === '') return fallback;
   if (typeof value === 'string') return value;
-  if (typeof value === 'object' && value?.name) return value.name;
-  return fallback;
+  if (typeof value === 'number') return String(value);
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  return value?.name || value?.employeeCode || value?.email || value?.label || fallback;
 }
 
-const TabButton = ({
+function getEntityId(value: any) {
+  return String(value?._id || value?.id || value || '');
+}
+
+function badgeClass(status?: string) {
+  const s = String(status || '').toLowerCase();
+  if (['paid', 'approved', 'settled', 'active', 'present'].includes(s)) {
+    return 'border-emerald-500/20 bg-emerald-500/10 text-emerald-300';
+  }
+  if (['pending', 'processing', 'on_leave'].includes(s)) {
+    return 'border-amber-500/20 bg-amber-500/10 text-amber-300';
+  }
+  if (['rejected', 'failed', 'cancelled', 'terminated', 'suspended'].includes(s)) {
+    return 'border-rose-500/20 bg-rose-500/10 text-rose-300';
+  }
+  return 'border-white/10 bg-white/5 text-gray-300';
+}
+
+function TabButton({
   active,
   onClick,
   label,
@@ -471,33 +109,95 @@ const TabButton = ({
   active: boolean;
   onClick: () => void;
   label: string;
-}) => (
-  <button
-    onClick={onClick}
-    className={`pb-4 text-sm font-black uppercase tracking-wider transition-all relative ${
-      active ? 'text-white' : 'text-gray-500 hover:text-gray-300'
-    }`}
-  >
-    {label}
-    {active && (
-      <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-500 shadow-[0_0_8px_rgba(99,102,241,1)]" />
-    )}
-  </button>
-);
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`relative pb-4 text-sm font-black uppercase tracking-[0.22em] transition ${
+        active ? 'text-white' : 'text-gray-500 hover:text-gray-300'
+      }`}
+    >
+      {label}
+      {active && (
+        <div className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-indigo-500 shadow-[0_0_10px_rgba(99,102,241,0.8)]" />
+      )}
+    </button>
+  );
+}
 
-export const PayrollView = () => {
+function MetricCard({
+  label,
+  value,
+  icon: Icon,
+  tone,
+}: {
+  label: string;
+  value: React.ReactNode;
+  icon: React.ComponentType<any>;
+  tone: string;
+}) {
+  return (
+    <GlassCard className="p-5">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <div className="text-[10px] font-bold uppercase tracking-[0.24em] text-gray-500">{label}</div>
+          <div className="mt-2 text-xl font-black text-white">{value}</div>
+        </div>
+        <div className={`rounded-2xl p-3 ${tone}`}>
+          <Icon className="h-5 w-5" />
+        </div>
+      </div>
+    </GlassCard>
+  );
+}
+
+function SectionHeader({
+  icon: Icon,
+  title,
+  subtitle,
+  right,
+}: {
+  icon: React.ComponentType<any>;
+  title: string;
+  subtitle?: string;
+  right?: React.ReactNode;
+}) {
+  return (
+    <div className="mb-4 flex items-start justify-between gap-3">
+      <div>
+        <div className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.24em] text-gray-400">
+          <Icon className="h-4 w-4" />
+          {title}
+        </div>
+        {subtitle ? <p className="mt-1 text-sm text-gray-400">{subtitle}</p> : null}
+      </div>
+      {right}
+    </div>
+  );
+}
+
+function EmptyState({ title, subtitle }: { title: string; subtitle?: string }) {
+  return (
+    <div className="rounded-3xl border border-white/10 bg-white/5 p-8 text-center">
+      <div className="text-lg font-black text-white">{title}</div>
+      {subtitle ? <div className="mt-2 text-sm text-gray-400">{subtitle}</div> : null}
+    </div>
+  );
+}
+
+export function PayrollView() {
   const branchCtx = useBranch() as any;
   const selectedBranchId = branchCtx.selectedBranchId as string | undefined;
   const selectedBranchName = branchCtx.selectedBranchName as string | undefined;
   const branchLocked = !!selectedBranchId && selectedBranchId !== 'all';
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'payments' | 'operations'>('overview');
+  const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [selectedPeriod, setSelectedPeriod] = useState(currentPeriod());
-
+  const [search, setSearch] = useState('');
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showAdvanceModal, setShowAdvanceModal] = useState(false);
   const [showDueModal, setShowDueModal] = useState(false);
-  const [search, setSearch] = useState('');
+  const [selectedStaffDetail, setSelectedStaffDetail] = useState<AnyObj | null>(null);
 
   const { data: staffData, isLoading: staffLoading } = useStaffList(
     { limit: 100 },
@@ -506,16 +206,77 @@ export const PayrollView = () => {
   const staffMembers = staffData?.staff || [];
 
   const summaryQuery = usePayrollSummary(selectedPeriod, branchLocked);
-  const paymentsQuery = usePayrollPayments({ page: 1, limit: 50, sortBy: 'period', sortOrder: 'desc' });
+  const paymentsQuery = usePayrollPayments({
+    page: 1,
+    limit: 100,
+    sortBy: 'period',
+    sortOrder: 'desc',
+    period: selectedPeriod,
+  });
+  const advancesQuery = usePayrollAdvances({
+    page: 1,
+    limit: 100,
+    sortBy: 'requestDate',
+    sortOrder: 'desc',
+  });
+  const profilesQuery = usePayrollSalaryProfiles({
+    page: 1,
+    limit: 100,
+    sortBy: 'createdAt',
+    sortOrder: 'desc',
+  });
+  const duesQuery = usePayrollDues({
+    page: 1,
+    limit: 100,
+    sortBy: 'incurredDate',
+    sortOrder: 'desc',
+  });
 
-  const createProfileMutation = useCreateSalaryProfile();
-  const requestAdvanceMutation = useRequestAdvance();
-  const reviewAdvanceMutation = useReviewAdvance();
-  const addDueMutation = useAddStaffDue();
-  const generatePayrollMutation = useGeneratePayroll();
-  const markPaidMutation = useMarkPayrollPaid();
+  const summary = summaryQuery.data || {
+    totalPayable: 0,
+    paidCount: 0,
+    pendingCount: 0,
+    totalGross: 0,
+    totalDeductions: 0,
+    totalAdvanceDeduction: 0,
+    totalOtherDuesDeduction: 0,
+  };
 
   const payments = paymentsQuery.data?.data || [];
+  const advances = advancesQuery.data?.data || [];
+  const profiles = profilesQuery.data?.data || [];
+  const dues = duesQuery.data?.data || [];
+
+  const selectedStaffForPayroll = useMemo(
+    () => staffMembers.find((s: any) => getEntityId(s) === getEntityId(selectedStaffDetail)) || null,
+    [staffMembers, selectedStaffDetail],
+  );
+
+  const selectedPayrollProfile = useMemo(() => {
+    if (!selectedStaffDetail) return null;
+    return (
+      profiles.find(
+        (p: any) => String(p?.staffProfileId?._id || p?.staffProfileId) === String(selectedStaffDetail._id),
+      ) || null
+    );
+  }, [profiles, selectedStaffDetail]);
+
+  const selectedStaffPayrollPayment = useMemo(() => {
+    if (!selectedStaffDetail?._id) return null;
+    return (
+      payments.find(
+        (p: any) =>
+          String(p?.staffProfileId?._id || p?.staffProfileId) === String(selectedStaffDetail._id) &&
+          String(p?.period || '') === String(selectedPeriod),
+      ) ||
+      payments.find(
+        (p: any) => String(p?.staffProfileId?._id || p?.staffProfileId) === String(selectedStaffDetail._id),
+      ) ||
+      null
+    );
+  }, [payments, selectedStaffDetail, selectedPeriod]);
+
+  const selectedBranchNote = branchLocked ? selectedBranchName || selectedBranchId || 'Selected branch' : 'All branches';
 
   const filteredStaff = useMemo(() => {
     const q = search.toLowerCase();
@@ -532,33 +293,66 @@ export const PayrollView = () => {
     return payments.filter((p: any) => {
       const name = safeText(p?.staffProfileId?.name || p?.userId?.name || '').toLowerCase();
       const code = safeText(p?.staffProfileId?.employeeCode || '').toLowerCase();
-      return `${name} ${code} ${p.period}`.toLowerCase().includes(q);
+      const period = String(p?.period || '').toLowerCase();
+      const status = String(p?.status || '').toLowerCase();
+      return `${name} ${code} ${period} ${status}`.includes(q);
     });
   }, [payments, search]);
 
-  const summary = summaryQuery.data || { totalPayable: 0, paidCount: 0, pendingCount: 0 };
+  const filteredAdvances = useMemo(() => {
+    const q = search.toLowerCase();
+    return advances.filter((a: any) => {
+      const name = safeText(a?.staffProfileId?.name || a?.userId?.name || '').toLowerCase();
+      const code = safeText(a?.staffProfileId?.employeeCode || '').toLowerCase();
+      const reason = String(a?.reason || '').toLowerCase();
+      const status = String(a?.status || '').toLowerCase();
+      return `${name} ${code} ${reason} ${status}`.includes(q);
+    });
+  }, [advances, search]);
 
-  const handleProfileSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+  const filteredProfiles = useMemo(() => {
+    const q = search.toLowerCase();
+    return profiles.filter((p: any) => {
+      const name = safeText(p?.staffProfileId?.name || p?.userId?.name || '').toLowerCase();
+      const code = safeText(p?.staffProfileId?.employeeCode || '').toLowerCase();
+      const type = String(p?.salaryType || '').toLowerCase();
+      return `${name} ${code} ${type}`.includes(q);
+    });
+  }, [profiles, search]);
 
-    const payload = {
-      staffProfileId: String(fd.get('staffProfileId') || ''),
-      salaryType: String(fd.get('salaryType') || 'monthly') as any,
-      baseAmount: Number(fd.get('baseAmount') || 0),
-      standardHoursPerDay: Number(fd.get('standardHoursPerDay') || 8),
-      paymentMethod: String(fd.get('paymentMethod') || 'cash') as any,
-      bankName: String(fd.get('bankName') || '').trim() || undefined,
-      accountTitle: String(fd.get('accountTitle') || '').trim() || undefined,
-      accountNumber: String(fd.get('accountNumber') || '').trim() || undefined,
-      iban: String(fd.get('iban') || '').trim() || undefined,
-    };
+  const filteredDues = useMemo(() => {
+    const q = search.toLowerCase();
+    return dues.filter((d: any) => {
+      const name = safeText(d?.staffProfileId?.name || d?.userId?.name || '').toLowerCase();
+      const code = safeText(d?.staffProfileId?.employeeCode || '').toLowerCase();
+      const type = String(d?.dueType || '').toLowerCase();
+      const desc = String(d?.description || '').toLowerCase();
+      return `${name} ${code} ${type} ${desc}`.includes(q);
+    });
+  }, [dues, search]);
 
-    if (!payload.staffProfileId || !payload.baseAmount) return;
+  const createProfileMutation = useCreateSalaryProfile();
+  const requestAdvanceMutation = useRequestAdvance();
+  const reviewAdvanceMutation = useReviewAdvance();
+  const addDueMutation = useAddStaffDue();
+  const generatePayrollMutation = useGeneratePayroll();
+  const markPaidMutation = useMarkPayrollPaid();
 
-    await createProfileMutation.mutateAsync(payload);
-    setShowProfileModal(false);
-    e.currentTarget.reset();
+  const refreshAll = () => {
+    summaryQuery.refetch();
+    paymentsQuery.refetch();
+    advancesQuery.refetch();
+    profilesQuery.refetch();
+    duesQuery.refetch();
+  };
+
+  const handleRunPayroll = async () => {
+    if (!branchLocked) {
+      toast.error('Select one branch first.');
+      return;
+    }
+    await generatePayrollMutation.mutateAsync({ period: selectedPeriod });
+    refreshAll();
   };
 
   const handleAdvanceSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -572,7 +366,6 @@ export const PayrollView = () => {
     };
 
     if (!payload.staffProfileId || !payload.amount || !payload.reason) return;
-
     await requestAdvanceMutation.mutateAsync(payload);
     setShowAdvanceModal(false);
     e.currentTarget.reset();
@@ -590,745 +383,831 @@ export const PayrollView = () => {
     };
 
     if (!payload.staffProfileId || !payload.totalAmount || !payload.description) return;
-
     await addDueMutation.mutateAsync(payload);
     setShowDueModal(false);
     e.currentTarget.reset();
   };
 
-  const handleRunPayroll = async () => {
-    if (!branchLocked) {
-      return;
-    }
-
-    await generatePayrollMutation.mutateAsync({
-      period: selectedPeriod,
-    });
-  };
-
-  const cards = [
-    {
-      label: 'Net Payable',
-      value: money(summary.totalPayable || 0),
-      icon: Wallet,
-      tone: 'bg-indigo-500/10 text-indigo-300',
-    },
-    {
-      label: 'Paid',
-      value: statLabel(summary.paidCount || 0),
-      icon: BadgeDollarSign,
-      tone: 'bg-emerald-500/10 text-emerald-300',
-    },
-    {
-      label: 'Pending',
-      value: statLabel(summary.pendingCount || 0),
-      icon: Clock3,
-      tone: 'bg-amber-500/10 text-amber-300',
-    },
-    {
-      label: 'Branch',
-      value: selectedBranchName || 'Selected branch',
-      icon: Banknote,
-      tone: 'bg-purple-500/10 text-purple-300',
-    },
-  ];
-
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-black text-white tracking-tight">Payroll Operations</h1>
-          <p className="text-gray-400 font-medium mt-1 max-w-3xl">
-            Automatic payroll from attendance, late minutes, overtime, leave, advances, and dues.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2.5">
-          <button
-            onClick={() => setShowDueModal(true)}
-            className="flex items-center px-4 py-2.5 bg-white/5 border border-white/10 hover:bg-white/10 text-white rounded-xl transition-all font-bold text-xs uppercase tracking-wider"
-          >
-            <PlusCircle className="w-4 h-4 mr-1.5 text-purple-400" />
-            Record Due
-          </button>
-          <button
-            onClick={() => setShowAdvanceModal(true)}
-            className="flex items-center px-4 py-2.5 bg-white/5 border border-white/10 hover:bg-white/10 text-white rounded-xl transition-all font-bold text-xs uppercase tracking-wider"
-          >
-            <ArrowUpRight className="w-4 h-4 mr-1.5 text-amber-400" />
-            Advance Request
-          </button>
-          <button
-            onClick={() => setShowProfileModal(true)}
-            className="flex items-center px-5 py-3 bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white rounded-2xl shadow-xl shadow-indigo-500/20 transition-all font-black text-sm uppercase tracking-wider"
-          >
-            <Wallet className="w-4 h-4 mr-2" />
-            Setup Profile
-          </button>
-        </div>
-      </div>
-
-      {!branchLocked && (
-        <GlassCard className="p-4 border border-amber-400/20 bg-amber-400/10 text-amber-200">
-          Select one branch first. Payroll stays branch-scoped and cannot mix across branches.
-        </GlassCard>
-      )}
-
-      <GlassCard className="p-4 flex flex-col xl:flex-row gap-4 items-center">
-        <div className="flex items-center gap-2 px-4 py-2 bg-white/5 border border-white/10 rounded-xl">
-          <Calendar className="w-4 h-4 text-indigo-400" />
-          <input
-            type="month"
-            value={selectedPeriod}
-            onChange={(e) => setSelectedPeriod(e.target.value)}
-            className="bg-transparent text-white text-sm outline-none"
-          />
-        </div>
-
-        <div className="flex-1 relative w-full">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
-          <input
-            type="text"
-            placeholder="Search staff, code, or payroll period..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-11 pr-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder:text-gray-500 focus:outline-none focus:border-indigo-500/50 transition-all"
-          />
-        </div>
-
-        <button
-          onClick={() => {
-            summaryQuery.refetch();
-            paymentsQuery.refetch();
-          }}
-          className="flex items-center px-5 py-3 bg-white/5 border border-white/10 hover:bg-white/10 text-white rounded-2xl transition-all font-bold text-sm"
-        >
-          <RefreshCw className={`w-5 h-5 mr-2 ${summaryQuery.isFetching || paymentsQuery.isFetching ? 'animate-spin' : ''}`} />
-          Refresh
-        </button>
-      </GlassCard>
-
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        {cards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <GlassCard key={card.label} className="p-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">{card.label}</p>
-                  <p className="text-lg font-black text-white mt-1">{card.value}</p>
-                </div>
-                <div className={`p-3 rounded-xl ${card.tone}`}>
-                  <Icon className="w-6 h-6" />
-                </div>
-              </div>
-            </GlassCard>
-          );
-        })}
-      </div>
-
-      <div className="flex border-b border-white/5 gap-6">
-        <TabButton active={activeTab === 'overview'} onClick={() => setActiveTab('overview')} label="Overview" />
-        <TabButton active={activeTab === 'payments'} onClick={() => setActiveTab('payments')} label="Payments" />
-        <TabButton active={activeTab === 'operations'} onClick={() => setActiveTab('operations')} label="Operations" />
-      </div>
-
-      {activeTab === 'overview' && (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-          <GlassCard className="p-6">
-            <div className="flex items-center justify-between mb-5">
-              <div>
-                <h2 className="text-lg font-black text-white">Branch Payroll Summary</h2>
-                <p className="text-sm text-gray-400 mt-1">Current period: {selectedPeriod}</p>
-              </div>
-              <div className="p-3 rounded-xl bg-indigo-500/10">
-                <Calculator className="w-6 h-6 text-indigo-300" />
-              </div>
+    <>
+      <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.24em] text-gray-400">
+              <BadgeDollarSign className="h-3.5 w-3.5 text-indigo-300" />
+              Payroll operations
             </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                <p className="text-xs uppercase tracking-widest text-gray-500">Total Payable</p>
-                <p className="text-2xl font-black text-white mt-2">{money(summary.totalPayable || 0)}</p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                <p className="text-xs uppercase tracking-widest text-gray-500">Paid Count</p>
-                <p className="text-2xl font-black text-emerald-300 mt-2">{summary.paidCount || 0}</p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                <p className="text-xs uppercase tracking-widest text-gray-500">Pending Count</p>
-                <p className="text-2xl font-black text-amber-300 mt-2">{summary.pendingCount || 0}</p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                <p className="text-xs uppercase tracking-widest text-gray-500">Selected Branch</p>
-                <p className="text-sm font-black text-white mt-2">{selectedBranchName || '—'}</p>
-              </div>
-            </div>
-
-            <div className="mt-5 p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/20">
-              <div className="flex items-center gap-2 text-indigo-300 text-xs font-black uppercase tracking-widest mb-2">
-                <ShieldCheck className="w-4 h-4" />
-                Payroll Rules
-              </div>
-              <p className="text-sm text-gray-300 leading-relaxed">
-                Late minutes, overtime, paid/unpaid leave, half-day deduction, advances, and dues are
-                now calculated from attendance and payment records. The payroll run stores an immutable
-                snapshot so every payment can be audited later.
-              </p>
-            </div>
-          </GlassCard>
-
-          <GlassCard className="p-6">
-            <div className="flex items-center justify-between mb-5">
-              <div>
-                <h2 className="text-lg font-black text-white">Fast Actions</h2>
-                <p className="text-sm text-gray-400 mt-1">Common payroll workflows</p>
-              </div>
-              <div className="p-3 rounded-xl bg-purple-500/10">
-                <ReceiptText className="w-6 h-6 text-purple-300" />
-              </div>
-            </div>
-
-            <div className="grid gap-4">
-              <button
-                onClick={() => setShowProfileModal(true)}
-                className="w-full flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 p-4 hover:bg-white/[0.07] transition-all"
-              >
-                <div className="text-left">
-                  <p className="font-black text-white">Create Salary Profile</p>
-                  <p className="text-xs text-gray-400 mt-1">Base amount, salary type, bank details</p>
-                </div>
-                <Wallet className="w-5 h-5 text-indigo-300" />
-              </button>
-
-              <button
-                onClick={() => setShowAdvanceModal(true)}
-                className="w-full flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 p-4 hover:bg-white/[0.07] transition-all"
-              >
-                <div className="text-left">
-                  <p className="font-black text-white">Request Advance</p>
-                  <p className="text-xs text-gray-400 mt-1">Post a salary advance request</p>
-                </div>
-                <ArrowUpRight className="w-5 h-5 text-amber-300" />
-              </button>
-
-              <button
-                onClick={() => setShowDueModal(true)}
-                className="w-full flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 p-4 hover:bg-white/[0.07] transition-all"
-              >
-                <div className="text-left">
-                  <p className="font-black text-white">Record Due / Adjustment</p>
-                  <p className="text-xs text-gray-400 mt-1">Bonus, deduction, penalty, other</p>
-                </div>
-                <PlusCircle className="w-5 h-5 text-purple-300" />
-              </button>
-
-              <button
-                onClick={handleRunPayroll}
-                disabled={generatePayrollMutation.isPending || !branchLocked}
-                className="w-full flex items-center justify-between rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-4 hover:bg-indigo-500/15 transition-all disabled:opacity-50"
-              >
-                <div className="text-left">
-                  <p className="font-black text-white">Generate Payroll</p>
-                  <p className="text-xs text-gray-400 mt-1">Runs the current selected period</p>
-                </div>
-                {generatePayrollMutation.isPending ? (
-                  <Loader2 className="w-5 h-5 animate-spin text-indigo-300" />
-                ) : (
-                  <Calculator className="w-5 h-5 text-indigo-300" />
-                )}
-              </button>
-            </div>
-          </GlassCard>
-        </div>
-      )}
-
-      {activeTab === 'payments' && (
-        <GlassCard className="overflow-hidden">
-          <div className="px-6 py-4 border-b border-white/5 flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-bold text-white">Payroll Payments</h2>
-              <p className="text-xs text-gray-400 mt-1">Immutable salary runs and payout status</p>
-            </div>
-            {paymentsQuery.isFetching && <Loader2 className="w-5 h-5 animate-spin text-indigo-400" />}
+            <h1 className="text-3xl font-black tracking-tight text-white">Payroll Management</h1>
+            {/* <p className="max-w-3xl text-sm font-medium text-gray-400">
+              Branch-safe payroll runs, salary profiles, advances, dues, and payment tracking in one place.
+            </p> */}
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-white/5">
-                  <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Staff</th>
-                  <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Period</th>
-                  <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Gross</th>
-                  <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Deductions</th>
-                  <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Net</th>
-                  <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
-                  <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {paymentsQuery.isLoading ? (
-                  <tr>
-                    <td colSpan={7} className="text-center py-12">
-                      <Loader2 className="w-6 h-6 animate-spin mx-auto text-indigo-500" />
-                    </td>
-                  </tr>
-                ) : filteredPayments.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="text-center py-12 text-gray-500">
-                      No payroll payments found.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredPayments.map((p: any) => {
-                    const staffName = safeText(p?.staffProfileId?.name || p?.userId?.name || 'Unknown');
-                    const staffCode = safeText(p?.staffProfileId?.employeeCode || '—');
-                    const status =
-                      p.status === 'paid'
-                        ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/20'
-                        : p.status === 'pending'
-                          ? 'text-amber-300 bg-amber-500/10 border-amber-500/20'
-                          : 'text-gray-300 bg-white/5 border-white/10';
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              onClick={() => setShowDueModal(true)}
+              className="flex items-center rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white transition hover:bg-white/10"
+            >
+              <PlusCircle className="mr-1.5 h-4 w-4 text-purple-400" />
+              Record Due
+            </button>
+            <button
+              onClick={() => setShowAdvanceModal(true)}
+              className="flex items-center rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white transition hover:bg-white/10"
+            >
+              <ArrowUpRight className="mr-1.5 h-4 w-4 text-amber-400" />
+              Advance Request
+            </button>
+            <button
+              onClick={() => setShowProfileModal(true)}
+              className="flex items-center rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-600 px-5 py-3 text-sm font-black uppercase tracking-wider text-white shadow-xl shadow-indigo-500/20 transition hover:from-indigo-400 hover:to-purple-500"
+            >
+              <Wallet className="mr-2 h-4 w-4" />
+              Setup Profile
+            </button>
+          </div>
+        </div>
 
-                    return (
-                      <tr key={p._id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
+        {!branchLocked ? (
+          <GlassCard className="border border-amber-400/20 bg-amber-400/10 p-4 text-amber-200">
+            Select one branch first. Payroll stays branch-scoped and should not be mixed across branches.
+          </GlassCard>
+        ) : null}
+
+        <GlassCard className="p-4">
+          <div className="flex flex-col gap-4 xl:flex-row xl:items-center">
+            <div className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2">
+              <Calendar className="h-4 w-4 text-indigo-400" />
+              <input
+                type="month"
+                value={selectedPeriod}
+                onChange={(e) => setSelectedPeriod(e.target.value)}
+                className="bg-transparent text-sm text-white outline-none"
+              />
+            </div>
+
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500" />
+              <input
+                type="text"
+                placeholder="Search staff, payroll, advance, due, status..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full rounded-xl border border-white/10 bg-white/5 py-3 pl-11 pr-4 text-white outline-none placeholder:text-gray-500 focus:border-indigo-500/50"
+              />
+            </div>
+
+            <button
+              onClick={refreshAll}
+              className="flex items-center rounded-2xl border border-white/10 bg-white/5 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/10"
+            >
+              <RefreshCw
+                className={`mr-2 h-5 w-5 ${
+                  summaryQuery.isFetching ||
+                  paymentsQuery.isFetching ||
+                  advancesQuery.isFetching ||
+                  profilesQuery.isFetching ||
+                  duesQuery.isFetching
+                    ? 'animate-spin'
+                    : ''
+                }`}
+              />
+              Refresh
+            </button>
+          </div>
+        </GlassCard>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <MetricCard
+            label="Total Payable"
+            value={money(summary.totalPayable || 0)}
+            icon={Wallet}
+            tone="bg-indigo-500/10 text-indigo-300"
+          />
+          <MetricCard
+            label="Gross"
+            value={money(summary.totalGross || 0)}
+            icon={CircleDollarSign}
+            tone="bg-emerald-500/10 text-emerald-300"
+          />
+          <MetricCard
+            label="Deductions"
+            value={money(summary.totalDeductions || 0)}
+            icon={BadgeDollarSign}
+            tone="bg-rose-500/10 text-rose-300"
+          />
+          <MetricCard
+            label="Pending"
+            value={summary.pendingCount || 0}
+            icon={Clock3}
+            tone="bg-amber-500/10 text-amber-300"
+          />
+        </div>
+
+        <div className="flex gap-6 overflow-x-auto border-b border-white/5">
+          <TabButton active={activeTab === 'overview'} onClick={() => setActiveTab('overview')} label="Overview" />
+          <TabButton active={activeTab === 'payments'} onClick={() => setActiveTab('payments')} label="Payments" />
+          <TabButton active={activeTab === 'advances'} onClick={() => setActiveTab('advances')} label="Advances" />
+          <TabButton active={activeTab === 'profiles'} onClick={() => setActiveTab('profiles')} label="Salary Profiles" />
+          <TabButton active={activeTab === 'dues'} onClick={() => setActiveTab('dues')} label="Dues" />
+          <TabButton active={activeTab === 'operations'} onClick={() => setActiveTab('operations')} label="Operations" />
+        </div>
+
+        {activeTab === 'overview' ? (
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+            <GlassCard className="p-6">
+              <SectionHeader
+                icon={Calculator}
+                title="Payroll Summary"
+                subtitle={`Current period: ${selectedPeriod}`}
+              />
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.24em] text-gray-500">Total Payable</div>
+                  <div className="mt-2 text-2xl font-black text-white">{money(summary.totalPayable || 0)}</div>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.24em] text-gray-500">Gross</div>
+                  <div className="mt-2 text-2xl font-black text-emerald-300">{money(summary.totalGross || 0)}</div>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.24em] text-gray-500">Deductions</div>
+                  <div className="mt-2 text-2xl font-black text-rose-300">{money(summary.totalDeductions || 0)}</div>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.24em] text-gray-500">Branch</div>
+                  <div className="mt-2 text-sm font-black text-white">{selectedBranchNote}</div>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.24em] text-gray-500">Paid Count</div>
+                  <div className="mt-2 text-2xl font-black text-emerald-300">{summary.paidCount || 0}</div>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.24em] text-gray-500">Pending Count</div>
+                  <div className="mt-2 text-2xl font-black text-amber-300">{summary.pendingCount || 0}</div>
+                </div>
+              </div>
+
+              <div className="mt-5 rounded-2xl border border-indigo-500/20 bg-indigo-500/10 p-4">
+                <div className="mb-2 flex items-center gap-2 text-xs font-black uppercase tracking-[0.24em] text-indigo-300">
+                  <ShieldCheck className="h-4 w-4" />
+                  Payroll rules
+                </div>
+                <p className="text-sm leading-relaxed text-gray-300">
+                  Payroll is calculated from attendance, shift timing, late minutes, overtime, advances, dues, and deductions.
+                  Each run is saved as a snapshot for audit and payment tracking.
+                </p>
+              </div>
+            </GlassCard>
+
+            <GlassCard className="p-6">
+              <SectionHeader
+                icon={ReceiptText}
+                title="Fast Actions"
+                subtitle="Common payroll workflows"
+              />
+
+              <div className="grid gap-4">
+                <button
+                  onClick={() => setShowProfileModal(true)}
+                  className="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-white/5 p-4 text-left transition hover:bg-white/[0.07]"
+                >
+                  <div>
+                    <div className="font-black text-white">Create Salary Profile</div>
+                    <div className="mt-1 text-xs text-gray-400">Base amount, salary type, bank details</div>
+                  </div>
+                  <Wallet className="h-5 w-5 text-indigo-300" />
+                </button>
+
+                <button
+                  onClick={() => setShowAdvanceModal(true)}
+                  className="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-white/5 p-4 text-left transition hover:bg-white/[0.07]"
+                >
+                  <div>
+                    <div className="font-black text-white">Request Advance</div>
+                    <div className="mt-1 text-xs text-gray-400">Add a staff advance request</div>
+                  </div>
+                  <ArrowUpRight className="h-5 w-5 text-amber-300" />
+                </button>
+
+                <button
+                  onClick={() => setShowDueModal(true)}
+                  className="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-white/5 p-4 text-left transition hover:bg-white/[0.07]"
+                >
+                  <div>
+                    <div className="font-black text-white">Record Due / Adjustment</div>
+                    <div className="mt-1 text-xs text-gray-400">Bonus, deduction, penalty, other</div>
+                  </div>
+                  <PlusCircle className="h-5 w-5 text-purple-300" />
+                </button>
+
+                <button
+                  onClick={handleRunPayroll}
+                  disabled={generatePayrollMutation.isPending || !branchLocked}
+                  className="flex w-full items-center justify-between rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-4 text-left transition hover:bg-indigo-500/15 disabled:opacity-50"
+                >
+                  <div>
+                    <div className="font-black text-white">Generate Payroll</div>
+                    <div className="mt-1 text-xs text-gray-400">Runs payroll for the selected period</div>
+                  </div>
+                  {generatePayrollMutation.isPending ? (
+                    <Loader2 className="h-5 w-5 animate-spin text-indigo-300" />
+                  ) : (
+                    <Calculator className="h-5 w-5 text-indigo-300" />
+                  )}
+                </button>
+              </div>
+            </GlassCard>
+          </div>
+        ) : null}
+
+        {activeTab === 'payments' ? (
+          <GlassCard className="overflow-hidden">
+            <div className="flex items-center justify-between border-b border-white/5 px-6 py-4">
+              <div>
+                <h2 className="text-lg font-bold text-white">Payroll Payments</h2>
+                <p className="mt-1 text-xs text-gray-400">Salary runs and payout status</p>
+              </div>
+              {paymentsQuery.isFetching ? <Loader2 className="h-5 w-5 animate-spin text-indigo-400" /> : null}
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-white/5">
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Staff</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Period</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Salary</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Gross</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Deductions</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Net</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Status</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paymentsQuery.isLoading ? (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center">
+                        <Loader2 className="mx-auto h-6 w-6 animate-spin text-indigo-500" />
+                      </td>
+                    </tr>
+                  ) : filteredPayments.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-12">
+                        <EmptyState title="No payroll payments found." subtitle="Run payroll or change the search period." />
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredPayments.map((p: any) => (
+                      <tr
+                        key={p._id}
+                        onClick={() => setSelectedStaffDetail(p?.staffProfileId || null)}
+                        className="cursor-pointer border-b border-white/5 transition hover:bg-white/[0.02]"
+                      >
                         <td className="px-6 py-4">
-                          <div className="font-semibold text-white">{staffName}</div>
-                          <div className="text-xs text-gray-400">{staffCode}</div>
+                          <div className="font-semibold text-white">{safeText(p?.staffProfileId?.name || p?.userId?.name)}</div>
+                          <div className="text-sm text-yellow-400 font-medium">{safeText(p?.userId.role)}</div>
+                          <div className="text-xs text-gray-400">{safeText(p?.staffProfileId?.employeeCode)}</div>
                         </td>
-                        <td className="px-6 py-4 text-sm text-gray-300 font-mono">{p.period}</td>
-                        <td className="px-6 py-4 text-sm text-gray-300 font-mono">{money(p.grossPay || 0)}</td>
-                        <td className="px-6 py-4 text-sm text-gray-300 font-mono">{money(p.totalDeductions || 0)}</td>
-                        <td className="px-6 py-4 text-sm text-indigo-300 font-mono font-bold">{money(p.netPayable || 0)}</td>
+                        <td className="px-6 py-4 font-mono text-sm text-gray-300">{p.period}</td>
+                        <td className="px-6 py-4 font-mono text-sm text-gray-300">{money(p.baseAmount || 0)}</td>
+                        <td className="px-6 py-4 font-mono text-sm text-gray-300">{money(p.grossPay || 0)}</td>
+                        <td className="px-6 py-4 font-mono text-sm text-gray-300">{money(p.totalDeductions || 0)}</td>
+                        <td className="px-6 py-4 font-mono text-sm font-bold text-indigo-300">{money(p.netPayable || 0)}</td>
                         <td className="px-6 py-4">
-                          <span className={`px-2.5 py-1 rounded-lg text-xs font-black uppercase tracking-wider border ${status}`}>
-                            {p.status}
+                          <span className={`inline-flex rounded-lg border px-2.5 py-1 text-xs font-black uppercase tracking-wider ${badgeClass(p.status)}`}>
+                            {safeText(p.status)}
                           </span>
                         </td>
                         <td className="px-6 py-4">
                           {p.status !== 'paid' ? (
                             <button
-                              onClick={() =>
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 markPaidMutation.mutate({
                                   id: p._id,
                                   referenceNumber: `PAY-${Date.now()}`,
-                                })
-                              }
-                              className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 font-bold text-xs uppercase tracking-wider"
+                                });
+                              }}
+                              className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-xs font-black uppercase tracking-wider text-emerald-300"
                             >
                               Mark Paid
                             </button>
                           ) : (
-                            <div className="flex items-center gap-2 text-emerald-300 text-xs font-bold uppercase tracking-wider">
-                              <CheckCircle2 className="w-4 h-4" />
+                            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-300">
+                              <CheckCircle2 className="h-4 w-4" />
                               Paid
                             </div>
                           )}
                         </td>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </GlassCard>
-      )}
-
-      {activeTab === 'operations' && (
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-          <GlassCard className="p-6">
-            <h3 className="font-black text-white text-lg mb-4">Staff Ledger</h3>
-            <p className="text-xs text-gray-400 mb-5">
-              Use this section to onboard salary profiles, advances, and dues.
-            </p>
-
-            <div className="space-y-3 max-h-[460px] overflow-auto pr-1">
-              {staffLoading ? (
-                <div className="py-10 text-center">
-                  <Loader2 className="w-6 h-6 animate-spin mx-auto text-indigo-500" />
-                </div>
-              ) : filteredStaff.length === 0 ? (
-                <div className="py-10 text-center text-gray-500">No staff found.</div>
-              ) : (
-                filteredStaff.map((s: any) => (
-                  <div
-                    key={s._id}
-                    className="rounded-2xl border border-white/10 bg-white/5 p-4 flex items-start justify-between gap-4"
-                  >
-                    <div>
-                      <div className="font-bold text-white">{s.name || s.userId?.name || 'Unknown'}</div>
-                      <div className="text-xs text-gray-400 mt-1">
-                        {s.employeeCode || '—'} • {s.role || s.userId?.role || 'other'}
-                      </div>
-                      <div className="text-xs text-gray-500 mt-1">
-                        Shift: {s.currentShift?.shift?.name || 'No active shift'}
-                      </div>
-                    </div>
-                    <div className="text-right text-xs text-gray-400">
-                      <div>{s.status || 'active'}</div>
-                    </div>
-                  </div>
-                ))
-              )}
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
           </GlassCard>
+        ) : null}
 
-          <GlassCard className="p-6">
-            <h3 className="font-black text-white text-lg mb-4">Payroll Rule Status</h3>
-            <div className="space-y-3 text-sm text-gray-300">
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                <div className="flex items-center gap-2 text-emerald-300 font-bold uppercase tracking-wider text-xs">
-                  <CheckCircle2 className="w-4 h-4" />
-                  Automatic
-                </div>
-                <p className="mt-2 text-gray-300">
-                  Late, overtime, half-day, unpaid leave, advances, and dues are all stored in the
-                  payroll record.
-                </p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                <div className="flex items-center gap-2 text-amber-300 font-bold uppercase tracking-wider text-xs">
-                  <TriangleAlert className="w-4 h-4" />
-                  Branch Locked
-                </div>
-                <p className="mt-2 text-gray-300">
-                  Payroll actions are disabled until a branch is selected. That keeps every record
-                  tenant-safe.
-                </p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                <div className="flex items-center gap-2 text-indigo-300 font-bold uppercase tracking-wider text-xs">
-                  <ReceiptText className="w-4 h-4" />
-                  Audit Ready
-                </div>
-                <p className="mt-2 text-gray-300">
-                  Every payment can be marked paid later with a reference number and tracked by period.
-                </p>
-              </div>
-            </div>
-          </GlassCard>
-
-          <GlassCard className="p-6">
-            <h3 className="font-black text-white text-lg mb-4">Generate Payroll</h3>
-            <p className="text-xs text-gray-400 mb-5">
-              Runs the payroll engine for the selected period and branch.
-            </p>
-
-            <div className="space-y-4">
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">
-                  Selected Period
-                </label>
-                <input
-                  type="month"
-                  value={selectedPeriod}
-                  onChange={(e) => setSelectedPeriod(e.target.value)}
-                  className="w-full px-4 py-3 bg-[#111827] border border-white/10 rounded-xl text-white"
-                />
-              </div>
-
-              <button
-                onClick={handleRunPayroll}
-                disabled={generatePayrollMutation.isPending || !branchLocked}
-                className="w-full py-4 bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white rounded-2xl shadow-xl transition-all font-black text-sm uppercase tracking-widest flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                {generatePayrollMutation.isPending ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                ) : (
-                  <RefreshCw className="w-4 h-4" />
-                )}
-                Generate Ledger
-              </button>
-            </div>
-          </GlassCard>
-        </div>
-      )}
-
-      {showProfileModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setShowProfileModal(false)} />
-          <GlassCard className="relative w-full max-w-2xl p-8 border border-white/10 shadow-2xl animate-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-6">
+        {activeTab === 'advances' ? (
+          <GlassCard className="overflow-hidden">
+            <div className="flex items-center justify-between border-b border-white/5 px-6 py-4">
               <div>
-                <h2 className="text-xl font-black text-white">Setup Salary Profile</h2>
-                <p className="text-sm text-gray-400 mt-1">Connect staff compensation to payroll engine</p>
+                <h2 className="text-lg font-bold text-white">Advance Requests</h2>
+                <p className="mt-1 text-xs text-gray-400">Pending, approved, rejected, and settled requests</p>
               </div>
-              <button onClick={() => setShowProfileModal(false)} className="p-2 text-gray-500 hover:text-white">
-                <X className="w-5 h-5" />
-              </button>
+              {reviewAdvanceMutation.isPending ? <Loader2 className="h-5 w-5 animate-spin text-indigo-400" /> : null}
             </div>
 
-            <form onSubmit={handleProfileSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-white/5">
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Staff</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Reason</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Requested</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Approved</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Installment</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Status</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredAdvances.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-12">
+                        <EmptyState title="No advance requests found." subtitle="Create the first request from the action button." />
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredAdvances.map((a: any) => (
+                      <tr key={a._id} className="border-b border-white/5 transition hover:bg-white/[0.02]">
+                        <td className="px-6 py-4">
+                          <div className="font-semibold text-white">{safeText(a?.staffProfileId?.name || a?.userId?.name)}</div>
+                          <div className="text-xs text-gray-400">{safeText(a?.staffProfileId?.employeeCode)}</div>
+                        </td>
+                        <td className="px-6 py-4 text-sm text-gray-300">{safeText(a.reason)}</td>
+                        <td className="px-6 py-4 font-mono text-sm text-gray-300">{money(a.amountRequested || 0)}</td>
+                        <td className="px-6 py-4 font-mono text-sm text-gray-300">{money(a.amountApproved || 0)}</td>
+                        <td className="px-6 py-4 font-mono text-sm text-gray-300">
+                          {money(a.monthlyDeductionInstallment || 0)}
+                        </td>
+                        <td className="px-6 py-4">
+                          <span className={`inline-flex rounded-lg border px-2.5 py-1 text-xs font-black uppercase tracking-wider ${badgeClass(a.status)}`}>
+                            {safeText(a.status)}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4">
+                          {a.status === 'pending' ? (
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() =>
+                                  reviewAdvanceMutation.mutate({
+                                    id: a._id,
+                                    input: {
+                                      status: 'approved',
+                                      amountApproved: Number(a.amountRequested || 0),
+                                      monthlyDeduction: Math.max(1, roundMoney((a.amountRequested || 0) / 3)),
+                                    },
+                                  })
+                                }
+                                className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-xs font-black uppercase tracking-wider text-emerald-300"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                onClick={() =>
+                                  reviewAdvanceMutation.mutate({
+                                    id: a._id,
+                                    input: {
+                                      status: 'rejected',
+                                      rejectionReason: 'Rejected from payroll panel',
+                                    },
+                                  })
+                                }
+                                className="rounded-xl border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-xs font-black uppercase tracking-wider text-rose-300"
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-gray-500">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </GlassCard>
+        ) : null}
+
+        {activeTab === 'profiles' ? (
+          <GlassCard className="overflow-hidden">
+            <div className="flex items-center justify-between border-b border-white/5 px-6 py-4">
+              <div>
+                <h2 className="text-lg font-bold text-white">Salary Profiles</h2>
+                <p className="mt-1 text-xs text-gray-400">Base salary, payment method, and bank details</p>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-gray-400">
+                <UserRound className="h-4 w-4" />
+                {filteredProfiles.length} profiles
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-white/5">
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Staff</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Type</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Base Amount</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Hours/Day</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Method</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Bank / IBAN</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredProfiles.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-12">
+                        <EmptyState title="No salary profiles found." subtitle="Create a profile from the action button." />
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredProfiles.map((p: any) => (
+                      <tr
+                        key={p._id}
+                        onClick={() => setSelectedStaffDetail(p?.staffProfileId || null)}
+                        className="cursor-pointer border-b border-white/5 transition hover:bg-white/[0.02]"
+                      >
+                        <td className="px-6 py-4">
+                          <div className="font-semibold text-white">{safeText(p?.staffProfileId?.name || p?.userId?.name)}</div>
+                          <div className="text-xs text-gray-400">{safeText(p?.staffProfileId?.employeeCode)}</div>
+                        </td>
+                        <td className="px-6 py-4 text-sm text-gray-300">{safeText(p.salaryType)}</td>
+                        <td className="px-6 py-4 font-mono text-sm text-gray-300">{money(p.baseAmount || 0)}</td>
+                        <td className="px-6 py-4 font-mono text-sm text-gray-300">{p.standardHoursPerDay ?? '—'}</td>
+                        <td className="px-6 py-4 text-sm text-gray-300">{safeText(p.paymentMethod)}</td>
+                        <td className="px-6 py-4 text-sm text-gray-400">
+                          <div>{safeText(p.bankName, '—')}</div>
+                          <div className="text-xs text-gray-500">{safeText(p.iban, '')}</div>
+                        </td>
+                        <td className="px-6 py-4">
+                          <span className={`inline-flex rounded-lg border px-2.5 py-1 text-xs font-black uppercase tracking-wider ${badgeClass(p.isActive ? 'approved' : 'rejected')}`}>
+                            {p.isActive ? 'Active' : 'Inactive'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </GlassCard>
+        ) : null}
+
+        {activeTab === 'dues' ? (
+          <GlassCard className="overflow-hidden">
+            <div className="flex items-center justify-between border-b border-white/5 px-6 py-4">
+              <div>
+                <h2 className="text-lg font-bold text-white">Staff Dues</h2>
+                <p className="mt-1 text-xs text-gray-400">Loans, damage, food, uniform, and other deductions</p>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-gray-400">
+                <HandCoins className="h-4 w-4" />
+                {filteredDues.length} dues
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-white/5">
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Staff</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Type</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Description</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Total</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Paid</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Status</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-gray-500">Created</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredDues.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-12">
+                        <EmptyState title="No dues found." subtitle="Create dues or change the search term." />
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredDues.map((d: any) => (
+                      <tr key={d._id} className="border-b border-white/5 transition hover:bg-white/[0.02]">
+                        <td className="px-6 py-4">
+                          <div className="font-semibold text-white">{safeText(d?.staffProfileId?.name || d?.userId?.name)}</div>
+                          <div className="text-xs text-gray-400">{safeText(d?.staffProfileId?.employeeCode)}</div>
+                        </td>
+                        <td className="px-6 py-4 text-sm text-gray-300">{safeText(d.dueType)}</td>
+                        <td className="px-6 py-4 text-sm text-gray-300">{safeText(d.description)}</td>
+                        <td className="px-6 py-4 font-mono text-sm text-gray-300">{money(d.totalAmount || 0)}</td>
+                        <td className="px-6 py-4 font-mono text-sm text-gray-300">{money(d.amountPaid || 0)}</td>
+                        <td className="px-6 py-4">
+                          <span className={`inline-flex rounded-lg border px-2.5 py-1 text-xs font-black uppercase tracking-wider ${badgeClass(d.status)}`}>
+                            {safeText(d.status)}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 text-sm text-gray-400">{formatDate(d.createdAt)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </GlassCard>
+        ) : null}
+
+        {activeTab === 'operations' ? (
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+            <GlassCard className="p-6">
+              <SectionHeader icon={UserRound} title="Staff Ledger" subtitle="Staff list with salary snapshot where available" />
+              <div className="max-h-[460px] space-y-3 overflow-auto pr-1">
+                {staffLoading ? (
+                  <div className="py-10 text-center">
+                    <Loader2 className="mx-auto h-6 w-6 animate-spin text-indigo-500" />
+                  </div>
+                ) : filteredStaff.length === 0 ? (
+                  <div className="py-10 text-center text-gray-500">No staff found.</div>
+                ) : (
+                  filteredStaff.map((s: any) => (
+                    <button
+                      key={s._id}
+                      onClick={() => setSelectedStaffDetail(s)}
+                      className="flex w-full items-start justify-between gap-4 rounded-2xl border border-white/10 bg-white/5 p-4 text-left transition hover:bg-white/[0.07]"
+                    >
+                      <div>
+                        <div className="font-bold text-white">{s.name || s.userId?.name || 'Unknown'}</div>
+                        <div className="mt-1 text-xs text-gray-400">
+                          {s.employeeCode || '—'} • {s.role || s.userId?.role || 'staff'}
+                        </div>
+                        <div className="mt-1 text-xs text-gray-500">
+                          Branch: {safeText(s.branchId?.name || s.branch?.name || selectedBranchNote)}
+                        </div>
+                      </div>
+                      <div className="text-right text-xs text-gray-400">
+                        <div>{safeText(s.status || 'active')}</div>
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            </GlassCard>
+
+            <GlassCard className="p-6">
+              <SectionHeader icon={ShieldCheck} title="Payroll Health" subtitle="Operational state and safety notes" />
+              <div className="space-y-3 text-sm text-gray-300">
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-300">
+                    <CheckCircle2 className="h-4 w-4" />
+                    Automatic
+                  </div>
+                  <p className="mt-2 text-gray-300">
+                    Payroll uses attendance, shift timing, late minutes, overtime, advances, and dues.
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-300">
+                    <TriangleAlert className="h-4 w-4" />
+                    Branch scoped
+                  </div>
+                  <p className="mt-2 text-gray-300">
+                    Queries stay tied to the selected branch so records do not mix across branches.
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-indigo-300">
+                    <ReceiptText className="h-4 w-4" />
+                    Audit ready
+                  </div>
+                  <p className="mt-2 text-gray-300">
+                    Each payment can be marked paid with a reference number and tracked by period.
+                  </p>
+                </div>
+              </div>
+            </GlassCard>
+
+            <GlassCard className="p-6">
+              <SectionHeader icon={Calculator} title="Generate Payroll" subtitle="Run payroll for the selected period" />
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                  <label className="mb-2 block text-[10px] font-bold uppercase tracking-widest text-gray-500">
+                    Selected Period
+                  </label>
+                  <input
+                    type="month"
+                    value={selectedPeriod}
+                    onChange={(e) => setSelectedPeriod(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-[#111827] px-4 py-3 text-white outline-none"
+                  />
+                </div>
+
+                <button
+                  onClick={handleRunPayroll}
+                  disabled={generatePayrollMutation.isPending || !branchLocked}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-600 py-4 text-sm font-black uppercase tracking-widest text-white transition hover:from-indigo-400 hover:to-purple-500 disabled:opacity-50"
+                >
+                  {generatePayrollMutation.isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                  Generate Ledger
+                </button>
+              </div>
+            </GlassCard>
+          </div>
+        ) : null}
+
+        {selectedStaffDetail ? (
+          <PayrollStaffDetailCard
+            staff={selectedStaffDetail}
+            salaryProfile={
+              selectedPayrollProfile ||
+              profiles.find(
+                (p: any) => String(p?.staffProfileId?._id || p?.staffProfileId) === String(selectedStaffDetail._id),
+              ) ||
+              null
+            }
+            payment={selectedStaffPayrollPayment}
+            advances={advances.filter(
+              (a: any) => String(a?.staffProfileId?._id || a?.staffProfileId) === String(selectedStaffDetail._id),
+            )}
+            dues={dues.filter(
+              (d: any) => String(d?.staffProfileId?._id || d?.staffProfileId) === String(selectedStaffDetail._id),
+            )}
+            loading={false}
+            onClose={() => setSelectedStaffDetail(null)}
+          />
+        ) : null}
+
+        {showProfileModal ? (
+          <PayrollSetupProfileModal
+            open={showProfileModal}
+            onClose={() => setShowProfileModal(false)}
+            staffMembers={staffMembers}
+            salaryProfiles={profiles}
+          />
+        ) : null}
+
+        {showAdvanceModal ? (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setShowAdvanceModal(false)} />
+            <GlassCard className="relative w-full max-w-md animate-in zoom-in-95 border border-white/10 p-8 shadow-2xl duration-200">
+              <div className="mb-6 flex items-center justify-between">
+                <div>
+                  <h2 className="text-xl font-black text-white">Request Salary Advance</h2>
+                  <p className="mt-1 text-sm text-gray-400">Post an advance request into payroll</p>
+                </div>
+                <button onClick={() => setShowAdvanceModal(false)} className="p-2 text-gray-500 hover:text-white">
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleAdvanceSubmit} className="space-y-4">
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Select Staff</label>
+                  <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Select Staff</label>
                   <select
                     name="staffProfileId"
                     required
-                    className="w-full px-4 py-3 bg-[#111827] border border-white/10 rounded-xl text-white"
+                    className="w-full rounded-xl border border-white/10 bg-[#111827] px-4 py-3 text-white outline-none"
                   >
                     <option value="">Choose staff...</option>
                     {staffMembers.map((s: any) => (
                       <option key={s._id} value={s._id}>
-                        {s.name || s.userId?.name || 'Unknown'} ({s.employeeCode || '—'})
+                        {s.name || s.userId?.name || 'Unknown'}
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Salary Type</label>
-                  <select
-                    name="salaryType"
-                    defaultValue="monthly"
-                    required
-                    className="w-full px-4 py-3 bg-[#111827] border border-white/10 rounded-xl text-white"
-                  >
-                    <option value="monthly">Monthly</option>
-                    <option value="daily">Daily</option>
-                    <option value="hourly">Hourly</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Base Amount</label>
+                  <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Advance Amount</label>
                   <input
-                    name="baseAmount"
+                    name="amount"
                     type="number"
                     min="0"
-                    step="0.01"
+                    step="1"
                     required
-                    className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white"
-                    placeholder="e.g. 60000"
+                    className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white outline-none"
+                    placeholder="e.g. 5000"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">
-                    Standard Hours / Day
-                  </label>
-                  <input
-                    name="standardHoursPerDay"
-                    type="number"
-                    min="1"
-                    max="24"
-                    defaultValue="8"
+                  <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Reason</label>
+                  <textarea
+                    name="reason"
+                    rows={4}
                     required
-                    className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white"
+                    className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white outline-none"
+                    placeholder="Enter reason for advance..."
                   />
                 </div>
 
+                <button
+                  type="submit"
+                  disabled={requestAdvanceMutation.isPending}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 py-3.5 text-sm font-black uppercase tracking-widest text-white disabled:opacity-50"
+                >
+                  {requestAdvanceMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  Submit Request
+                </button>
+              </form>
+            </GlassCard>
+          </div>
+        ) : null}
+
+        {showDueModal ? (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setShowDueModal(false)} />
+            <GlassCard className="relative w-full max-w-md animate-in zoom-in-95 border border-white/10 p-8 shadow-2xl duration-200">
+              <div className="mb-6 flex items-center justify-between">
+                <div>
+                  <h2 className="text-xl font-black text-white">Record Staff Due</h2>
+                  <p className="mt-1 text-sm text-gray-400">Loans, damage, food, uniform, or adjustment</p>
+                </div>
+                <button onClick={() => setShowDueModal(false)} className="p-2 text-gray-500 hover:text-white">
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleDueSubmit} className="space-y-4">
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Payment Method</label>
+                  <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Select Staff</label>
                   <select
-                    name="paymentMethod"
-                    defaultValue="cash"
-                    className="w-full px-4 py-3 bg-[#111827] border border-white/10 rounded-xl text-white"
+                    name="staffProfileId"
+                    required
+                    className="w-full rounded-xl border border-white/10 bg-[#111827] px-4 py-3 text-white outline-none"
                   >
-                    <option value="cash">Cash</option>
-                    <option value="bank_transfer">Bank Transfer</option>
-                    <option value="cheque">Cheque</option>
+                    <option value="">Choose staff...</option>
+                    {staffMembers.map((s: any) => (
+                      <option key={s._id} value={s._id}>
+                        {s.name || s.userId?.name || 'Unknown'}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Bank Name</label>
-                  <input
-                    name="bankName"
-                    className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white"
-                    placeholder="Optional"
+                  <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Due Type</label>
+                  <select
+                    name="dueType"
+                    className="w-full rounded-xl border border-white/10 bg-[#111827] px-4 py-3 text-white outline-none"
+                  >
+                    <option value="other">Other</option>
+                    <option value="loan">Loan</option>
+                    <option value="uniform">Uniform</option>
+                    <option value="food">Food</option>
+                    <option value="damage">Damage</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Description</label>
+                  <textarea
+                    name="description"
+                    rows={4}
+                    required
+                    className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white outline-none"
+                    placeholder="Describe the due..."
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Account Title</label>
+                  <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Total Amount</label>
                   <input
-                    name="accountTitle"
-                    className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white"
-                    placeholder="Optional"
+                    name="totalAmount"
+                    type="number"
+                    min="0"
+                    step="1"
+                    required
+                    className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white outline-none"
+                    placeholder="e.g. 1500"
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Account Number</label>
-                  <input
-                    name="accountNumber"
-                    className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white"
-                    placeholder="Optional"
-                  />
-                </div>
-
-                <div className="space-y-1 md:col-span-2">
-                  <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">IBAN</label>
-                  <input
-                    name="iban"
-                    className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white"
-                    placeholder="Optional"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={createProfileMutation.isPending}
-                className="w-full py-3.5 bg-gradient-to-r from-indigo-500 to-purple-600 text-white rounded-xl font-bold text-sm mt-4 flex items-center justify-center gap-2"
-              >
-                {createProfileMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-                SAVE COMPENSATION PROFILE
-              </button>
-            </form>
-          </GlassCard>
-        </div>
-      )}
-
-      {showAdvanceModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setShowAdvanceModal(false)} />
-          <GlassCard className="relative w-full max-w-md p-8 border border-white/10 shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between mb-6">
-              <div>
-                <h2 className="text-xl font-black text-white">Request Salary Advance</h2>
-                <p className="text-sm text-gray-400 mt-1">Post an advance request into payroll</p>
-              </div>
-              <button onClick={() => setShowAdvanceModal(false)} className="p-2 text-gray-500 hover:text-white">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAdvanceSubmit} className="space-y-4">
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Select Staff</label>
-                <select
-                  name="staffProfileId"
-                  required
-                  className="w-full px-4 py-3 bg-[#111827] border border-white/10 rounded-xl text-white"
+                <button
+                  type="submit"
+                  disabled={addDueMutation.isPending}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 py-3.5 text-sm font-black uppercase tracking-widest text-white disabled:opacity-50"
                 >
-                  <option value="">Choose staff...</option>
-                  {staffMembers.map((s: any) => (
-                    <option key={s._id} value={s._id}>
-                      {s.name || s.userId?.name || 'Unknown'}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Advance Amount</label>
-                <input
-                  name="amount"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  required
-                  className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Reason / Memo</label>
-                <textarea
-                  name="reason"
-                  required
-                  className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white h-24 resize-none"
-                  placeholder="Reason for advance..."
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={requestAdvanceMutation.isPending}
-                className="w-full py-3.5 bg-indigo-500 hover:bg-indigo-400 text-white rounded-xl font-bold text-sm mt-4 flex items-center justify-center gap-2"
-              >
-                {requestAdvanceMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-                LOG PAYOUT REQUEST
-              </button>
-            </form>
-          </GlassCard>
-        </div>
-      )}
-
-      {showDueModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setShowDueModal(false)} />
-          <GlassCard className="relative w-full max-w-md p-8 border border-white/10 shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between mb-6">
-              <div>
-                <h2 className="text-xl font-black text-white">Record Due / Adjustment</h2>
-                <p className="text-sm text-gray-400 mt-1">Bonus, deduction, penalty, or other adjustment</p>
-              </div>
-              <button onClick={() => setShowDueModal(false)} className="p-2 text-gray-500 hover:text-white">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleDueSubmit} className="space-y-4">
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Select Staff</label>
-                <select
-                  name="staffProfileId"
-                  required
-                  className="w-full px-4 py-3 bg-[#111827] border border-white/10 rounded-xl text-white"
-                >
-                  <option value="">Choose staff...</option>
-                  {staffMembers.map((s: any) => (
-                    <option key={s._id} value={s._id}>
-                      {s.name || s.userId?.name || 'Unknown'}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Adjustment Type</label>
-                <select
-                  name="dueType"
-                  defaultValue="other"
-                  required
-                  className="w-full px-4 py-3 bg-[#111827] border border-white/10 rounded-xl text-white"
-                >
-                  <option value="other">Other</option>
-                  <option value="uniform">Uniform</option>
-                  <option value="food">Food</option>
-                  <option value="damage">Damage</option>
-                  <option value="loan">Loan</option>
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Amount</label>
-                <input
-                  name="totalAmount"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  required
-                  className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Description</label>
-                <textarea
-                  name="description"
-                  required
-                  className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white h-20 resize-none"
-                  placeholder="Reason for adjustment..."
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={addDueMutation.isPending}
-                className="w-full py-3.5 bg-indigo-500 hover:bg-indigo-400 text-white rounded-xl font-bold text-sm mt-4 flex items-center justify-center gap-2"
-              >
-                {addDueMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-                RECORD TRANSACTION
-              </button>
-            </form>
-          </GlassCard>
-        </div>
-      )}
-    </div>
+                  {addDueMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  Save Due
+                </button>
+              </form>
+            </GlassCard>
+          </div>
+        ) : null}
+      </div>
+    </>
   );
-};
+}
