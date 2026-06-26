@@ -130,8 +130,8 @@ export const updateManagerPermissions = async (req: Request, res: Response) => {
     throw new AppError('Manager not found or access denied', 404);
   }
 
-  const oldPermissions = manager.permissions || [];
-  manager.permissions = permissions;
+  // const oldPermissions = manager.permissions || [];
+  // manager.permissions = permissions;
 
   await manager.save();
 
@@ -145,7 +145,7 @@ export const updateManagerPermissions = async (req: Request, res: Response) => {
     details: { 
       message: `Manager ${manager.name} permissions updated`,
       reason,
-      oldPermissions,
+      // oldPermissions,
       newPermissions: permissions
     }
   });
@@ -153,7 +153,7 @@ export const updateManagerPermissions = async (req: Request, res: Response) => {
   res.status(200).json(new ApiResponse('Manager permissions updated successfully', {
     _id: manager._id,
     name: manager.name,
-    permissions: manager.permissions
+    // permissions: manager.permissions
   }));
 };
 

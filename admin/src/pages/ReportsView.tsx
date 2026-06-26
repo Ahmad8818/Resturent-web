@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { useBranch } from '../context/BranchContext';
 import { 
   TrendingUp, Utensils, CreditCard, ShieldAlert, Printer, Download, Clock,
   Calendar, ChevronDown, Filter, FileSpreadsheet, RefreshCw, Users
@@ -20,7 +21,7 @@ import { EmployeePerformanceReport } from './Reports/EmployeePerformanceReport';
 
 export const ReportsView: React.FC = () => {
   const { user } = useAuth();
-  
+  const { selectedBranchId} = useBranch();
   // Tab states
   const [activeTab, setActiveTab] = useState<'sales' | 'products' | 'payments' | 'kitchen' | 'fraud' | 'fraud_adv' | 'payment_sales' | 'inventory_waste' | 'multi_branch' | 'employee_perf' | 'fifo_batches'>('sales');
 
@@ -36,12 +37,40 @@ export const ReportsView: React.FC = () => {
 
   const [auditSearch, setAuditSearch] = useState('');
   const [auditActionFilter, setAuditActionFilter] = useState('ALL');
-  const reportFilters = {
-    fromDate,
-    toDate,
-    ...(orderType && { orderType }),
-    ...(paymentMethod && { paymentMethod })
-  };
+  // const reportFilters = {
+  //   fromDate,
+  //   toDate,
+  //   ...(orderType && { orderType }),
+  //   ...(paymentMethod && { paymentMethod })
+  // };
+const reportFilters = useMemo(()=>({
+
+  branchId:selectedBranchId,
+
+
+  fromDate,
+
+
+  toDate,
+
+
+  ...(orderType && {
+    orderType
+  }),
+
+
+  ...(paymentMethod && {
+    paymentMethod
+  })
+
+
+}),[
+ selectedBranchId,
+ fromDate,
+ toDate,
+ orderType,
+ paymentMethod
+]);
 
   // Queries
   const salesQuery = useSalesReportQuery(reportFilters);
@@ -49,7 +78,11 @@ export const ReportsView: React.FC = () => {
   const paymentsQuery = usePaymentReportQuery(reportFilters);
   const kitchenQuery = useKitchenReportQuery(reportFilters);
   const fraudQuery = useFraudReportQuery(reportFilters, user?.role === 'admin');
-  const inventoryBatchQuery = useInventoryBatchReportQuery();
+  // const inventoryBatchQuery = useInventoryBatchReportQuery();
+  const inventoryBatchQuery =
+useInventoryBatchReportQuery(
+ selectedBranchId
+);
 
   // Utility to handle export to CSV
   const handleExportCSV = (filename: string, headers: string[], rows: string[][]) => {

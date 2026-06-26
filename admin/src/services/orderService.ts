@@ -5,7 +5,7 @@ const ORDER_API = '/orders';
 
 export const orderService = {
   // Get all orders (admin only)
-  fetchAllOrders: async (params?: Record<string, string | number>): Promise<Order[]> => {
+  fetchAllOrders: async (params?: Record<string, string | number | undefined>): Promise<Order[]> => {
     const response = await api.get<ApiResponse<{ orders: Order[]; total: number }>>(ORDER_API, { params });
     const data = response.data.data;
     return Array.isArray(data) ? (data as unknown as Order[]) : (data.orders || []);
@@ -24,7 +24,7 @@ export const orderService = {
   },
 
   // Get order stats
-  fetchOrderStats: async (params?: Record<string, string | number>): Promise<OrderStats> => {
+  fetchOrderStats: async (params?: Record<string, string | number | undefined >): Promise<OrderStats> => {
     const response = await api.get<ApiResponse<OrderStats>>(`${ORDER_API}/stats`, { params });
     return response.data.data;
   },

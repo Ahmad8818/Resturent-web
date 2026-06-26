@@ -3,10 +3,20 @@ import { IBranch, CreateBranchInput, UpdateBranchInput, BranchResponse, Branches
 
 export const branchService = {
   // Get all branches
-  getAllBranches: async () => {
-    const { data } = await api.get<BranchesResponse>('/branches');
-    return data.data;
-  },
+  // getAllBranches: async () => {
+  //   const { data } = await api.get<BranchesResponse>('/branches');
+  //   return data.data;
+  // },
+
+getAllBranches: async (): Promise<IBranch[]> => {
+
+ const { data } = await api.get<BranchesResponse>(
+   '/branches'
+ );
+
+ return data.data || [];
+
+},
 
   // Get single branch by ID
   getBranchById: async (id: string) => {

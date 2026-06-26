@@ -7,20 +7,59 @@ import toast from 'react-hot-toast';
 
 export const MENU_QUERY_KEY = ['menu'];
 
-export const useMenuQuery = (params?: Record<string, string>) => {
-  const { selectedBranchId } = useBranch();
+// export const useMenuQuery = (params?: Record<string, string>) => {
+//   const { selectedBranchId } = useBranch();
   
-  return useQuery<IMenuItem[]>({
-    queryKey: [...MENU_QUERY_KEY, params, selectedBranchId],
-    queryFn: () => {
-      const queryParams: Record<string, string | number | undefined> = { ...params };
-      if (selectedBranchId && selectedBranchId !== 'all') {
-        queryParams.branchId = selectedBranchId;
-      }
-      return menuService.getAllMenuItems(queryParams);
-    },
-  });
-};
+//   return useQuery<IMenuItem[]>({
+//     queryKey: [...MENU_QUERY_KEY, params, selectedBranchId],
+//     queryFn: () => {
+//       const queryParams: Record<string, string | number | undefined> = { ...params };
+//       if (selectedBranchId && selectedBranchId !== 'all') {
+//         queryParams.branchId = selectedBranchId;
+//       }
+//       return menuService.getAllMenuItems(queryParams);
+//     },
+//   });
+// };
+
+export const useMenuQuery = (
+params?:Record<string,string>
+)=>{
+
+const {selectedBranchId}=useBranch();
+
+
+return useQuery<IMenuItem[]>({
+
+queryKey:[
+...MENU_QUERY_KEY,
+selectedBranchId
+],
+
+
+queryFn:()=>{
+
+
+return menuService.getAllMenuItems({
+
+...params,
+
+branchId:
+selectedBranchId !== 'all'
+?
+selectedBranchId
+:
+undefined
+
+});
+
+
+}
+
+});
+
+
+}
 
 export const useCreateMenuItem = () => {
   const queryClient = useQueryClient();

@@ -7,7 +7,11 @@ import { ApiResponse } from '../../utils/ApiResponse';
 
 // ─── GET /api/menu ─────────────────────────────────────────────────────────────
 export const getAllMenuItems = asyncHandler(async (req: Request, res: Response) => {
-    const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
+    // const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
+    const branchIdFromHeader =
+(req.headers['x-branch-id'] as string) 
+||
+(req.query.branchId as string);
     const data = await MenuService.getAllMenuItems(req.query as Record<string, string>, req.user, branchIdFromHeader);
     res.status(200).json(new ApiResponse('Menu items fetched successfully.', data));
 });
@@ -36,7 +40,11 @@ export const getMenuItem = asyncHandler(async (req: Request, res: Response) => {
 // ─── POST /api/menu ────────────────────────────────────────────────────────────
 export const createMenuItem = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     if (!req.file) return next(new AppError('Item image is required.', 400));
-    const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
+    // const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
+    const branchIdFromHeader =
+(req.headers['x-branch-id'] as string)
+||
+req.user.branchId?.toString();
     
     // Get restaurantId from user context or header
     let restaurantId = req.user?.restaurantId;

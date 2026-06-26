@@ -11,7 +11,7 @@ const USER_API = '/users';
 
 export const customerService = {
   // Get all users
-  getAllCustomers: async (params?: Record<string, string | number>): Promise<{ users: ICustomer[]; total: number }> => {
+  getAllCustomers: async (params?: Record<string, string | number | undefined>): Promise<{ users: ICustomer[]; total: number }> => {
     const response = await api.get<ApiResponse<ICustomer[]>>(USER_API, { params });
     const users = response.data.data || [];
     return { users, total: users.length };

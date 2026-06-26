@@ -7,6 +7,7 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip,
   ResponsiveContainer, BarChart, Bar, Cell
 } from 'recharts';
+import { useBranch } from '../context/BranchContext';
 
 import { CanAccess } from '../components/CanAccess';
 import { useAuth } from '../context/AuthContext';
@@ -16,17 +17,66 @@ import { useNavigate } from 'react-router-dom';
 
 export const DashboardView = () => {
   const { user: currentUser } = useAuth();
+  const { selectedBranchId } = useBranch();
 
   // State for filters
   const [filters, setFilters] = useState<AnalyticsFilters>({});
   const [showFilters, setShowFilters] = useState(false);
 
   // Format dates for API
+  // const apiFilters = useMemo(() => ({
+  //   ...filters,
+  //   fromDate: filters.fromDate ? new Date(filters.fromDate).toISOString() : undefined,
+  //   toDate: filters.toDate ? new Date(filters.toDate).toISOString() : undefined
+  // }), [filters]);
+
   const apiFilters = useMemo(() => ({
-    ...filters,
-    fromDate: filters.fromDate ? new Date(filters.fromDate).toISOString() : undefined,
-    toDate: filters.toDate ? new Date(filters.toDate).toISOString() : undefined
-  }), [filters]);
+
+
+...filters,
+
+
+branchId:selectedBranchId,
+
+
+
+fromDate:
+
+filters.fromDate
+
+?
+
+new Date(filters.fromDate)
+.toISOString()
+
+:
+
+undefined,
+
+
+
+toDate:
+
+filters.toDate
+
+?
+
+new Date(filters.toDate)
+.toISOString()
+
+:
+
+undefined
+
+
+
+}),[
+
+filters,
+
+selectedBranchId
+
+]);
 
   const { data: analyticsData, isLoading: isAnalyticsLoading, error: analyticsError } = useAnalyticsOverview(apiFilters);
   const { data: topProducts = [], isLoading: isProductsLoading } = useTopSellingProducts(apiFilters, 10);

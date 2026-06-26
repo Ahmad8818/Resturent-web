@@ -10,24 +10,76 @@ import { Types } from 'mongoose';
 
 export class ProductService {
 
-    static async getAllMenuItems(query: Record<string, string>, user: any, branchId?: string) {
-        // Apply branch scoping based on user role and branch selection
-        const filter = enforceBranchScope({}, user, branchId);
-        filter.isAvailable = true;
+    // static async getAllMenuItems(query: Record<string, string>, user: any, branchId?: string) {
+    //     // Apply branch scoping based on user role and branch selection
+    //     const filter = enforceBranchScope({}, user, branchId);
+    //     filter.isAvailable = true;
         
-        // ApiFeatures wraps the Mongoose query builder — requires the raw model query
-        const baseQuery = MenuItemModel.find(filter).populate('category', 'name image');
-        const features = new ApiFeatures(baseQuery, query)
-            .filter()
-            .search()
-            .sort()
-            .limitFields()
-            .paginate();
+    //     // ApiFeatures wraps the Mongoose query builder — requires the raw model query
+    //     const baseQuery = MenuItemModel.find(filter).populate('category', 'name image');
+    //     const features = new ApiFeatures(baseQuery, query)
+    //         .filter()
+    //         .search()
+    //         .sort()
+    //         .limitFields()
+    //         .paginate();
 
-        const items = await features.query;
-        const total = await MenuRepository.countAvailable(filter);
-        return { items, total, results: items.length };
+    //     const items = await features.query;
+    //     const total = await MenuRepository.countAvailable(filter);
+    //     return { items, total, results: items.length };
+    // }
+
+static async getAllMenuItems(
+    query: Record<string,string>,
+    user:any,
+    branchId?:string
+) {
+
+    if (!branchId) {
+        throw new AppError(
+            "Branch id required",
+            400
+        );
     }
+
+
+    const filter:any = {
+        branchId: new Types.ObjectId(branchId),
+        isAvailable:true
+    };
+
+
+    const baseQuery = MenuItemModel
+        .find(filter)
+        .populate(
+            'category',
+            'name image'
+        );
+
+
+    const features = new ApiFeatures(
+        baseQuery,
+        query
+    )
+    .filter()
+    .search()
+    .sort()
+    .limitFields()
+    .paginate();
+
+
+    const items = await features.query;
+
+
+    const total = await MenuItemModel.countDocuments(filter);
+
+
+    return {
+        items,
+        total,
+        results:items.length
+    };
+}
 
     static async getFeaturedItems(user: any, branchId?: string) {
         const filter = enforceBranchScope({}, user, branchId);
