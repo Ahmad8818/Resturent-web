@@ -5,7 +5,7 @@ import { Hero } from '@/components/sections/hero';
 import { Offers } from '@/components/sections/offers';
 import { Menu } from '@/components/sections/menu';
 // import { DealsMenu } from '@/components/sections/DealsMenu';
-import { FeaturedMenu } from '@/components/sections/FeaturedMenu';
+// import { FeaturedMenu } from '@/components/sections/FeaturedMenu';
 import { About } from '@/components/sections/about';
 // import { Booking } from '@/components/sections/booking';
 import { RootLayout } from "./layouts/root-layout";
@@ -28,6 +28,10 @@ import ForgotPasswordPage from '@/pages/ForgotPasswordPage';
 import ResetPasswordPage from '@/pages/ResetPasswordPage';
 import OrderStatusPage from '@/pages/OrderStatusPage';
 import PaymentCancelPage from '@/pages/PaymentCancelPage';
+import { BranchProvider } from '@/context/BranchContext';
+import { CustomerProvider } from '@/context/CustomerContext';
+import { CartProvider } from '@/context/CartContext';
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -44,9 +48,9 @@ function Home() {
       <Hero />
       <Offers />
       {/* <DealsMenu /> */}
-      <FeaturedMenu />
+      {/* <FeaturedMenu /> */}
       <Menu />
-      <About />
+      {/* <About /> */}
       {/* <Booking /> */}
     </>
   );
@@ -56,9 +60,13 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <Router>
-          <Toaster position="top-center" reverseOrder={false} />
-          <Routes>
+        <BranchProvider>
+          <CustomerProvider>
+            <CartProvider>
+              <Router>
+                <Toaster position="top-center" reverseOrder={false} />
+                <Routes>
+
             {/* Public Routes */}
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
@@ -91,7 +99,10 @@ function App() {
               }
             />
           </Routes>
-        </Router>
+              </Router>
+            </CartProvider>
+          </CustomerProvider>
+        </BranchProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

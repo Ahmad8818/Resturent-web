@@ -4,7 +4,7 @@ import {
     ShoppingCart, X, ChevronRight,
     User, Package, LogOut, ChevronDown, Settings,
     Utensils, Truck, ShoppingBag, Calendar,
-    MenuIcon, Navigation
+    MenuIcon, Navigation, MapPin
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -15,6 +15,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useOrderTypeStore } from '@/stores/useOrderTypeStore';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/config/api';
+import { useBranch } from '@/hooks/useBranch';
 
 const navLinks = [
     { name: 'Home', href: '/' },
@@ -45,13 +46,14 @@ const mobileNavLinks = [
     { name: 'Book Table', href: '/book-table' },
 ];
 
-export function Navbar() {
+export function Navbar({ onChangeBranch }: { onChangeBranch?: () => void }) {
     const [isScrolled, setIsScrolled] = useState(false);
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const { items, toggleCart, isCartOpen } = useCartStore();
     const { user, isAuthenticated, logout } = useAuth();
     const { orderType, setPopupOpen } = useOrderTypeStore();
+    const { selectedBranch } = useBranch();
     const cartCount = items.length;
     const navigate = useNavigate();
     const location = useLocation();
@@ -153,6 +155,20 @@ export function Navbar() {
 
                 {/* Navbar Actions */}
                 <div className="flex items-center space-x-4">
+                    {/* Branch Selector display */}
+                    <div className="flex items-center gap-1.5 md:gap-2 bg-white/10 border border-white/10 px-3 md:px-4 py-1.5 md:py-2 rounded-full transition-all text-white">
+                        <MapPin size={14} className="text-primary" />
+                        <span className="text-[10px] font-black uppercase tracking-wider">
+                            {selectedBranch ? selectedBranch.name : 'Select Branch'}
+                        </span>
+                        <button
+                            onClick={onChangeBranch}
+                            className="text-[9px] font-black text-primary hover:underline uppercase pl-1.5 border-l border-white/15"
+                        >
+                            Change
+                        </button>
+                    </div>
+
                     {/* Order Mode Button */}
                     <button
                         onClick={() => setPopupOpen(true)}
@@ -169,7 +185,6 @@ export function Navbar() {
                             <span className="text-[10px] font-black text-white uppercase tracking-wider">Select Mode</span>
                         )}
                     </button>
-
                 </div>
                 {/* Authantication for Dekstop */}
                 <div className="hidden lg:flex items-center space-x-8">

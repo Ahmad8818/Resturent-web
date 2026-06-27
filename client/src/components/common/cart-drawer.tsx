@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { gsap } from 'gsap';
 import { X, Plus, Minus, Trash2, ShoppingBag } from 'lucide-react';
-import { useCartStore } from '@/stores/useCartStore';
+import { useCart } from '@/hooks/useCart';
 import { Button } from '@/components/ui/button';
 import { useNavigate } from 'react-router-dom';
 
@@ -28,7 +28,7 @@ interface CartDrawerProps {
 }
 
 export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
-    const { items, updateQuantity, removeItem, calculatePricing } = useCartStore();
+    const { items, updateQuantity, removeItem, calculatePricing } = useCart();
     const pricing = calculatePricing();
     const drawerRef = useRef<HTMLDivElement>(null);
     const overlayRef = useRef<HTMLDivElement>(null);

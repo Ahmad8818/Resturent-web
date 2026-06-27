@@ -20,29 +20,6 @@ export const createShiftSchema = z.object({
 
 export type CreateShiftInput = z.infer<typeof createShiftSchema>;
 
-// export const assignShiftSchema = z.object({
-//   staffProfileId: mongoId,
-//   shiftId: mongoId,
-//   effectiveFrom: z.union([z.string().datetime(), z.date()]).transform((v) => new Date(v)),
-//   effectiveTo: z.union([z.string().datetime(), z.date()]).transform((v) => new Date(v)).optional(),
-// }).strict();
-
-// export const assignShiftSchema = z.object({
-//   staffProfileId: mongoId,
-//   shiftId: mongoId,
-
-//   effectiveFrom: z.coerce.date(),
-
-//   effectiveTo: z.coerce.date().optional(),
-
-// }).strict();
-
-// export type AssignShiftInput = z.infer<typeof assignShiftSchema>;
-
-// export const shiftIdParamSchema = z.object({
-//   id: mongoId,
-// }).strict();
-
 
 
 export const assignShiftSchema = z.object({

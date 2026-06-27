@@ -847,6 +847,7 @@ export function PayrollView() {
                       >
                         <td className="px-6 py-4">
                           <div className="font-semibold text-white">{safeText(p?.staffProfileId?.name || p?.userId?.name)}</div>
+                          <div className="text-sm  text-yellow-400">{safeText(p?.userId?.role)}</div>
                           <div className="text-xs text-gray-400">{safeText(p?.staffProfileId?.employeeCode)}</div>
                         </td>
                         <td className="px-6 py-4 text-sm text-gray-300">{safeText(p.salaryType)}</td>

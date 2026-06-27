@@ -31,18 +31,18 @@ api.interceptors.request.use((config) => {
 // ─── Branch API ─────────────────────────────────────────────────────────────
 export const branchService = {
   /**
-   * Get all active branches
+   * Get all active branches (PUBLIC — no auth required)
    */
   getAllBranches: async (): Promise<IBranch[]> => {
-    const { data } = await api.get<{ success: boolean; data: IBranch[] }>('/api/branches');
+    const { data } = await api.get<{ success: boolean; data: IBranch[] }>('/api/public/branches');
     return data.data;
   },
 
   /**
-   * Get branch by ID
+   * Get branch by ID (PUBLIC — no auth required)
    */
   getBranchById: async (branchId: string): Promise<IBranch> => {
-    const { data } = await api.get<{ success: boolean; data: IBranch }>(`/api/branches/${branchId}`);
+    const { data } = await api.get<{ success: boolean; data: IBranch }>(`/api/public/branches/${branchId}`);
     return data.data;
   },
 };
@@ -64,7 +64,7 @@ export const availabilityService = {
     });
 
     const { data } = await api.get<{ success: boolean; data: GetAvailabilityResponse }>(
-      `/api/bookings/available?${queryParams.toString()}`
+      `/api/public/bookings/available?${queryParams.toString()}`
     );
     return data.data;
   },
@@ -83,7 +83,7 @@ export const availabilityService = {
     });
 
     const { data } = await api.get<{ success: boolean; data: GetTimeSlotsResponse }>(
-      `/api/bookings/time-slots?${queryParams.toString()}`
+      `/api/public/bookings/time-slots?${queryParams.toString()}`
     );
     return data.data;
   },
@@ -94,8 +94,11 @@ export const bookingService = {
   /**
    * Create a new booking
    */
+  /**
+   * Create a new booking (PUBLIC — no auth required, guest or user)
+   */
   createBooking: async (payload: CreateBookingRequest): Promise<ITableBooking> => {
-    const { data } = await api.post<{ success: boolean; data: ITableBooking }>('/api/bookings', payload);
+    const { data } = await api.post<{ success: boolean; data: ITableBooking }>('/api/public/bookings', payload);
     return data.data;
   },
 

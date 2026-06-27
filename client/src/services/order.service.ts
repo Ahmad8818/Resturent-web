@@ -34,21 +34,30 @@ export interface OrderResponse {
 
 class OrderService {
   /**
-   * Universal endpoint to place an order.
+   * Place a new order via the PUBLIC customer endpoint.
+   * Supports guest checkout — no authentication required.
    * If paymentMethod is STRIPE, backend returns { checkoutUrl }.
    */
   async placeOrder(payload: OrderPayload): Promise<OrderResponse> {
-    const response = await api.post<OrderResponse>('/api/orders', payload);
+    const response = await api.post<OrderResponse>('/api/public/orders', payload);
     return response.data;
   }
 
+  /**
+   * Get authenticated user's order history.
+   * Requires auth token — returns empty if not logged in.
+   */
   async getMyOrders(): Promise<any> {
     const response = await api.get('/api/orders/my-orders');
     return response.data;
   }
 
+  /**
+   * Poll the live status of any order by its code/ID.
+   * PUBLIC — guests can track their orders without logging in.
+   */
   async getOrderStatus(orderCode: string): Promise<any> {
-    const response = await api.get(`/api/orders/${orderCode}/status`);
+    const response = await api.get(`/api/public/orders/${orderCode}/status`);
     return response.data;
   }
 }

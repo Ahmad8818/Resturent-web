@@ -292,6 +292,7 @@ import reportsRoutes from './modules/reports/reports.routes';
 import settingsRoutes from './modules/settings/settings.routes';
 import restaurantRoutes from './routes/restaurantRoutes';
 import managerRoutes from './modules/manager/manager.routes';
+import publicRoutes from './routes/publicRoutes';
 
 export const createApp = () => {
   const app = express();
@@ -383,10 +384,19 @@ export const createApp = () => {
   v1Router.use('/settings', settingsRoutes);
   v1Router.use('/restaurants', restaurantRoutes);
 
+
   apiRouter.use('/api/v1', v1Router);
   apiRouter.use('/api', v1Router);
 
+  // ─── PUBLIC CUSTOMER API ──────────────────────────────────────────────────
+  // Intentionally unauthenticated — for customer-facing frontend.
+  // Exposes: branches, menu, categories, bookings (availability+create), orders (place+status).
+  // Admin CRUD is NEVER exposed here — admin uses /api/* routes above.
+  apiRouter.use('/api/public', publicRoutes);
+  apiRouter.use('/api/v1/public', publicRoutes);
+
   app.use('/', apiRouter);
+
 
   app.use((req: Request, _res: Response, next: NextFunction) => {
     next(new AppError(`Route ${req.originalUrl} not found on this server.`, 404));

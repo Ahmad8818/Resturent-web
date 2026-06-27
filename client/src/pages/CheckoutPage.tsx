@@ -1,458 +1,543 @@
 import { useState, useEffect } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import * as z from 'zod';
-import { useCartStore } from '@/stores/useCartStore';
-import { useLocationStore } from '@/stores/useLocationStore';
+import { useNavigate } from 'react-router-dom';
+import { useCart } from '@/hooks/useCart';
+import { useBranch } from '@/hooks/useBranch';
+import { useCustomer } from '@/hooks/useCustomer';
+import { CheckoutStepper } from '@/components/CheckoutStepper/CheckoutStepper';
+import { OrderTypeSelector } from '@/components/OrderTypeSelector/OrderTypeSelector';
+import { AddressSelector } from '@/components/AddressSelector/AddressSelector';
 import { useOrderTypeStore } from '@/stores/useOrderTypeStore';
 import { Button } from '@/components/ui/button';
-import { Truck, Utensils, CreditCard, Info, MapPin, ShoppingBag } from 'lucide-react';
+import { 
+  MapPin, ChevronRight, 
+  ChevronLeft, Trash2, Plus, Minus, Lock, CheckCircle2 
+} from 'lucide-react';
 import toast from 'react-hot-toast';
-import AnimatedContent from '@/components/common/animated-content';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '@/hooks/useAuth';
 import { orderService } from '@/services/order.service';
-import { DeliveryMap } from '@/components/Map/DeliveryMap';
-import { OrderSummary } from '@/components/Checkout/OrderSummary';
-import { ReceiptModal, ReceiptData } from '@/components/common/ReceiptModal';
 import { v4 as uuidv4 } from 'uuid';
+import { ReceiptModal, ReceiptData } from '@/components/common/ReceiptModal';
 
-const checkoutSchema = z.object({
-    type: z.enum(['dinein', 'takeaway', 'online']),
-    // Contact fields - conditional based on order type
-    receiverName: z.string().optional(),
-    email: z.string().optional(),
-    phoneNumber: z.string().optional(),
-    // Delivery/Online fields
-    addressNotes: z.string().optional(),
-    // Dine-in fields
-    tableNumber: z.string().optional(),
-    paymentMethod: z.enum(['cod', 'stripe', 'bank_transfer'])
-}).refine((data) => {
-    // Dine-in: only requires table number
-    if (data.type === 'dinein') {
-        return !!data.tableNumber;
-    }
-    // Takeaway & Online: require contact information
-    return !!data.receiverName && !!data.email && !!data.phoneNumber;
-}, {
-    message: "Please fill in required fields for this order type",
-    path: ["receiverName"]
-});
-
-type CheckoutFormData = z.infer<typeof checkoutSchema>;
+const STEPS = [
+  { label: 'Branch' },
+  { label: 'Items' },
+  { label: 'Order Type' },
+  { label: 'Details' },
+  { label: 'Payment' },
+  { label: 'Success' }
+];
 
 export function CheckoutPage() {
-    const { items, clearCart } = useCartStore();
-    const { selectedLocation, address, distanceKm, reset: resetLocation } = useLocationStore();
-    const { orderType } = useOrderTypeStore();
-    const { isAuthenticated, user } = useAuth();
+  const navigate = useNavigate();
+  const { items, updateQuantity, removeItem, clearCart, calculatePricing } = useCart();
+  const { selectedBranch } = useBranch();
+  const { orderType } = useOrderTypeStore();
+  const { identity, isAuthenticated, selectedAddress, setAuthDrawerOpen } = useCustomer();
 
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [showReceipt, setShowReceipt] = useState(false);
-    const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
-    const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
-    const navigate = useNavigate();
+  const [step, setStep] = useState(1);
+  const [tableNumber, setTableNumber] = useState('');
+  const [guestName, setGuestName] = useState('');
+  const [guestPhone, setGuestPhone] = useState('');
+  const [guestEmail, setGuestEmail] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<'cod' | 'stripe' | 'bank_transfer'>('cod');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  
+  const [showReceipt, setShowReceipt] = useState(false);
+  const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
+  const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
 
-    // ─── ORDER TYPE REQUIREMENTS ───
-    // 1. DINE-IN: Table number + Payment method | NO Authentication Required
-    // 2. TAKEAWAY: Name + Email + Phone + Payment | Authentication REQUIRED
-    // 3. ONLINE (DELIVERY): All fields + Map location + Payment | Authentication REQUIRED
-    // 4. BOOKING (Book a Table): Handled separately on /book-table page | Authentication REQUIRED
+  // Sync step changes or check requirements
+  useEffect(() => {
+    if (items.length === 0 && step < 6) {
+      toast.error('Your cart is empty');
+      navigate('/');
+    }
+  }, [items, navigate, step]);
 
-    const isAuthRequiredOrderType = orderType === 'takeaway' || orderType === 'online';
-
-    const { register, handleSubmit, formState: { errors }, watch, setValue } = useForm<CheckoutFormData>({
-        resolver: zodResolver(checkoutSchema),
-        defaultValues: {
-            type: (orderType as any) || 'online',
-            paymentMethod: 'cod',
-            receiverName: '',
-            email: '',
-            phoneNumber: ''
+  // Stepper Validations
+  const validateStep = (currentStep: number): boolean => {
+    if (currentStep === 1) {
+      if (!selectedBranch) {
+        toast.error('Please select a branch to proceed.');
+        return false;
+      }
+      return true;
+    }
+    if (currentStep === 2) {
+      if (items.length === 0) {
+        toast.error('Please add some items to your cart.');
+        return false;
+      }
+      return true;
+    }
+    if (currentStep === 3) {
+      if (!orderType) {
+        toast.error('Please select an order type.');
+        return false;
+      }
+      return true;
+    }
+    if (currentStep === 4) {
+      if (orderType === 'dinein') {
+        if (!tableNumber) {
+          toast.error('Please enter your table number.');
+          return false;
         }
-    });
-
-    // Handle redirection if orderType is booking
-    useEffect(() => {
-        if (orderType === 'booking') {
-            navigate('/book-table');
+      } else if (orderType === 'takeaway') {
+        const nameVal = identity?.name || guestName;
+        const phoneVal = identity?.phone || guestPhone;
+        if (!nameVal || !phoneVal) {
+          toast.error('Please enter name and phone number.');
+          return false;
         }
-    }, [orderType, navigate]);
-
-    // Sync order type with form
-    useEffect(() => {
-        if (orderType && orderType !== 'booking') {
-            setValue('type', orderType as any);
+      } else if (orderType === 'online') {
+        if (!isAuthenticated) {
+          toast.error('Delivery requires account authentication.');
+          setAuthDrawerOpen(true);
+          return false;
         }
-    }, [orderType, setValue]);
-
-    // ─── PRE-FILL USER DATA FOR AUTHENTICATED ORDERS ───
-    // For takeaway and online orders, authenticate users must have their data auto-populated
-    useEffect(() => {
-        if (isAuthenticated && user && isAuthRequiredOrderType) {
-            // Pre-fill form with user data
-            setValue('receiverName', user.name || '');
-            setValue('email', user.email || '');
-            setValue('phoneNumber', user.phone || '');
+        if (!selectedAddress) {
+          toast.error('Please select or add a delivery address.');
+          return false;
         }
-    }, [isAuthenticated, user, isAuthRequiredOrderType, setValue]);
+      }
+      return true;
+    }
+    return true;
+  };
 
-    const onSubmit = async (data: CheckoutFormData) => {
-        // ─── AUTHENTICATION GATE ───
-        // TAKEAWAY & ONLINE orders require authentication FIRST
-        // DINE-IN orders bypass authentication (guest checkout allowed)
+  const handleNext = () => {
+    if (validateStep(step)) {
+      setStep(prev => prev + 1);
+    }
+  };
 
-        // Check authentication based on FORM DATA type (not store)
-        const requiresAuth = data.type === 'takeaway' || data.type === 'online';
+  const handlePrev = () => {
+    setStep(prev => Math.max(1, prev - 1));
+  };
 
-        if (requiresAuth && !isAuthenticated) {
-            toast.error('Please login to continue with this order type');
-            navigate(`/login?redirect=/checkout`);
-            return;
-        }
+  const handlePlaceOrder = async () => {
+    setIsSubmitting(true);
+    const orderId = `ORD-${uuidv4().substring(0, 8).toUpperCase()}`;
 
-        // Location validation: Only for ONLINE orders
-        if (data.type === 'online' && !selectedLocation) {
-            toast.error('Please select a delivery location on the map');
-            return;
-        }
-
-        setIsSubmitting(true);
-
-        // 1. FRONTEND VALIDATION: Enforce strict MongoDB ObjectId formats
-        // This prevents the application from making invalid requests to the server
-        const isValidObjectId = (id: string) => /^[0-9a-fA-F]{24}$/.test(id);
-
-        for (const item of items) {
-            if (!isValidObjectId(String(item.id))) {
-                toast.error(`Invalid product ID format for "${item.name}". Only standard menu items can be ordered.`);
-                setIsSubmitting(false);
-                return;
-            }
-        }
-
-        const orderId = `ORD-${uuidv4().substring(0, 8).toUpperCase()}`;
-
-        // ─── 2. BUILD ORDER PAYLOAD BY ORDER TYPE ───
-        // Each order type has specific field requirements for backend
-        const orderItems: Array<{ menuItemId: string, quantity: number }> = items.map(item => ({
-            menuItemId: String(item.id),
-            quantity: item.quantity
-        }));
-
-        const orderPayload: any = {
-            orderCode: orderId,
-            items: orderItems,
-            orderType: data.type,
-            branchId: '69deb0e9daf0e34859961806', // Main Branch ID
-            paymentMethod: data.paymentMethod === 'cod' ? 'COD' : (data.paymentMethod === 'stripe' ? 'STRIPE' : 'BANK'),
-        };
-
-        // ─── ADDRESS MAPPING BY ORDER TYPE ───
-        if (data.type === 'online') {
-            // ONLINE: Full delivery address with notes
-            orderPayload.deliveryAddress = {
-                street: `${address}${data.addressNotes ? `, ${data.addressNotes}` : ''}`,
-                city: 'N/A',
-                state: 'N/A',
-                zipCode: '00000'
-            };
-            orderPayload.specialInstructions = `ONLINE DELIVERY${distanceKm ? ` | Distance: ${distanceKm}km` : ''} | Customer: ${data.receiverName}`;
-        } else if (data.type === 'takeaway') {
-            // TAKEAWAY: Store pickup address
-            orderPayload.deliveryAddress = {
-                street: 'Takeaway Pickup - Main Branch',
-                city: 'N/A',
-                state: 'N/A',
-                zipCode: '00000'
-            };
-            orderPayload.specialInstructions = `TAKEAWAY ORDER | Customer: ${data.receiverName}`;
-        } else {
-            // DINE-IN: Table location
-            orderPayload.deliveryAddress = {
-                street: `Table ${data.tableNumber}`,
-                city: 'N/A',
-                state: 'N/A',
-                zipCode: '00000'
-            };
-            orderPayload.specialInstructions = 'DINE-IN ORDER';
-        }
-
-        // ─── CUSTOMER INFO BY ORDER TYPE ───
-        if (data.type === 'dinein') {
-            // DINE-IN: No customer info required (guest checkout)
-            orderPayload.tableNumber = data.tableNumber;
-            // Note: customer info is NOT set for dine-in orders
-        } else if (data.type === 'takeaway' || data.type === 'online') {
-            // TAKEAWAY & ONLINE: Customer info from form (user is authenticated)
-            // Server expects these at root level, not nested
-            orderPayload.customerName = data.receiverName;
-            orderPayload.phone = data.phoneNumber;
-            orderPayload.email = data.email;
-            if (data.type === 'online') {
-                // Online orders may have delivery address stored too
-            }
-        }
-
-        console.log('[Checkout] Creating order with code:', orderId);
-        console.log('[Checkout] Order payload:', orderPayload);
-
-        try {
-            // Optimistic success toast
-            toast.loading('Processing your order...', { id: 'order_status' });
-
-            const response = await orderService.placeOrder(orderPayload);
-
-            if (response.success && response.data.checkoutUrl) {
-                toast.success('Redirecting to secure payment...', { id: 'order_status' });
-                window.location.href = response.data.checkoutUrl;
-                return;
-            }
-
-            console.log('[Checkout] Order created successfully:', response.data);
-            toast.success('Order placed successfully!', { id: 'order_status' });
-
-            const generatedOrderCode = response.data.order.orderCode;
-
-            // Prepare receipt data
-            const pricing = useCartStore.getState().calculatePricing();
-            const newReceiptData: ReceiptData = {
-                id: generatedOrderCode,
-                date: new Date().toLocaleString(),
-                type: data.type as any,
-                customerName: data.receiverName || user?.name || 'Guest',
-                customerPhone: data.phoneNumber || 'N/A',
-                customerEmail: data.email || 'N/A',
-                items: items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })),
-                subtotal: pricing.subtotal,
-                tax: pricing.tax,
-                total: pricing.subtotal + pricing.tax, // Order type specific total
-                tableNumber: data.tableNumber
-            };
-
-            setReceiptData(newReceiptData);
-            setPendingOrderId(generatedOrderCode);
-            setShowReceipt(true);
-
-            // Note: Navigation and cleanup will happen when the modal is closed
-            setIsSubmitting(false);
-        } catch (error: any) {
-            console.error('[Checkout] Order creation failed:', error);
-            const errorMessage = error?.response?.data?.message || 'Failed to place order';
-            toast.error(errorMessage, { id: 'order_status' });
-            setIsSubmitting(false);
-        }
-    };
-
-    const handleReceiptClose = () => {
-        setShowReceipt(false);
-        clearCart();
-        resetLocation();
-        // Don't clear order type yet - let it persist while viewing tracking page
-        if (pendingOrderId) {
-            navigate(`/track/${pendingOrderId}`);
-        }
-    };
-    // payment api 
-
-    // ─── PRE-AUTHENTICATION GATE ───
-    // Show auth message for TAKEAWAY & ONLINE before showing the form
-    if (isAuthRequiredOrderType && !isAuthenticated) {
-        return (
-            <div className="pt-32 pb-20 text-center bg-gray-50 min-h-screen">
-                <div className="container mx-auto px-6 max-w-2xl">
-                    <div className="bg-white p-8 rounded-3xl shadow-lg border border-yellow-200">
-                        <div className="mb-6">
-                            {orderType === 'takeaway' ? (
-                                <ShoppingBag size={64} className="mx-auto text-primary mb-4" />
-                            ) : (
-                                <Truck size={64} className="mx-auto text-primary mb-4" />
-                            )}
-                        </div>
-                        <h2 className="text-2xl font-bold text-secondary mb-3">
-                            {orderType === 'takeaway' ? 'Takeaway Order' : 'Online Delivery Order'}
-                        </h2>
-                        <p className="text-gray-600 mb-8">
-                            {orderType === 'takeaway'
-                                ? 'To place a takeaway order, please login to your account first.'
-                                : 'To place an online delivery order, please login to your account first.'}
-                        </p>
-                        <div className="flex flex-col gap-4">
-                            <Button
-                                className="w-full py-3 bg-primary text-secondary font-bold rounded-xl"
-                                onClick={() => navigate(`/login?redirect=/checkout`)}
-                            >
-                                Login to Continue
-                            </Button>
-                            <Button
-                                variant="outline"
-                                className="w-full py-3 border-primary text-primary font-bold rounded-xl"
-                                onClick={() => navigate('/')}
-                            >
-                                Return to Menu
-                            </Button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        );
+    // Frontend validations
+    const isValidObjectId = (id: string) => /^[0-9a-fA-F]{24}$/.test(id);
+    for (const item of items) {
+      if (!isValidObjectId(String(item.id))) {
+        toast.error(`Invalid product ID format for "${item.name}".`);
+        setIsSubmitting(false);
+        return;
+      }
     }
 
-    if (items.length === 0) {
-        return (
-            <div className="pt-32 pb-20 text-center">
-                <h2 className="text-2xl font-bold text-secondary">Your cart is empty</h2>
-                <Button className="mt-4" onClick={() => navigate('/')}>Return to Menu</Button>
-            </div>
-        );
+    const orderItems = items.map(item => ({
+      menuItemId: String(item.id),
+      quantity: item.quantity
+    }));
+
+    const pricing = calculatePricing();
+
+    const orderPayload: any = {
+      orderCode: orderId,
+      items: orderItems,
+      orderType: orderType === 'online' ? 'online' : (orderType === 'takeaway' ? 'takeaway' : 'dinein'),
+      branchId: selectedBranch?._id || '69deb0e9daf0e34859961806',
+      paymentMethod: paymentMethod === 'cod' ? 'COD' : (paymentMethod === 'stripe' ? 'STRIPE' : 'BANK'),
+    };
+
+    // Address Mapping
+    if (orderType === 'online') {
+      orderPayload.deliveryAddress = {
+        street: selectedAddress || 'N/A',
+        city: selectedBranch?.location?.city || 'N/A',
+        state: 'N/A',
+        zipCode: '00000'
+      };
+      orderPayload.customerName = identity?.name || 'Customer';
+      orderPayload.phone = identity?.phone || 'N/A';
+      orderPayload.email = identity?.email || 'N/A';
+    } else if (orderType === 'takeaway') {
+      orderPayload.deliveryAddress = {
+        street: `Self Pickup at ${selectedBranch?.name || 'Main Branch'}`,
+        city: selectedBranch?.location.city || 'N/A',
+        state: 'N/A',
+        zipCode: '00000'
+      };
+      orderPayload.customerName = identity?.name || guestName;
+      orderPayload.phone = identity?.phone || guestPhone;
+      orderPayload.email = identity?.email || guestEmail || 'N/A';
+    } else {
+      orderPayload.deliveryAddress = {
+        street: `Table ${tableNumber}`,
+        city: 'N/A',
+        state: 'N/A',
+        zipCode: '00000'
+      };
+      orderPayload.tableNumber = tableNumber;
     }
 
-    return (
-        <div className="pt-32 pb-20 bg-gray-50 min-h-screen">
-            <div className="container mx-auto px-6 max-w-6xl">
-                <h1 className="text-4xl font-heading text-secondary mb-12 text-center">Checkout</h1>
+    try {
+      toast.loading('Placing your order...', { id: 'place_order_toast' });
+      const response = await orderService.placeOrder(orderPayload);
 
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
-                    {/* Left: Forms */}
-                    <div className="lg:col-span-2 space-y-8">
-                        {/* Status Banner */}
-                        <div className="bg-primary/10 border border-primary/20 p-6 rounded-3xl flex items-center gap-4">
-                            <div className="p-3 bg-primary rounded-2xl text-secondary shadow-lg">
-                                {orderType === 'dinein' ? <Utensils /> : orderType === 'online' ? <Truck /> : <ShoppingBag />}
-                            </div>
-                            <div>
-                                <h3 className="text-lg font-bold text-secondary uppercase tracking-tight">
-                                    Current Mode: {orderType === 'dinein' ? 'Dine-In' : orderType === 'online' ? 'Online Delivery' : 'Takeaway'}
-                                </h3>
-                                <p className="text-xs text-gray-500">You can change this in the navigation bar.</p>
-                            </div>
-                        </div>
+      if (response.success && response.data.checkoutUrl) {
+        toast.success('Redirecting to Stripe payment...', { id: 'place_order_toast' });
+        window.location.href = response.data.checkoutUrl;
+        return;
+      }
 
-                        <form id="checkout-form" onSubmit={handleSubmit(onSubmit)} className="space-y-8">
-                            {/* Hidden input to properly track order type in form data */}
-                            <input type="hidden" {...register('type')} />
+      toast.success('Order placed successfully!', { id: 'place_order_toast' });
+      
+      const generatedOrderCode = response.data?.order?.orderCode || orderId;
+      const newReceiptData: ReceiptData = {
+        id: generatedOrderCode,
+        date: new Date().toLocaleString(),
+        type: orderType === 'online' ? 'online' : (orderType === 'takeaway' ? 'takeaway' : 'dinein'),
+        customerName: identity?.name || guestName || 'Guest',
+        customerPhone: identity?.phone || guestPhone || 'N/A',
+        customerEmail: identity?.email || guestEmail || 'N/A',
+        items: items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })),
+        subtotal: pricing.subtotal,
+        tax: pricing.tax,
+        total: pricing.total,
+        tableNumber: tableNumber || undefined
+      };
 
-                            {/* ─── CONTACT INFORMATION SECTION ───
-                                 REQUIRED FOR: TAKEAWAY & ONLINE orders
-                                 HIDDEN FOR: DINE-IN orders (table number only)
-                            */}
-                            {orderType !== 'dinein' && (
-                                <AnimatedContent direction="vertical" className="bg-white p-8 rounded-3xl shadow-lg border border-gray-100">
-                                    <h3 className="text-xl font-bold text-secondary mb-2 flex items-center gap-2">
-                                        <Info className="text-primary" /> Contact Information
-                                    </h3>
-                                    <p className="text-sm text-gray-600 mb-6">
-                                        {orderType === 'takeaway'
-                                            ? '(Required for Takeaway pickup and order confirmation)'
-                                            : '(Required for delivery and contact purposes)'}
-                                    </p>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                        <div className="space-y-2">
-                                            <label className="text-sm font-bold text-gray-500">Full Name *</label>
-                                            <input {...register('receiverName')} className="w-full text-black p-4 bg-gray-50 border border-gray-100 rounded-xl focus:border-primary focus:outline-none" placeholder="John Doe" />
-                                            {errors.receiverName && <p className="text-red-500 text-xs">{errors.receiverName.message}</p>}
-                                        </div>
-                                        <div className="space-y-2">
-                                            <label className="text-sm font-bold text-gray-500">Email Address * <span className="text-xs text-gray-400">(Not editable)</span></label>
-                                            <input
-                                                {...register('email')}
-                                                disabled
-                                                className="w-full text-black p-4 bg-gray-100 border border-gray-200 rounded-xl cursor-not-allowed opacity-75"
-                                                placeholder="john@example.com"
-                                            />
-                                            {errors.email && <p className="text-red-500 text-xs">{errors.email.message}</p>}
-                                        </div>
-                                        <div className="space-y-2 md:col-span-2">
-                                            <label className="text-sm font-bold text-gray-500">Phone Number *</label>
-                                            <input {...register('phoneNumber')} className="w-full text-black p-4 bg-gray-50 border border-gray-100 rounded-xl focus:border-primary focus:outline-none" placeholder="+92 300 1234567" />
-                                            {errors.phoneNumber && <p className="text-red-500 text-xs">{errors.phoneNumber.message}</p>}
-                                        </div>
-                                    </div>
-                                </AnimatedContent>
-                            )}
+      setReceiptData(newReceiptData);
+      setPendingOrderId(generatedOrderCode);
+      setStep(6); // Success screen
+      setShowReceipt(true);
+    } catch (err: any) {
+      console.error(err);
+      toast.error(err?.response?.data?.message || 'Failed to place order', { id: 'place_order_toast' });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
-                            {/* ─── ORDER TYPE SPECIFIC SECTION ───
-                                 ONLINE: Delivery map + Address Notes
-                                 TAKEAWAY: Pickup information
-                                 DINE-IN: Table number selection
-                            */}
-                            <AnimatedContent delay={0.1} direction="vertical" distance={20} className="bg-white p-8 rounded-3xl shadow-lg border border-gray-100">
-                                {orderType === 'online' ? (
-                                    <div className="space-y-6">
-                                        <h3 className="text-xl font-bold text-secondary mb-2 flex items-center gap-2">
-                                            <MapPin className="text-primary" /> Delivery Location *
-                                        </h3>
-                                        <p className="text-sm text-gray-600">Please select your delivery address on the map</p>
-                                        <DeliveryMap />
-                                        <div className="space-y-2">
-                                            <label className="text-sm font-bold text-gray-500">Order Notes / Address Details</label>
-                                            <textarea
-                                                {...register('addressNotes')}
-                                                className="w-full p-4 bg-gray-50 text-black border border-gray-100 rounded-xl focus:border-primary focus:outline-none min-h-[100px]"
-                                                placeholder="e.g. Near Blue Mosque, 2nd floor, ring the bell at gate... "
-                                            />
-                                        </div>
-                                    </div>
-                                ) : orderType === 'takeaway' ? (
-                                    <div className="text-center py-8">
-                                        <ShoppingBag size={56} className="mx-auto text-primary mb-4" />
-                                        <h3 className="text-xl font-bold text-secondary mb-2">Self Pickup</h3>
-                                        <p className="text-gray-600">Your order will be ready for pickup at our main branch.<br /> <span className="text-sm font-semibold">Expected time: 30-45 minutes from order placement</span></p>
-                                    </div>
-                                ) : (
-                                    <div className="space-y-6">
-                                        <h3 className="text-xl font-bold text-secondary mb-2 flex items-center gap-2">
-                                            <Utensils className="text-primary" /> Table Details
-                                        </h3>
-                                        <p className="text-sm text-gray-600">Enter your table number (or ask staff if unsure)</p>
-                                        <div className="space-y-2">
-                                            <label className="text-sm font-bold text-gray-500">Table Number *</label>
-                                            <input {...register('tableNumber')} className="w-full p-4 bg-gray-50 text-black border border-gray-100 rounded-xl focus:border-primary focus:outline-none" placeholder="e.g. T-01, T-02, or A-1" />
-                                            {errors.tableNumber && <p className="text-red-500 text-xs">{errors.tableNumber.message}</p>}
-                                        </div>
-                                    </div>
-                                )}
-                            </AnimatedContent>
+  const handleReceiptClose = () => {
+    setShowReceipt(false);
+    clearCart();
+    if (pendingOrderId) {
+      navigate(`/track/${pendingOrderId}`);
+    } else {
+      navigate('/');
+    }
+  };
 
-                            {/* Payment Selector */}
-                            <AnimatedContent delay={0.2} direction="vertical" distance={20} className="bg-white p-8 rounded-3xl shadow-lg border border-gray-100">
-                                <h3 className="text-xl font-bold text-secondary mb-6 flex items-center gap-2">
-                                    <CreditCard className="text-primary" /> Payment Method
-                                </h3>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                    {(['cod', 'stripe', 'bank_transfer'] as const).map((method) => (
-                                        <label
-                                            key={method}
-                                            className={`cursor-pointer p-4 rounded-xl border-2 transition-all flex flex-col items-center gap-2 ${watch('paymentMethod') === method ? 'border-primary bg-primary/5' : 'border-gray-100'
-                                                }`}
-                                        >
-                                            <input type="radio" {...register('paymentMethod')} value={method} className="hidden" />
-                                            <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${watch('paymentMethod') === method ? 'border-primary' : 'border-gray-200'}`}>
-                                                {watch('paymentMethod') === method && <div className="w-3 h-3 bg-primary rounded-full" />}
-                                            </div>
-                                            <span className="font-bold text-secondary uppercase text-[10px] text-center">
-                                                {method === 'cod' ? 'Cash on Delivery' : method === 'stripe' ? 'Card (Stripe)' : 'Bank Transfer'}
-                                            </span>
-                                        </label>
-                                    ))}
-                                </div>
-                            </AnimatedContent>
-                        </form>
+  const pricing = calculatePricing();
+
+  return (
+    <div className="pt-32 pb-20 bg-gray-50 min-h-screen">
+      <div className="container mx-auto px-6 max-w-5xl">
+        <CheckoutStepper currentStep={step} steps={STEPS} />
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mt-8">
+          {/* Main Form Area */}
+          <div className="lg:col-span-2 space-y-6">
+            
+            {/* Step 1: Branch Review */}
+            {step === 1 && (
+              <div className="bg-white p-6 md:p-8 rounded-[28px] border border-gray-150 shadow-sm space-y-4">
+                <h3 className="text-xl font-heading text-secondary">Verify Dining Branch</h3>
+                <p className="text-gray-400 text-xs">
+                  Your order will be processed at this location.
+                </p>
+                {selectedBranch ? (
+                  <div className="p-4 bg-primary/5 border border-primary/20 rounded-2xl flex items-center justify-between">
+                    <div>
+                      <h4 className="font-bold text-secondary text-base">{selectedBranch.name}</h4>
+                      <p className="text-gray-400 text-xs mt-1">{selectedBranch.location?.address}</p>
                     </div>
+                    <span className="text-xs bg-green-100 text-green-700 font-bold px-3 py-1 rounded-full">
+                      Selected
+                    </span>
+                  </div>
+                ) : (
+                  <div className="text-center py-8 bg-red-50 text-red-700 rounded-2xl border border-dashed border-red-200">
+                    <p className="font-bold">No Branch Selected</p>
+                    <p className="text-xs mt-1">Please select a location from the navbar to proceed.</p>
+                  </div>
+                )}
+              </div>
+            )}
 
-                    {/* Right: Summary */}
-                    <div className="lg:col-span-1">
-                        <OrderSummary orderType={orderType as any} isSubmitting={isSubmitting} />
+            {/* Step 2: Items Review */}
+            {step === 2 && (
+              <div className="bg-white p-6 md:p-8 rounded-[28px] border border-gray-150 shadow-sm space-y-4">
+                <h3 className="text-xl font-heading text-secondary">Review Cart Items</h3>
+                <div className="space-y-4 max-h-[300px] overflow-y-auto pr-2 no-scrollbar">
+                  {items.map((item) => (
+                    <div key={item.id} className="flex items-center gap-4 py-3 border-b border-gray-100 last:border-0">
+                      <img src={item.image} alt={item.name} className="w-14 h-14 rounded-xl object-cover" />
+                      <div className="flex-grow min-w-0">
+                        <h4 className="font-bold text-secondary text-sm truncate">{item.name}</h4>
+                        <p className="text-xs text-gray-400 mt-0.5">₨ {item.price}</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => updateQuantity(String(item.id), -1)}
+                          className="p-1 hover:bg-gray-100 rounded-lg text-secondary"
+                        >
+                          <Minus size={14} />
+                        </button>
+                        <span className="text-sm font-bold text-secondary w-6 text-center">{item.quantity}</span>
+                        <button
+                          onClick={() => updateQuantity(String(item.id), 1)}
+                          className="p-1 hover:bg-gray-100 rounded-lg text-secondary"
+                        >
+                          <Plus size={14} />
+                        </button>
+                      </div>
+                      <button
+                        onClick={() => removeItem(String(item.id))}
+                        className="p-2 text-red-500 hover:bg-red-50 rounded-xl"
+                      >
+                        <Trash2 size={16} />
+                      </button>
                     </div>
+                  ))}
                 </div>
-            </div>
+              </div>
+            )}
 
-            <ReceiptModal
-                isOpen={showReceipt}
-                onClose={handleReceiptClose}
-                data={receiptData}
-            />
+            {/* Step 3: Order Type Selector */}
+            {step === 3 && (
+              <div className="bg-white p-6 md:p-8 rounded-[28px] border border-gray-150 shadow-sm">
+                <OrderTypeSelector />
+              </div>
+            )}
+
+            {/* Step 4: Customer / Address Details */}
+            {step === 4 && (
+              <div className="bg-white p-6 md:p-8 rounded-[28px] border border-gray-150 shadow-sm space-y-6">
+                
+                {orderType === 'dinein' && (
+                  <div className="space-y-4">
+                    <h3 className="text-xl font-heading text-secondary">Guest Dine-In</h3>
+                    <p className="text-gray-400 text-xs leading-relaxed">
+                      Enjoy your dining experience. Simply enter your table number to place the order directly.
+                    </p>
+                    <div className="space-y-2">
+                      <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">
+                        Table Number / Code *
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Table 4"
+                        value={tableNumber}
+                        onChange={(e) => setTableNumber(e.target.value)}
+                        className="w-full p-4 bg-gray-50 border border-gray-150 rounded-2xl focus:outline-none focus:border-primary text-secondary"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {orderType === 'takeaway' && (
+                  <div className="space-y-4">
+                    <h3 className="text-xl font-heading text-secondary">Takeaway Info</h3>
+                    {isAuthenticated && identity ? (
+                      <div className="p-4 bg-gray-50 rounded-2xl border border-gray-150 space-y-2">
+                        <p className="text-sm font-bold text-secondary">{identity.name}</p>
+                        <p className="text-xs text-gray-400">{identity.phone}</p>
+                        <p className="text-xs text-gray-450">{identity.email}</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        <div className="space-y-2">
+                          <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Full Name *</label>
+                          <input
+                            type="text"
+                            placeholder="John Doe"
+                            value={guestName}
+                            onChange={(e) => setGuestName(e.target.value)}
+                            className="w-full p-4 bg-gray-50 border border-gray-150 rounded-2xl focus:outline-none focus:border-primary text-secondary"
+                          />
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div className="space-y-2">
+                            <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Phone Number *</label>
+                            <input
+                              type="tel"
+                              placeholder="+92 300 1234567"
+                              value={guestPhone}
+                              onChange={(e) => setGuestPhone(e.target.value)}
+                              className="w-full p-4 bg-gray-50 border border-gray-150 rounded-2xl focus:outline-none focus:border-primary text-secondary"
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Email (Optional)</label>
+                            <input
+                              type="email"
+                              placeholder="john@example.com"
+                              value={guestEmail}
+                              onChange={(e) => setGuestEmail(e.target.value)}
+                              className="w-full p-4 bg-gray-50 border border-gray-150 rounded-2xl focus:outline-none focus:border-primary text-secondary"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {orderType === 'online' && (
+                  <div className="space-y-4">
+                    <h3 className="text-xl font-heading text-secondary">Delivery Details</h3>
+                    {!isAuthenticated ? (
+                      <div className="p-6 text-center bg-yellow-50/50 border border-yellow-100 rounded-2xl">
+                        <Lock size={32} className="mx-auto text-primary mb-2" />
+                        <p className="text-sm font-bold text-secondary mb-3">Login Required for Delivery</p>
+                        <Button onClick={() => setAuthDrawerOpen(true)} className="bg-primary text-secondary">
+                          Sign In / Register
+                        </Button>
+                      </div>
+                    ) : (
+                      <AddressSelector />
+                    )}
+                  </div>
+                )}
+
+              </div>
+            )}
+
+            {/* Step 5: Payment Selector */}
+            {step === 5 && (
+              <div className="bg-white p-6 md:p-8 rounded-[28px] border border-gray-150 shadow-sm space-y-6">
+                <h3 className="text-xl font-heading text-secondary">Select Payment Mode</h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {(['cod', 'stripe', 'bank_transfer'] as const).map((method) => {
+                    const active = paymentMethod === method;
+                    return (
+                      <div
+                        key={method}
+                        onClick={() => setPaymentMethod(method)}
+                        className={`cursor-pointer p-5 rounded-2xl border-2 transition-all flex flex-col items-center gap-3 text-center ${
+                          active ? 'border-primary bg-primary/5' : 'border-gray-150 hover:border-gray-300'
+                        }`}
+                      >
+                        <div className={`w-8 h-8 rounded-full border-2 flex items-center justify-center ${active ? 'border-primary' : 'border-gray-200'}`}>
+                          {active && <div className="w-4 h-4 bg-primary rounded-full" />}
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-secondary text-sm uppercase">
+                            {method === 'cod' ? 'Cash' : method === 'stripe' ? 'Card' : 'Transfer'}
+                          </h4>
+                          <p className="text-gray-400 text-[10px] mt-0.5 uppercase tracking-wide">
+                            {method === 'cod' ? 'On delivery' : method === 'stripe' ? 'via Stripe' : 'Bank Direct'}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Step 6: Success State */}
+            {step === 6 && (
+              <div className="bg-white p-8 rounded-[28px] border border-gray-150 shadow-sm text-center space-y-6">
+                <div className="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto">
+                  <CheckCircle2 size={36} />
+                </div>
+                <div>
+                  <h3 className="text-2xl font-heading text-secondary">Order Placed Successfully!</h3>
+                  <p className="text-gray-400 text-xs mt-2 max-w-sm mx-auto">
+                    Your order is confirmed and is being prepared. You can track your order status below.
+                  </p>
+                </div>
+                <div className="pt-4">
+                  <Button onClick={handleReceiptClose} className="w-full max-w-xs bg-primary text-secondary">
+                    Track Your Order
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Navigation buttons */}
+            {step < 6 && (
+              <div className="flex justify-between items-center pt-4">
+                <button
+                  onClick={handlePrev}
+                  disabled={step === 1}
+                  className={`flex items-center gap-1.5 py-3 px-6 rounded-2xl border text-sm font-bold transition-all ${
+                    step === 1
+                      ? 'opacity-40 cursor-not-allowed border-gray-100 text-gray-300'
+                      : 'border-gray-200 text-secondary hover:bg-gray-50'
+                  }`}
+                >
+                  <ChevronLeft size={16} />
+                  <span>Previous</span>
+                </button>
+
+                {step === 5 ? (
+                  <button
+                    onClick={handlePlaceOrder}
+                    disabled={isSubmitting}
+                    className="flex items-center gap-1.5 py-3 px-8 bg-primary text-secondary font-black rounded-2xl hover:bg-primary/95 transition-all shadow-md"
+                  >
+                    <span>{isSubmitting ? 'Placing Order...' : 'Place Order'}</span>
+                    <ChevronRight size={16} />
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleNext}
+                    className="flex items-center gap-1.5 py-3 px-8 bg-secondary text-white font-black rounded-2xl hover:bg-secondary/95 transition-all shadow-md"
+                  >
+                    <span>Next Step</span>
+                    <ChevronRight size={16} />
+                  </button>
+                )}
+              </div>
+            )}
+
+          </div>
+
+          {/* Checkout pricing breakdown sidebar */}
+          <div className="lg:col-span-1">
+            <div className="bg-white p-6 rounded-[28px] border border-gray-150 shadow-sm space-y-6 sticky top-28">
+              <h4 className="font-heading text-xl text-secondary">Order Summary</h4>
+              
+              <div className="space-y-3.5 pt-4 border-t border-gray-100">
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-400 font-medium">Subtotal</span>
+                  <span className="font-bold text-secondary">₨ {pricing.subtotal.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-400 font-medium">VAT / Tax (15%)</span>
+                  <span className="font-bold text-secondary">₨ {pricing.tax.toFixed(2)}</span>
+                </div>
+                {orderType === 'online' && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-gray-400 font-medium">Delivery Fee</span>
+                    <span className="font-bold text-secondary">₨ {pricing.deliveryFee.toFixed(2)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-base pt-3.5 border-t border-gray-100">
+                  <span className="font-bold text-secondary">Total</span>
+                  <span className="font-black text-primary text-lg">₨ {pricing.total.toFixed(2)}</span>
+                </div>
+              </div>
+
+              {selectedBranch && (
+                <div className="p-3 bg-gray-50 rounded-xl flex items-start gap-2.5">
+                  <MapPin size={16} className="text-primary mt-0.5 flex-shrink-0" />
+                  <div>
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Processing Branch</p>
+                    <p className="text-xs font-bold text-secondary mt-0.5">{selectedBranch.name}</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
         </div>
-    );
+      </div>
+
+      <ReceiptModal
+        isOpen={showReceipt}
+        onClose={handleReceiptClose}
+        data={receiptData}
+      />
+    </div>
+  );
 }
