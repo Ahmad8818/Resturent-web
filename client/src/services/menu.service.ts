@@ -31,8 +31,11 @@ export interface CategoryListResponse {
  * Passes branchId as a custom header so the backend scopes the results
  * to the customer's selected branch.
  */
-const withBranch = (branchId?: string) => ({
-  headers: branchId ? { 'x-branch-id': branchId } : {},
+const withBranch = (branchId?: string, restaurantId?: string) => ({
+  headers: {
+    ...(branchId ? { 'x-branch-id': branchId } : {}),
+    ...(restaurantId ? { 'x-restaurant-id': restaurantId } : {}),
+  },
 });
 
 class MenuService {
@@ -40,7 +43,7 @@ class MenuService {
    * Get all menu items — PUBLIC endpoint, no auth required.
    * Optionally scoped to a branch via x-branch-id header.
    */
-  async getAllItems(filters: MenuFilters, branchId?: string): Promise<MenuListResponse> {
+  async getAllItems(filters: MenuFilters, branchId?: string, restaurantId?: string): Promise<MenuListResponse> {
     const params = new URLSearchParams();
 
     // Pagination
@@ -57,12 +60,13 @@ class MenuService {
     // Sorting
     if (filters.sort) params.append('sort', filters.sort);
 
-    // branchId as query param as well (belt-and-suspenders)
+    // branchId & restaurantId as query params as well
     if (branchId) params.append('branchId', branchId);
+    if (restaurantId) params.append('restaurantId', restaurantId);
 
     const response = await apiClient.get<MenuListResponse>(
       `/public/menu?${params.toString()}`,
-      withBranch(branchId),
+      withBranch(branchId, restaurantId),
     );
     return response.data;
   }
@@ -70,10 +74,10 @@ class MenuService {
   /**
    * Get single menu item by ID — PUBLIC.
    */
-  async getItemById(id: string, branchId?: string): Promise<MenuItemResponse> {
+  async getItemById(id: string, branchId?: string, restaurantId?: string): Promise<MenuItemResponse> {
     const response = await apiClient.get<MenuItemResponse>(
       `/public/menu/${id}`,
-      withBranch(branchId),
+      withBranch(branchId, restaurantId),
     );
     return response.data;
   }
@@ -81,10 +85,14 @@ class MenuService {
   /**
    * Get featured menu items — PUBLIC.
    */
-  async getFeaturedItems(branchId?: string): Promise<MenuListResponse> {
+  async getFeaturedItems(branchId?: string, restaurantId?: string): Promise<MenuListResponse> {
+    const params = new URLSearchParams();
+    if (branchId) params.append('branchId', branchId);
+    if (restaurantId) params.append('restaurantId', restaurantId);
+
     const response = await apiClient.get<MenuListResponse>(
-      '/public/menu/featured',
-      withBranch(branchId),
+      `/public/menu/featured?${params.toString()}`,
+      withBranch(branchId, restaurantId),
     );
     return response.data;
   }
@@ -92,10 +100,14 @@ class MenuService {
   /**
    * Get deal items — PUBLIC.
    */
-  async getDealsItems(branchId?: string): Promise<MenuListResponse> {
+  async getDealsItems(branchId?: string, restaurantId?: string): Promise<MenuListResponse> {
+    const params = new URLSearchParams();
+    if (branchId) params.append('branchId', branchId);
+    if (restaurantId) params.append('restaurantId', restaurantId);
+
     const response = await apiClient.get<MenuListResponse>(
-      '/public/menu/deals',
-      withBranch(branchId),
+      `/public/menu/deals?${params.toString()}`,
+      withBranch(branchId, restaurantId),
     );
     return response.data;
   }
@@ -103,8 +115,15 @@ class MenuService {
   /**
    * Get all categories — PUBLIC.
    */
-  async getCategories(): Promise<CategoryListResponse> {
-    const response = await apiClient.get<CategoryListResponse>('/public/categories');
+  async getCategories(branchId?: string, restaurantId?: string): Promise<CategoryListResponse> {
+    const params = new URLSearchParams();
+    if (branchId) params.append('branchId', branchId);
+    if (restaurantId) params.append('restaurantId', restaurantId);
+
+    const response = await apiClient.get<CategoryListResponse>(
+      `/public/categories?${params.toString()}`,
+      withBranch(branchId, restaurantId),
+    );
     return response.data;
   }
 }

@@ -7,8 +7,9 @@
   --color-dark: #101217;
   --color-light: #ffffff;
   
-  --font-heading: "Dancing Script", cursive;
-  --font-body: "Open Sans", sans-serif;
+  /* Senior-Level High-End Restaurant Typography Pair */
+  --font-heading: "Playfair Display", serif;
+  --font-body: "Plus Jakarta Sans", sans-serif;
 }
 
 :root {
@@ -18,11 +19,11 @@
 
 @layer base {
   body {
-    @apply bg-secondary text-white font-body antialiased;
+    @apply bg-secondary text-white font-body antialiased tracking-normal;
   }
   
   h1, h2, h3, h4, h5, h6 {
-    @apply font-heading;
+    @apply font-heading tracking-tight font-bold;
   }
 }
 
@@ -288,96 +289,50 @@
 
 /* ─────── ADVANCED ANIMATIONS ─────── */
 @keyframes gradient {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
 }
 
 @keyframes hero-shift {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
 }
 
 @keyframes scroll-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes float {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-20px);
-  }
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-20px); }
 }
 
 @keyframes shimmer {
-  0% {
-    background-position: -1000px 0;
-  }
-  100% {
-    background-position: 1000px 0;
-  }
+  0% { background-position: -1000px 0; }
+  100% { background-position: 1000px 0; }
 }
 
 @keyframes pulse-glow {
-  0%, 100% {
-    box-shadow: 0 0 20px rgba(255, 190, 51, 0.3);
-  }
-  50% {
-    box-shadow: 0 0 40px rgba(255, 190, 51, 0.6);
-  }
+  0%, 100% { box-shadow: 0 0 20px rgba(255, 190, 51, 0.3); }
+  50% { box-shadow: 0 0 40px rgba(255, 190, 51, 0.6); }
 }
 
 @keyframes slide-in-left {
-  from {
-    opacity: 0;
-    transform: translateX(-30px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
+  from { opacity: 0; transform: translateX(-30px); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
 @keyframes slide-in-right {
-  from {
-    opacity: 0;
-    transform: translateX(30px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
+  from { opacity: 0; transform: translateX(30px); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
 @keyframes rotate-3d {
-  0% {
-    transform: rotateX(0deg) rotateY(0deg);
-  }
-  100% {
-    transform: rotateX(360deg) rotateY(360deg);
-  }
+  0% { transform: rotateX(0deg) rotateY(0deg); }
+  100% { transform: rotateX(360deg) rotateY(360deg); }
 }
 
 /* Custom scrollbar */
@@ -399,16 +354,8 @@
 }
 
 @media print {
-
-  body * {
-    visibility: hidden;
-  }
-
-  .receipt-modal,
-  .receipt-modal * {
-    visibility: visible;
-  }
-
+  body * { visibility: hidden; }
+  .receipt-modal, .receipt-modal * { visibility: visible; }
   .receipt-modal {
     position: absolute !important;
     left: 0 !important;
@@ -416,5 +363,4 @@
     width: 100% !important;
     background: white !important;
   }
-
 }

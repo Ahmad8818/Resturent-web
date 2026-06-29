@@ -19,14 +19,24 @@ export const getAllMenuItems = asyncHandler(async (req: Request, res: Response) 
 // ─── GET /api/menu/featured ────────────────────────────────────────────────────
 export const getFeaturedItems = asyncHandler(async (req: Request, res: Response) => {
     const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
-    const data = await MenuService.getFeaturedItems(req.user, branchIdFromHeader);
+    const branchIdFromQuery = (req.query.branchId as string) || '';
+    const restaurantIdFromHeader = (req.headers['x-restaurant-id'] as string) || '';
+    const restaurantIdFromQuery = (req.query.restaurantId as string) || '';
+    const branchId = branchIdFromHeader || branchIdFromQuery;
+    const restaurantId = restaurantIdFromHeader || restaurantIdFromQuery;
+    const data = await MenuService.getFeaturedItems(req.user, branchId, restaurantId);
     res.status(200).json(new ApiResponse('Featured items fetched successfully.', data));
 });
 
-// ─── GET /api/menu/deals ───────────────────────────────────────────────────────
+// ─── GET /api/menu/deals ─────────────────────────────────────────────────────
 export const getDealsItems = asyncHandler(async (req: Request, res: Response) => {
     const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
-    const data = await MenuService.getDealsItems(req.user, branchIdFromHeader);
+    const branchIdFromQuery = (req.query.branchId as string) || '';
+    const restaurantIdFromHeader = (req.headers['x-restaurant-id'] as string) || '';
+    const restaurantIdFromQuery = (req.query.restaurantId as string) || '';
+    const branchId = branchIdFromHeader || branchIdFromQuery;
+    const restaurantId = restaurantIdFromHeader || restaurantIdFromQuery;
+    const data = await MenuService.getDealsItems(req.user, branchId, restaurantId);
     res.status(200).json(new ApiResponse('Deals items fetched successfully.', data));
 });
 

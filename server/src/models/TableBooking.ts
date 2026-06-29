@@ -101,6 +101,5 @@ tableBookingSchema.index({ branchId: 1, date: 1, status: 1 }); // Composite inde
 const TableBookingModel = mongoose.model<ITableBooking>('TableBooking', tableBookingSchema);
 export default TableBookingModel;
 
-// note:test code
 
 

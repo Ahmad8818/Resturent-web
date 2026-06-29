@@ -12,37 +12,57 @@ interface RootLayoutProps {
     children: React.ReactNode;
 }
 
+// sessionStorage key — persists across SPA navigation but resets on tab close
+const SESSION_BRANCH_PROMPTED_KEY = 'branch_prompt_shown';
+
 export function RootLayout({ children }: RootLayoutProps) {
     const { isCartOpen, setIsCartOpen } = useCart();
-    const { selectedBranch } = useBranch();
+    const { selectedBranch, isBranchHydrated } = useBranch();
     const { isAuthDrawerOpen, setAuthDrawerOpen } = useCustomer();
     const [isBranchSelectorOpen, setIsBranchSelectorOpen] = useState(false);
 
-    // Auto-open branch selector if no branch selected
     useEffect(() => {
-        if (!selectedBranch) {
-            setIsBranchSelectorOpen(true);
-        }
-    }, [selectedBranch]);
+        // Guard 1: Wait until BranchContext has finished loading from localStorage.
+        // selectedBranch is null during the async load — we must not act on that.
+        if (!isBranchHydrated) return;
+
+        // Guard 2: If user already has a branch selected (restored from localStorage), done.
+        if (selectedBranch) return;
+
+        // Guard 3: We only prompt once per browser session (survives SPA navigation,
+        // resets on tab/browser close). This prevents the selector from re-opening
+        // if user dismisses it or navigates around.
+        const alreadyPrompted = sessionStorage.getItem(SESSION_BRANCH_PROMPTED_KEY);
+        if (alreadyPrompted) return;
+
+        // First time this session with no branch — show the selector
+        sessionStorage.setItem(SESSION_BRANCH_PROMPTED_KEY, '1');
+        setIsBranchSelectorOpen(true);
+
+    }, [isBranchHydrated, selectedBranch]);
 
     return (
         <div className="min-h-screen flex flex-col">
             <Navbar onChangeBranch={() => setIsBranchSelectorOpen(true)} />
-            <BranchSelector 
-                isOpen={isBranchSelectorOpen} 
-                onClose={() => setIsBranchSelectorOpen(false)} 
-                canDismiss={!!selectedBranch} 
+
+            <BranchSelector
+                isOpen={isBranchSelectorOpen}
+                onClose={() => setIsBranchSelectorOpen(false)}
+                canDismiss={!!selectedBranch}
             />
-            <LoginDrawer 
-                isOpen={isAuthDrawerOpen} 
-                onClose={() => setAuthDrawerOpen(false)} 
+
+            <LoginDrawer
+                isOpen={isAuthDrawerOpen}
+                onClose={() => setAuthDrawerOpen(false)}
             />
+
             <CartDrawer isOpen={isCartOpen} onClose={() => setIsCartOpen(false)} />
+
             <main className="flex-grow">
                 {children}
             </main>
+
             <Footer />
         </div>
     );
 }
-

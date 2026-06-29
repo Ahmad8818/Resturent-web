@@ -244,9 +244,9 @@ export const ProductDetailPage: React.FC = () => {
                             <Button
                                 onClick={handleAddToCart}
                                 disabled={!product.isAvailable}
-                                className="w-full py-8 text-xl rounded-2xl flex items-center justify-center gap-4 group overflow-hidden relative bg-gradient-to-r from-secondary to-secondary/80 hover:from-secondary/90 hover:to-secondary/70 shadow-lg hover:shadow-xl transition-all duration-300"
+                                className="w-full py-8 text-xl rounded-2xl flex items-center justify-center gap-4 group overflow-hidden relative bg-gradient-to-r from-amber-200 to-amber-400 hover:from-amber-300 hover:to-amber-100 shadow-lg hover:shadow-xl transition-all duration-300"
                             >
-                                <div className="absolute inset-0 bg-white/10 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-500 skew-x-[-20deg]" />
+                                <div className="absolute inset-0 bg-amber-300 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-500 skew-x-[-20deg]" />
                                 <ShoppingCart size={24} />
                                 Add to Cart
                             </Button>

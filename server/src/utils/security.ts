@@ -12,15 +12,28 @@ import AppError from './AppError';
  * @param branchIdFromHeader Optional branchId from x-branch-id header
  * @returns The scoped query object
  */
-export function enforceBranchScope(query: any, user: any, branchIdFromHeader?: string) {
-    if (!user) return query;
+export function enforceBranchScope(query: any, user: any, branchIdFromHeader?: string, restaurantIdFromHeader?: string) {
+    if (!user) {
+        const filter: any = { ...query };
+        if (branchIdFromHeader && branchIdFromHeader !== 'all') {
+            filter.branchId = new Types.ObjectId(branchIdFromHeader);
+        }
+        if (restaurantIdFromHeader && restaurantIdFromHeader !== 'all') {
+            filter.restaurantId = new Types.ObjectId(restaurantIdFromHeader);
+        }
+        return filter;
+    }
 
     // Admins see everything by default, but respect branch selection in UI
     if (user.role === 'admin') {
+        const filter: any = { ...query };
         if (branchIdFromHeader && branchIdFromHeader !== 'all') {
-            return { ...query, branchId: new Types.ObjectId(branchIdFromHeader) };
+            filter.branchId = new Types.ObjectId(branchIdFromHeader);
         }
-        return query;
+        if (restaurantIdFromHeader && restaurantIdFromHeader !== 'all') {
+            filter.restaurantId = new Types.ObjectId(restaurantIdFromHeader);
+        }
+        return filter;
     }
 
     // Managers: behavior depends on managerScope

@@ -1,12 +1,11 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
-import { Hero } from '@/components/sections/hero';
-import { Offers } from '@/components/sections/offers';
-import { Menu } from '@/components/sections/menu';
+import HomePage from '@/pages/HomePage';
+// HomePage renders composed sections; keep legacy imports commented
 // import { DealsMenu } from '@/components/sections/DealsMenu';
 // import { FeaturedMenu } from '@/components/sections/FeaturedMenu';
-import { About } from '@/components/sections/about';
+// import { About } from '@/components/sections/about';
 // import { Booking } from '@/components/sections/booking';
 import { RootLayout } from "./layouts/root-layout";
 import { UserProfile } from '@/pages/UserProfile';
@@ -18,6 +17,7 @@ import { AboutPage } from '@/pages/AboutPage';
 import { ChefsPage } from '@/pages/ChefsPage';
 import { ChefDetailPage } from '@/pages/ChefDetailPage';
 import OrderSuccessPage from '@/pages/OrderSuccessPage';
+import { MenuPage } from '@/pages/MenuPage';
 import { AuthProvider } from '@/context/AuthContext';
 
 import LoginPage from '@/pages/LoginPage';
@@ -31,6 +31,7 @@ import PaymentCancelPage from '@/pages/PaymentCancelPage';
 import { BranchProvider } from '@/context/BranchContext';
 import { CustomerProvider } from '@/context/CustomerContext';
 import { CartProvider } from '@/context/CartContext';
+// useCart and FloatingCart are not used here; HomePage/RootLayout handle cart display
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -42,19 +43,7 @@ const queryClient = new QueryClient({
   },
 });
 
-function Home() {
-  return (
-    <>
-      <Hero />
-      <Offers />
-      {/* <DealsMenu /> */}
-      {/* <FeaturedMenu /> */}
-      <Menu />
-      {/* <About /> */}
-      {/* <Booking /> */}
-    </>
-  );
-}
+// Legacy inline Home replaced by HomePage component above
 
 function App() {
   return (
@@ -80,7 +69,8 @@ function App() {
               element={
                 <RootLayout>
                   <Routes>
-                    <Route path="/" element={<Home />} />
+                    <Route path="/" element={<HomePage />} />
+                    <Route path="/menu" element={<MenuPage />} />
                     <Route path="/about" element={<AboutPage />} />
                     <Route path="/chefs" element={<ChefsPage />} />
                     <Route path="/chefs/:id" element={<ChefDetailPage />} />

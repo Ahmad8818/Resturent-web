@@ -1,11 +1,16 @@
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, ChefHat } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import AnimatedContent from '@/components/common/animated-content';
+import { useCart } from '@/hooks/useCart';
+import { FloatingCart } from '@/components/menu';
 
 export function AboutPage() {
+      const { items: cartItems } = useCart();
+    
     return (
+        <>
         <div className="bg-zinc-950 min-h-screen text-white pt-24 pb-20">
             {/* Background Effects */}
             <div className="fixed inset-0 z-0 pointer-events-none">
@@ -161,6 +166,12 @@ export function AboutPage() {
                 </AnimatedContent>
 
             </div >
+             <AnimatePresence>
+        {cartItems.length > 0 && <FloatingCart items={cartItems} />}
+      </AnimatePresence>
         </div >
+
+        </>
+        
     );
 }

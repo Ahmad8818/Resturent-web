@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { IBranch } from '@/types/booking';
 import { branchService } from '@/services/booking.service';
 import toast from 'react-hot-toast';
@@ -8,6 +8,8 @@ interface BranchContextType {
   selectBranch: (branch: IBranch) => void;
   branches: IBranch[];
   isLoadingBranches: boolean;
+  /** True once the initial load + localStorage restore is complete */
+  isBranchHydrated: boolean;
   clearSelectedBranch: () => void;
   userCoords: { latitude: number; longitude: number } | null;
   requestUserLocation: () => void;
@@ -15,50 +17,59 @@ interface BranchContextType {
 
 const BranchContext = createContext<BranchContextType | undefined>(undefined);
 
+const STORAGE_KEY = 'selectedBranchId';
+
 export const BranchProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [selectedBranch, setSelectedBranch] = useState<IBranch | null>(null);
   const [branches, setBranches] = useState<IBranch[]>([]);
   const [isLoadingBranches, setIsLoadingBranches] = useState(true);
+  // isBranchHydrated becomes true only after we've finished loading + attempted localStorage restore
+  const [isBranchHydrated, setIsBranchHydrated] = useState(false);
   const [userCoords, setUserCoords] = useState<{ latitude: number; longitude: number } | null>(null);
 
-  // Load active branches
   useEffect(() => {
     const fetchBranches = async () => {
       try {
         const activeBranches = await branchService.getAllBranches();
         setBranches(activeBranches);
 
-        // Retrieve remembered branch
-        const rememberedBranchId = localStorage.getItem('selectedBranchId');
-        if (rememberedBranchId) {
-          const found = activeBranches.find(b => b._id === rememberedBranchId);
+        // Restore persisted branch selection
+        const savedId = localStorage.getItem(STORAGE_KEY);
+        if (savedId) {
+          const found = activeBranches.find(b => b._id === savedId);
           if (found) {
+            // Silently restore — no toast, no noise
             setSelectedBranch(found);
+          } else {
+            // Saved ID is stale (branch deleted/deactivated) — clean up
+            localStorage.removeItem(STORAGE_KEY);
           }
         }
       } catch (error) {
-        console.error('Error fetching branches:', error);
-        toast.error('Failed to load restaurant locations');
+        console.error('[BranchContext] Failed to load branches:', error);
+        // Don't toast here — will be shown by selector if user opens it
       } finally {
         setIsLoadingBranches(false);
+        // Mark hydration complete AFTER we've attempted restore
+        setIsBranchHydrated(true);
       }
     };
 
     fetchBranches();
   }, []);
 
-  const selectBranch = (branch: IBranch) => {
+  const selectBranch = useCallback((branch: IBranch) => {
     setSelectedBranch(branch);
-    localStorage.setItem('selectedBranchId', branch._id);
-    toast.success(`Welcome to ${branch.name}!`);
-  };
+    localStorage.setItem(STORAGE_KEY, branch._id);
+    toast.success(`📍 ${branch.name} selected!`, { id: 'branch-select' });
+  }, []);
 
-  const clearSelectedBranch = () => {
+  const clearSelectedBranch = useCallback(() => {
     setSelectedBranch(null);
-    localStorage.removeItem('selectedBranchId');
-  };
+    localStorage.removeItem(STORAGE_KEY);
+  }, []);
 
-  const requestUserLocation = () => {
+  const requestUserLocation = useCallback(() => {
     if (!navigator.geolocation) {
       toast.error('Geolocation is not supported by your browser');
       return;
@@ -68,16 +79,16 @@ export const BranchProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       (position) => {
         setUserCoords({
           latitude: position.coords.latitude,
-          longitude: position.coords.longitude
+          longitude: position.coords.longitude,
         });
-        toast.success('Location updated successfully');
+        toast.success('Location updated!', { id: 'location-update' });
       },
       (error) => {
-        console.warn('Geolocation error:', error);
-        toast.error('Failed to get your location. Please select manually.');
+        console.warn('[BranchContext] Geolocation error:', error);
+        toast.error('Could not get your location. Please select a branch manually.');
       }
     );
-  };
+  }, []);
 
   return (
     <BranchContext.Provider
@@ -86,9 +97,10 @@ export const BranchProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         selectBranch,
         branches,
         isLoadingBranches,
+        isBranchHydrated,
         clearSelectedBranch,
         userCoords,
-        requestUserLocation
+        requestUserLocation,
       }}
     >
       {children}

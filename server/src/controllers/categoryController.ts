@@ -10,9 +10,14 @@ import { enforceBranchScope } from '../utils/security';
 
 // ─── GET /api/categories ───────────────────────────────────────────────────────
 export const getAllCategories = asyncHandler(async (req: Request, res: Response) => {
-    // Filter by restaurant (manager/staff see only their restaurant's categories)
+    // Filter by restaurant/branch for public requests
     const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
-    const filter = enforceBranchScope({}, req.user, branchIdFromHeader);
+    const branchIdFromQuery = (req.query.branchId as string) || '';
+    const restaurantIdFromHeader = (req.headers['x-restaurant-id'] as string) || '';
+    const restaurantIdFromQuery = (req.query.restaurantId as string) || '';
+    const branchId = branchIdFromHeader || branchIdFromQuery;
+    const restaurantId = restaurantIdFromHeader || restaurantIdFromQuery;
+    const filter = enforceBranchScope({}, req.user, branchId, restaurantId);
     filter.isActive = true;
     
     const categories = await CategoryModel.find(filter).sort({ name: 1 });
@@ -30,7 +35,12 @@ export const getAllCategories = asyncHandler(async (req: Request, res: Response)
 export const getCategory = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     // Get category with restaurant filter
     const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
-    const filter = enforceBranchScope({ _id: req.params.id }, req.user, branchIdFromHeader);
+    const branchIdFromQuery = (req.query.branchId as string) || '';
+    const restaurantIdFromHeader = (req.headers['x-restaurant-id'] as string) || '';
+    const restaurantIdFromQuery = (req.query.restaurantId as string) || '';
+    const branchId = branchIdFromHeader || branchIdFromQuery;
+    const restaurantId = restaurantIdFromHeader || restaurantIdFromQuery;
+    const filter = enforceBranchScope({ _id: req.params.id }, req.user, branchId, restaurantId);
     const category = await CategoryModel.findOne(filter);
     
     if (!category || !category.isActive) {

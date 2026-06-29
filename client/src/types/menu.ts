@@ -8,7 +8,7 @@ export interface IMenuItem {
   name: string;
   description: string;
   price: number;
-  category: string; // ObjectId mapped to string
+  category: string | { _id: string; name: string; image?: IMenuImage };
   image: IMenuImage;
   ingredients: string[];
   isVegetarian: boolean;

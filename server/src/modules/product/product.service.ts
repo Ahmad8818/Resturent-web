@@ -81,14 +81,14 @@ static async getAllMenuItems(
     };
 }
 
-    static async getFeaturedItems(user: any, branchId?: string) {
-        const filter = enforceBranchScope({}, user, branchId);
+    static async getFeaturedItems(user: any, branchId?: string, restaurantId?: string) {
+        const filter = enforceBranchScope({}, user, branchId, restaurantId);
         const items = await MenuRepository.findFeatured(filter);
         return { items, results: items.length };
     }
 
-    static async getDealsItems(user: any, branchId?: string) {
-        const filter = enforceBranchScope({}, user, branchId);
+    static async getDealsItems(user: any, branchId?: string, restaurantId?: string) {
+        const filter = enforceBranchScope({}, user, branchId, restaurantId);
         const items = await MenuRepository.findDeals(filter);
         return { items, results: items.length };
     }
