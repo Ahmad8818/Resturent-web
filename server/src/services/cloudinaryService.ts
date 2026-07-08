@@ -6,6 +6,7 @@ import cloudinaryConfig from '../config/cloudinary';
 cloudinaryConfig;
 
 export interface ICloudinaryResponse {
+    secure_url: string;
     url: string;
     public_id: string;
 }
@@ -14,7 +15,7 @@ export interface ICloudinaryResponse {
  * Uploads a buffer to Cloudinary
  * @param buffer The file buffer (from multer)
  * @param folder The folder path in Cloudinary
- * @returns Object containing secure_url and public_id
+ * @returns Object containing secure_url, url, and public_id
  */
 export const uploadImage = (buffer: Buffer, folder: string): Promise<ICloudinaryResponse> => {
     return new Promise((resolve, reject) => {
@@ -28,16 +29,28 @@ export const uploadImage = (buffer: Buffer, folder: string): Promise<ICloudinary
             (error, result: UploadApiResponse | undefined) => {
                 if (error || !result) {
                     console.error('Cloudinary Upload Error:', error);
-                    return reject(new Error('Cloudinary upload failed'));
+                    return reject(error || new Error('Cloudinary upload failed'));
                 }
                 resolve({
+                    secure_url: result.secure_url,
                     url: result.secure_url,
                     public_id: result.public_id,
                 });
             }
         );
 
-        streamifier.createReadStream(buffer).pipe(uploadStream);
+        const readStream = streamifier.createReadStream(buffer);
+        readStream.on('error', (streamError) => {
+            console.error('Cloudinary upload read stream error:', streamError);
+            reject(streamError);
+        });
+
+        uploadStream.on('error', (uploadError) => {
+            console.error('Cloudinary upload stream error:', uploadError);
+            reject(uploadError);
+        });
+
+        readStream.pipe(uploadStream);
     });
 };
 

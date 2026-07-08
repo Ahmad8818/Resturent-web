@@ -8,6 +8,7 @@ import {
   Utensils
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { useBranch } from '@/hooks/useBranch';
 import { OrderStatus } from '@/types/order';
 
 // ─── Backend-matching Interfaces ───────────────────────────────────────────────
@@ -82,7 +83,9 @@ const TableSkeleton: React.FC = () => (
 // ─── Main Component ────────────────────────────────────────────────────────────
 export const OrderStatusPage: React.FC = () => {
   const { user, isLoading: authLoading } = useAuth();
+  const { selectedBranch } = useBranch();
   const navigate = useNavigate();
+  const activeBranchId = selectedBranch?._id || '';
 
   // 1. Fetch all user orders with React Query
   const {
@@ -91,10 +94,10 @@ export const OrderStatusPage: React.FC = () => {
     error,
     refetch
   } = useQuery({
-    queryKey: ['myOrders', user?._id],
+    queryKey: ['myOrders', user?._id, activeBranchId],
     queryFn: async () => {
       const response = await api.get<{ success: boolean; data: any }>(
-        `/api/orders/my-orders?limit=20`
+        `/api/orders/my-orders?limit=20${activeBranchId ? `&branchId=${activeBranchId}` : ''}`
       );
       const data = response.data.data;
       // Handle both raw array and paginated object structure { orders, total }

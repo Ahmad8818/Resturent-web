@@ -4,6 +4,8 @@ export interface OrderPayload {
   items: Array<{
     menuItemId: string;
     quantity: number;
+    isDeal?: boolean;
+    dealId?: string;
   }>;
   deliveryAddress?: {
     street: string;
@@ -49,6 +51,11 @@ class OrderService {
    */
   async getMyOrders(): Promise<any> {
     const response = await api.get('/api/orders/my-orders');
+    return response.data;
+  }
+
+  async getOrderByCode(orderCode: string): Promise<any> {
+    const response = await api.get(`/api/orders/${orderCode}`);
     return response.data;
   }
 

@@ -149,6 +149,7 @@ import asyncHandler from '../utils/asyncHandler';
 import { BranchService } from '../services/branchService';
 import { ApiResponse } from '../utils/ApiResponse';
 import AppError from '../utils/AppError';
+import { uploadImage } from '../services/cloudinaryService';
 
 
 // ===============================
@@ -323,6 +324,18 @@ async(req:Request,res:Response)=>{
         getRestaurantId(req);
 
 
+    if (req.body.payload && typeof req.body.payload === 'string') {
+        const parsedPayload = JSON.parse(req.body.payload);
+        req.body = {
+            ...req.body,
+            ...parsedPayload,
+        };
+        delete req.body.payload;
+    }
+
+    if (req.file) {
+        req.body.image = await uploadImage(req.file.buffer, 'restaurant/branches');
+    }
 
     const branch =
         await BranchService.createBranch({
@@ -363,6 +376,18 @@ async(req:Request,res:Response)=>{
         getRestaurantId(req);
 
 
+    if (req.body.payload && typeof req.body.payload === 'string') {
+        const parsedPayload = JSON.parse(req.body.payload);
+        req.body = {
+            ...req.body,
+            ...parsedPayload,
+        };
+        delete req.body.payload;
+    }
+
+    if (req.file) {
+        req.body.image = await uploadImage(req.file.buffer, 'restaurant/branches');
+    }
 
     const branch =
         await BranchService.updateBranch(

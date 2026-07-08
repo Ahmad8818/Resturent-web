@@ -12,7 +12,8 @@ export interface IReview {
 }
 
 export interface ICreateReview {
-  menuItemId: string;
+  menuItemId?: string;
+  dealId?: string;
   rating: number;
   review: string;
 }

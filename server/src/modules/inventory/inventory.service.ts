@@ -586,6 +586,7 @@ export interface UpdateInventoryInput {
 type BatchSortTarget = IStockBatch & { createdAt: Date };
 
 export class InventoryService {
+  
   static normalizeQuantity(quantity: number, unit: string): { quantity: number; baseUnit: 'g' | 'ml' | 'piece' } {
     if (unit === 'kg') return { quantity: quantity * 1000, baseUnit: 'g' };
     if (unit === 'l') return { quantity: quantity * 1000, baseUnit: 'ml' };

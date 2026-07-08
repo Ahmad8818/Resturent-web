@@ -2,11 +2,7 @@ import api from '../config/api';
 import { IBranch, CreateBranchInput, UpdateBranchInput, BranchResponse, BranchesResponse } from '../types/branch';
 
 export const branchService = {
-  // Get all branches
-  // getAllBranches: async () => {
-  //   const { data } = await api.get<BranchesResponse>('/branches');
-  //   return data.data;
-  // },
+
 
 getAllBranches: async (): Promise<IBranch[]> => {
 
@@ -25,13 +21,13 @@ getAllBranches: async (): Promise<IBranch[]> => {
   },
 
   // Create new branch
-  createBranch: async (input: CreateBranchInput) => {
+  createBranch: async (input: CreateBranchInput | FormData) => {
     const { data } = await api.post<BranchResponse>('/branches', input);
     return data.data;
   },
 
   // Update branch
-  updateBranch: async (id: string, input: UpdateBranchInput) => {
+  updateBranch: async (id: string, input: UpdateBranchInput | FormData) => {
     const { data } = await api.patch<BranchResponse>(`/branches/${id}`, input);
     return data.data;
   },

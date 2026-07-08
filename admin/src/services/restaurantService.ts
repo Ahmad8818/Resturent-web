@@ -15,13 +15,13 @@ export const restaurantService = {
   },
 
   // Create new restaurant
-  createRestaurant: async (input: CreateRestaurantInput) => {
+  createRestaurant: async (input: CreateRestaurantInput | FormData) => {
     const { data } = await api.post<RestaurantResponse>('/restaurants', input);
     return data.data;
   },
 
   // Update restaurant
-  updateRestaurant: async (id: string, input: UpdateRestaurantInput) => {
+  updateRestaurant: async (id: string, input: UpdateRestaurantInput | FormData) => {
     const { data } = await api.patch<RestaurantResponse>(`/restaurants/${id}`, input);
     return data.data;
   },

@@ -20,13 +20,13 @@ function getLocalDateInfo() {
 }
 
 /**
- * Gets the next sequence number for a specific day.
+ * Gets the next sequence number for a specific day and branch.
  * Resets daily based on the PKT date string (YYYY-MM-DD).
  */
-async function getNextOrderSequence(): Promise<number> {
-    // 1. Get the timezone-corrected date string
+async function getNextOrderSequence(branchIdentifier: string): Promise<number> {
     const { today } = getLocalDateInfo();
-    const counterId = `order_${today}`;
+    const safeBranchKey = (branchIdentifier || 'default').toString().trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    const counterId = `order_${today}_${safeBranchKey}`;
 
     const counter = await Counter.findOneAndUpdate(
         { _id: counterId },
@@ -56,7 +56,8 @@ function formatOrderId(seq: number, branchPrefix: string): string {
 /**
  * Generates a unique, production-ready order ID with branch prefix.
  */
-export async function generateUniqueOrderId(branchPrefix: string): Promise<string> {
-    const seq = await getNextOrderSequence();
+export async function generateUniqueOrderId(branchPrefix: string, branchId?: string): Promise<string> {
+    const branchIdentifier = branchId || branchPrefix;
+    const seq = await getNextOrderSequence(branchIdentifier);
     return formatOrderId(seq, branchPrefix);
 }

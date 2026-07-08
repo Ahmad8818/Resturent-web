@@ -24,7 +24,7 @@ const normalisePaymentMethod = (raw: string): string => {
 // ─── createOrder ─────────────────────────────────────────────────────────────
 
 export const orderItemSchema = z.object({
-    menuItemId: mongoId,
+    menuItemId: z.string().min(1, 'Menu item ID is required.'),
     quantity: z
         .number()
         .int('Quantity must be a whole number.')
@@ -32,6 +32,8 @@ export const orderItemSchema = z.object({
         .max(100, 'Quantity cannot exceed 100.'),
     spiceLevel: z.string().optional(),
     addons: z.array(z.string()).optional(),
+    isDeal: z.boolean().optional().default(false),
+    dealId: z.string().optional(),
 });
 
 export const createOrderSchema = z.object({

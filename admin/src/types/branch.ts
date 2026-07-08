@@ -117,6 +117,10 @@ export interface IBranch {
   bufferTime: number;
   operatingHours: IOperatingHours[];
   reservationSettings?: IReservationSettings;
+  image?: {
+    url: string;
+    public_id: string;
+  };
   isActive: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -134,6 +138,10 @@ export interface CreateBranchInput {
   bufferTime?: number;
   operatingHours: IOperatingHours[];
   reservationSettings?: IReservationSettings;
+  image?: {
+    url: string;
+    public_id: string;
+  };
 }
 
 export interface UpdateBranchInput extends Partial<CreateBranchInput> {}

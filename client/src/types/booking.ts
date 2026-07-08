@@ -2,29 +2,59 @@
 export type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled';
 export type TableType = 'couple' | 'friends' | 'family' | 'business';
 
-export interface IBranch {
+export interface IPublicBranch {
   _id: string;
   name: string;
   description?: string;
-  location: {
-    latitude: number;
-    longitude: number;
-    address: string;
-    city: string;
+  image?: {
+    url: string;
+    public_id: string;
+  };
+  isActive: boolean;
+  address?: string;
+  phone?: string;
+  openingHours?: IOperatingHour[];
+  location?: {
+    latitude?: number;
+    longitude?: number;
+    address?: string;
+    city?: string;
     zipCode?: string;
   };
-  contact: {
-    phone: string;
+  contact?: {
+    phone?: string;
     email?: string;
   };
-  totalCapacity: number;
-  maxBookingDuration: number;
-  minBookingDuration: number;
-  bufferTime: number;
-  operatingHours: IOperatingHour[];
+  operatingHours?: IOperatingHour[];
+}
+
+export interface IBranch {
+  _id: string;
+  name: string;
+  image?: {
+    url: string;
+    public_id: string;
+  };
   isActive: boolean;
-  createdAt: string;
-  updatedAt: string;
+  description?: string;
+  location?: {
+    latitude?: number;
+    longitude?: number;
+    address?: string;
+    city?: string;
+    zipCode?: string;
+  };
+  contact?: {
+    phone?: string;
+    email?: string;
+  };
+  totalCapacity?: number;
+  maxBookingDuration?: number;
+  minBookingDuration?: number;
+  bufferTime?: number;
+  operatingHours?: IOperatingHour[];
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface IOperatingHour {
@@ -128,7 +158,7 @@ export interface BookingsResponse {
 
 // ─── Booking Form State ─────────────────────────────────────────────────────
 export interface BookingFormData {
-  branch: IBranch | null;
+  branch: IPublicBranch | null;
   date: string;
   time: string;
   guests: number;

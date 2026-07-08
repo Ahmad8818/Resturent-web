@@ -1,6 +1,7 @@
 import mongoose, { ClientSession, Types } from 'mongoose';
 import OrderModel from './order.model';
 import { StockService } from '../stock/stock.service';
+import { DealService } from '../deal/deal.service';
 import AuditLogModel from '../../models/AuditLog';
 import AppError from '../../utils/AppError';
 import type { IOrder } from './order.model';
@@ -101,6 +102,7 @@ export class OrderOrchestrator {
 
         // 3. Confirm Stock Deduction (STEP 2 of reservation lifecycle)
         await StockService.confirmStock(order, session);
+        await DealService.recordDealUsage(order, session);
 
         // 4. Emit STOCK_CONFIRMED
         await this.publishEvent(order, 'STOCK_CONFIRMED', session);

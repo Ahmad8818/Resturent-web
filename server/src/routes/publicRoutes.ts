@@ -65,6 +65,17 @@ import { createOrderSchema } from '../schemas/order.schema';
 
 const router = Router();
 
+const serializePublicBranch = (branch: any) => {
+    const plainBranch = branch?.toObject ? branch.toObject() : branch;
+
+    return {
+        ...plainBranch,
+        address: plainBranch?.location?.address || '',
+        phone: plainBranch?.contact?.phone || '',
+        openingHours: plainBranch?.operatingHours || [],
+    };
+};
+
 // ─── PUBLIC BRANCH HANDLERS ──────────────────────────────────────────────────
 // These are dedicated public handlers that do NOT require restaurant context.
 // For single-restaurant SaaS: returns all active branches.
@@ -76,42 +87,19 @@ const router = Router();
  * Uses DEFAULT_RESTAURANT_ID from env to scope to the correct restaurant.
  * If no env value, returns ALL active branches (permissive public mode).
  */
-// const getPublicBranches = asyncHandler(async (_req: Request, res: Response) => {
-//     const restaurantId = process.env.DEFAULT_RESTAURANT_ID;
 
-//     const query: Record<string, any> = { isActive: true };
-//     if (restaurantId) {
-//         query.restaurantId = restaurantId;
-//     }
+const getPublicBranches = asyncHandler(async (_req, res) => {
+    const branches = await BranchModel
+        .find({ isActive: true })
+        .select('name description location contact operatingHours image totalCapacity isActive')
+        .sort({ name: 1 });
 
-//     const branches = await BranchModel
-//         .find(query)
-//         .select('-__v')
-//         .sort({ name: 1 });
-
-//     res.status(200).json(new ApiResponse('Branches fetched successfully.', branches));
-// });
-const getPublicBranches = asyncHandler(async (req,res)=>{
-
- const branches = await BranchModel
-   .find({
-     isActive:true
-   })
-   .select(
-    "name address image isActive"
-   )
-   .sort({
-     name:1
-   });
-
-
- res.status(200).json(
-   new ApiResponse(
-    'Branches fetched successfully.',
-    branches
-   )
- );
-
+    res.status(200).json(
+        new ApiResponse(
+            'Branches fetched successfully.',
+            branches.map(serializePublicBranch)
+        )
+    );
 });
 /**
  * GET /api/public/branches/:id
@@ -119,11 +107,17 @@ const getPublicBranches = asyncHandler(async (req,res)=>{
  */
 const getPublicBranchById = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
-    const branch = await BranchModel.findOne({ _id: id, isActive: true }).select('-__v');
+    const branch = await BranchModel
+        .findOne({ _id: id, isActive: true })
+        .select('name description location contact operatingHours image totalCapacity isActive');
+
     if (!branch) {
         throw new AppError('Branch not found.', 404);
     }
-    res.status(200).json(new ApiResponse('Branch fetched successfully.', branch));
+
+    res.status(200).json(
+        new ApiResponse('Branch fetched successfully.', serializePublicBranch(branch))
+    );
 });
 
 // ─── BRANCHES ────────────────────────────────────────────────────────────────

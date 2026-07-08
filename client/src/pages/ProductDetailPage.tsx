@@ -323,6 +323,7 @@ export const ProductDetailPage: React.FC = () => {
                                 <ProductReviews 
                                     productId={product._id} 
                                     productName={product.name}
+                                    isDeal={product.isDeal || false}
                                 />
                             </motion.div>
                         )}

@@ -4,15 +4,18 @@ import { Star, Send, User as UserIcon } from 'lucide-react';
 import { IReview, ICreateReview } from '@/types/review';
 import api from '@/config/api';
 import { useAuth } from '@/hooks/useAuth';
+import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 
 interface ProductReviewsProps {
     productId: string;
     productName: string;
+    isDeal?: boolean;
 }
 
-export const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, productName }) => {
+export const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, productName, isDeal = false }) => {
     const { user, isAuthenticated } = useAuth();
+    const queryClient = useQueryClient();
     const [reviews, setReviews] = useState<IReview[]>([]);
     const [rating, setRating] = useState(5);
     const [hoveredRating, setHoveredRating] = useState(0);
@@ -26,7 +29,10 @@ export const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, produ
 
     const fetchReviews = async () => {
         try {
-            const response = await api.get(`/api/reviews/menu-item/${productId}`);
+            const endpoint = isDeal 
+                ? `/api/reviews/deal/${productId}` 
+                : `/api/reviews/menu-item/${productId}`;
+            const response = await api.get(endpoint);
             if (response.data.success) {
                 // API returns { reviews, total, totalPages, currentPage, results }
                 const allReviews = response.data.data?.reviews || [];
@@ -53,7 +59,7 @@ export const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, produ
         try {
             setSubmitting(true);
             const reviewData: ICreateReview = {
-                menuItemId: productId,
+                ...(isDeal ? { dealId: productId } : { menuItemId: productId }),
                 rating,
                 review: comment.trim(),
             };
@@ -65,6 +71,12 @@ export const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, produ
                 setComment('');
                 setRating(5);
                 await fetchReviews();
+                
+                // Invalidate deals query cache to show updated ratings
+                if (isDeal) {
+                    queryClient.invalidateQueries({ queryKey: ['menu', 'deals'] });
+                    queryClient.invalidateQueries({ queryKey: ['menu', 'featured'] });
+                }
             }
         } catch (error: any) {
             const errorMsg = error.response?.data?.message || 'Failed to add review';

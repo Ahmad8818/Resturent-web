@@ -2,6 +2,7 @@ import RestaurantModel from '../models/Restaurant';
 import BranchModel from '../models/Branch';
 import AppError from '../utils/AppError';
 import UserModel from '../models/User';
+import { deleteImage } from './cloudinaryService';
 
 export class RestaurantService {
 
@@ -61,22 +62,27 @@ export class RestaurantService {
             throw new AppError('Only admins can update restaurants', 403);
         }
 
+        const restaurant = await RestaurantModel.findById(id);
+        if (!restaurant) {
+            throw new AppError('Restaurant not found', 404);
+        }
+
         // Don't allow updating subscription through this endpoint
         const updateData = { ...data };
         delete updateData.subscription;
         delete updateData.owner;
 
-        const restaurant = await RestaurantModel.findByIdAndUpdate(
+        if (updateData.logo && restaurant.logo?.public_id && restaurant.logo.public_id !== updateData.logo.public_id) {
+            await deleteImage(restaurant.logo.public_id);
+        }
+
+        const updatedRestaurant = await RestaurantModel.findByIdAndUpdate(
             id,
             updateData,
             { new: true, runValidators: true }
         );
 
-        if (!restaurant) {
-            throw new AppError('Restaurant not found', 404);
-        }
-
-        return restaurant;
+        return updatedRestaurant;
     }
 
     // DELETE RESTAURANT
@@ -91,11 +97,16 @@ export class RestaurantService {
             );
         }
 
-        const restaurant = await RestaurantModel.findByIdAndDelete(id);
-
+        const restaurant = await RestaurantModel.findById(id);
         if (!restaurant) {
             throw new AppError('Restaurant not found', 404);
         }
+
+        if (restaurant.logo?.public_id) {
+            await deleteImage(restaurant.logo.public_id);
+        }
+
+        await RestaurantModel.findByIdAndDelete(id);
 
         return null;
     }

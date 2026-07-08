@@ -106,6 +106,11 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                                 </div>
                                 <div className="flex-1">
                                     <h4 className="font-bold text-secondary text-lg">{item.name}</h4>
+                                    {item.isDeal && (
+                                        <span className="inline-flex w-fit mt-1 items-center gap-1 rounded-full bg-amber-100 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                                            Deal
+                                        </span>
+                                    )}
                                     <p className="text-primary font-bold text-xl">
                                         ₨{(item.price * item.quantity).toFixed(2)}
                                     </p>
@@ -151,6 +156,12 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                                 <span>Tax (15%)</span>
                                 <span>₨{pricing.tax.toFixed(2)}</span>
                             </div>
+                            {pricing.discount > 0 && (
+                                <div className="flex justify-between text-green-600 font-medium">
+                                    <span>Deal Savings</span>
+                                    <span>-₨{pricing.discount.toFixed(2)}</span>
+                                </div>
+                            )}
                             <div className="flex justify-between text-gray-500 font-medium">
                                 <span>Delivery Fee</span>
                                 <span>{pricing.deliveryFee === 0 ? <span className="text-green-500 font-bold">Free</span> : `₨${pricing.deliveryFee.toFixed(2)}`}</span>

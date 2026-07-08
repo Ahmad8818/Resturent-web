@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { reviewTypeEnum } from '../models/Review';
 
 /**
  * Restaurant API - Additional Validation Schemas
@@ -145,7 +146,9 @@ export type UpdateMenuItemInput = z.infer<typeof updateMenuItemSchema>;
  * }
  */
 export const createReviewSchema = z.object({
-    menuItemId: mongoIdSchema,
+    menuItemId: mongoIdSchema.optional(),
+    dealId: mongoIdSchema.optional(),
+    reviewType: z.enum(reviewTypeEnum).optional(),
     rating: z
         .number()
         .int()
@@ -156,14 +159,44 @@ export const createReviewSchema = z.object({
         .min(2, 'Review must be at least 2 characters')
         .max(500, 'Review must be less than 500 characters')
         .trim(),
+}).superRefine((data, ctx) => {
+    if (!data.menuItemId && !data.dealId) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: 'Either menuItemId or dealId is required.',
+        });
+    }
+
+    if (data.menuItemId && data.dealId) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: 'Provide either menuItemId or dealId, not both.',
+        });
+    }
 });
 
 export type CreateReviewInput = z.infer<typeof createReviewSchema>;
 
 /**
- * Updating a review
+ * Updating a review - all fields optional, no refinement constraint
  */
-export const updateReviewSchema = createReviewSchema.partial();
+export const updateReviewSchema = z.object({
+    menuItemId: mongoIdSchema.optional(),
+    dealId: mongoIdSchema.optional(),
+    reviewType: z.enum(reviewTypeEnum).optional(),
+    rating: z
+        .number()
+        .int()
+        .min(1, 'Rating must be at least 1')
+        .max(5, 'Rating must be at most 5')
+        .optional(),
+    review: z
+        .string()
+        .min(2, 'Review must be at least 2 characters')
+        .max(500, 'Review must be less than 500 characters')
+        .trim()
+        .optional(),
+});
 export type UpdateReviewInput = z.infer<typeof updateReviewSchema>;
 
 // ─── TABLE BOOKING SCHEMAS ──────────────────────────────────────────────

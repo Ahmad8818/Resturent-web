@@ -2,6 +2,7 @@ import {Request,Response} from 'express';
 import asyncHandler from '../utils/asyncHandler';
 import {RestaurantService} from '../services/restaurantService';
 import {ApiResponse} from '../utils/ApiResponse';
+import { uploadImage } from '../services/cloudinaryService';
 
 interface Params {
     id: string;
@@ -9,6 +10,10 @@ interface Params {
 
 export const createRestaurant =
 asyncHandler(async(req:Request,res:Response)=>{
+
+if (req.file) {
+    req.body.logo = await uploadImage(req.file.buffer, 'restaurant/logos');
+}
 
 const data =
 await RestaurantService.createRestaurant(
@@ -54,6 +59,10 @@ data
 
 export const updateRestaurant =
 asyncHandler(async(req:Request,res:Response)=>{
+
+if (req.file) {
+    req.body.logo = await uploadImage(req.file.buffer, 'restaurant/logos');
+}
 
 const data =
 await RestaurantService.updateRestaurant(

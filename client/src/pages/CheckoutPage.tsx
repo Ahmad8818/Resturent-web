@@ -122,7 +122,8 @@ export function CheckoutPage() {
     // Frontend validations
     const isValidObjectId = (id: string) => /^[0-9a-fA-F]{24}$/.test(id);
     for (const item of items) {
-      if (!isValidObjectId(String(item.id))) {
+      const idToValidate = item.isDeal ? (item.dealId || item.productId || item.id) : (item.productId || item.id);
+      if (!isValidObjectId(String(idToValidate))) {
         toast.error(`Invalid product ID format for "${item.name}".`);
         setIsSubmitting(false);
         return;
@@ -130,8 +131,9 @@ export function CheckoutPage() {
     }
 
     const orderItems = items.map(item => ({
-      menuItemId: String(item.id),
-      quantity: item.quantity
+      menuItemId: String(item.isDeal ? (item.dealId || item.productId || item.id) : (item.productId || item.id)),
+      quantity: item.quantity,
+      ...(item.isDeal ? { isDeal: true, dealId: String(item.dealId || item.productId || item.id) } : {}),
     }));
 
     const pricing = calculatePricing();
@@ -158,7 +160,7 @@ export function CheckoutPage() {
     } else if (orderType === 'takeaway') {
       orderPayload.deliveryAddress = {
         street: `Self Pickup at ${selectedBranch?.name || 'Main Branch'}`,
-        city: selectedBranch?.location.city || 'N/A',
+        city: selectedBranch?.location?.city || 'N/A',
         state: 'N/A',
         zipCode: '00000'
       };
@@ -506,6 +508,12 @@ export function CheckoutPage() {
                   <span className="text-gray-400 font-medium">VAT / Tax (15%)</span>
                   <span className="font-bold text-secondary">₨ {pricing.tax.toFixed(2)}</span>
                 </div>
+                {pricing.discount > 0 && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-green-600 font-medium">Deal Savings</span>
+                    <span className="font-bold text-green-600">-₨ {pricing.discount.toFixed(2)}</span>
+                  </div>
+                )}
                 {orderType === 'online' && (
                   <div className="flex justify-between text-sm">
                     <span className="text-gray-400 font-medium">Delivery Fee</span>

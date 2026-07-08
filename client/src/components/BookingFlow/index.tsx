@@ -1,13 +1,13 @@
 import React from 'react';
 import { MapPin, Calendar, Clock, Users, AlertCircle } from 'lucide-react';
-import { IBranch, BookingFormData } from '@/types/booking';
+import { IPublicBranch, BookingFormData } from '@/types/booking';
 import { Button } from '@/components/ui/button';
 
 interface BranchSelectorProps {
-  branches: IBranch[];
-  selected: IBranch | null;
+  branches: IPublicBranch[];
+  selected: IPublicBranch | null;
   isLoading: boolean;
-  onSelect: (branch: IBranch) => void;
+  onSelect: (branch: IPublicBranch) => void;
 }
 
 export const BranchSelector: React.FC<BranchSelectorProps> = ({
@@ -42,11 +42,11 @@ export const BranchSelector: React.FC<BranchSelectorProps> = ({
               <MapPin className="w-5 h-5 text-orange-500 mt-1 flex-shrink-0" />
               <div className="text-left flex-1">
                 <h4 className="font-semibold text-gray-900">{branch.name}</h4>
-                <p className="text-sm text-gray-600">{branch.location.address}</p>
-                <p className="text-xs text-gray-500">{branch.location.city}</p>
+                <p className="text-sm text-gray-600">{branch.location?.address || 'No address available'}</p>
+                <p className="text-xs text-gray-500">{branch.location?.city || 'Unknown city'}</p>
                 <div className="mt-2 flex gap-2 text-xs">
                   <span className="bg-gray-100 px-2 py-1 rounded">
-                    Capacity: {branch.totalCapacity}
+                    {branch.isActive ? 'Open for orders' : 'Inactive'}
                   </span>
                 </div>
               </div>
@@ -247,7 +247,7 @@ const InputField = ({
 
 interface BookingSummaryProps {
   data: Partial<BookingFormData>;
-  branch: IBranch | null;
+  branch: IPublicBranch | null;
   isSubmitting: boolean;
   onConfirm: () => void;
   onEdit: () => void;

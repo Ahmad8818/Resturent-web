@@ -12,76 +12,6 @@ import { OrderRepository } from './order.repository';
 import TableModel from '../../models/Table';
 import TableBookingModel from '../../models/TableBooking';
 // ─── POST /api/orders ──────────────────────────────────────────────────────────
-// export const createOrder = asyncHandler(async (req: Request, res: Response) => {
-//     const {
-//         items,
-//         deliveryAddress,
-//         paymentMethod,
-//         specialInstructions,
-//         orderCode,
-//         restaurantId,
-//         branchId: bodyBranchId,
-//         orderType,
-//         tableNumber,
-//         customerName,
-//         email,
-//         phone,
-//     } = req.body;
-
-//     // Idempotency check: only if orderCode is provided, otherwise skip to prevent "order-undefined" collision
-//     const idempotencyKey = (req.headers['idempotency-key'] as string) || (orderCode ? `order-${orderCode}` : null);
-
-//     if (idempotencyKey) {
-//         const existing = await IdempotencyModel.findOne({ key: idempotencyKey });
-//         if (existing) {
-//             return res.status(200).json({
-//                 success: true,
-//                 message: 'Order already processed (idempotency hit).',
-//                 data: existing.responsePayload,
-//             });
-//         }
-//     }
-
-//     const paymentResponse = await OrderService.createBulletproofOrder({
-//         userId: req.user?._id?.toString(),
-//         userObject: req.user, // Pass the full user object for role-based tracking
-//         orderCode,
-//         branchId: (req.branchId || bodyBranchId || restaurantId) as string,
-//         items,
-//         deliveryAddress,
-//         paymentMethod: paymentMethod as 'COD' | 'STRIPE' | 'BANK',
-//         orderType: orderType as 'online' | 'dinein' | 'takeaway',
-//         tableNumber,
-//         customerName,
-//         email,
-//         phone,
-//         specialInstructions,
-//         receiptBuffer: req.file?.buffer,
-//     });
-
-//     if (idempotencyKey) {
-//         await IdempotencyModel.create({
-//             key: idempotencyKey,
-//             responsePayload: paymentResponse,
-//             expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-//         });
-//     }
-
-//     // Emit Socket.io event for new order created
-//     if (paymentResponse.order && paymentResponse.order._id) {
-//         socketEvents.broadcastOrderCreated(
-//             (req.branchId || bodyBranchId || restaurantId) as string,
-//             paymentResponse.order
-//         );
-//     }
-
-//     res.status(201).json({
-//         success: true,
-//         message: paymentResponse.message || 'Order created successfully.',
-//         data: paymentResponse,
-//     });
-// });
-//note: test code 
 
 export const createOrder = asyncHandler(async (req: Request, res: Response) => {
     const {
@@ -207,8 +137,9 @@ if (currentReservation) {
 }
 
 
+    const resolvedBranchId = (req.branchId || bodyBranchId || restaurantId) as string;
+
     if (paymentMethod === 'STRIPE') {
-        const resolvedBranchId = (req.branchId || bodyBranchId || restaurantId) as string;
         const sessionResponse = await OrderService.createStripeCheckoutSession({
             userId: req.user?._id?.toString(),
             userObject: req.user,
@@ -247,7 +178,7 @@ if (currentReservation) {
         userId: req.user?._id?.toString(),
         userObject: req.user, // Pass the full user object for role-based tracking
         orderCode,
-        branchId: (req.branchId || bodyBranchId || restaurantId) as string,
+        branchId: resolvedBranchId,
         items,
         deliveryAddress,
         paymentMethod: paymentMethod as 'COD' | 'STRIPE' | 'BANK',
@@ -348,11 +279,13 @@ export const stripeCheckout = asyncHandler(async (req: Request, res: Response) =
 export const getMyOrders = asyncHandler(async (req: Request, res: Response) => {
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
     const limit = Math.max(1, parseInt(req.query.limit as string) || 8);
+    const branchId = req.query.branchId as string | undefined;
 
     const data = await OrderService.getUserOrders({
         userId: req.user!._id.toString(),
         page,
         limit,
+        branchId,
     });
 
     res.status(200).json(new ApiResponse('My orders fetched successfully.', data));

@@ -9,7 +9,7 @@ import toast from 'react-hot-toast';
 interface AddRestaurantModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: CreateRestaurantInput | UpdateRestaurantInput) => Promise<void>;
+  onSubmit: (data: CreateRestaurantInput | UpdateRestaurantInput | FormData) => Promise<void>;
   editingRestaurant?: IRestaurant | null;
   isLoading?: boolean;
 }
@@ -36,6 +36,8 @@ const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
           location: '',
         }
   );
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string>('');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   React.useEffect(() => {
@@ -48,6 +50,8 @@ const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
         description: editingRestaurant.description,
         location: editingRestaurant.location,
       });
+      setLogoPreview(editingRestaurant.logo?.url || '');
+      setLogoFile(null);
     } else {
       setFormData({
         name: '',
@@ -55,6 +59,8 @@ const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
         description: '',
         location: '',
       });
+      setLogoPreview('');
+      setLogoFile(null);
     }
     setErrors({});
   }, [editingRestaurant, isOpen]);
@@ -69,13 +75,33 @@ const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
     return Object.keys(newErrors).length === 0;
   };
 
+  const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null;
+    if (file) {
+      setLogoFile(file);
+      setLogoPreview(URL.createObjectURL(file));
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!validateForm()) return;
 
     try {
-      await onSubmit(formData);
+      const payload: CreateRestaurantInput | FormData = logoFile
+        ? (() => {
+            const form = new FormData();
+            form.append('name', formData.name);
+            form.append('slug', formData.slug);
+            form.append('description', formData.description || '');
+            form.append('location', formData.location || '');
+            form.append('logo', logoFile);
+            return form;
+          })()
+        : formData;
+
+      await onSubmit(payload);
       handleClose();
     } catch (error: any) {
       if (error.response?.data?.error?.errors) {
@@ -179,6 +205,22 @@ const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
           </div>
 
           <div>
+            <label className="block text-sm text-slate-300 mb-1">Restaurant Logo</label>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={handleLogoChange}
+              className="w-full text-sm text-slate-300 file:bg-slate-700 file:text-white file:rounded-lg file:px-3 file:py-2"
+              disabled={isLoading}
+            />
+            {logoPreview && (
+              <div className="mt-3">
+                <img src={logoPreview} alt="Logo preview" className="h-28 rounded-lg object-cover border border-slate-700" />
+              </div>
+            )}
+          </div>
+
+          <div>
             <label className="block text-sm text-slate-300 mb-1">Location</label>
             <input
               type="text"
@@ -241,15 +283,15 @@ export const RestaurantManagementView = () => {
     setEditingRestaurant(null);
   };
 
-  const handleSubmit = async (data: CreateRestaurantInput | UpdateRestaurantInput) => {
+  const handleSubmit = async (data: CreateRestaurantInput | UpdateRestaurantInput | FormData) => {
     try {
       if (editingRestaurant) {
         await updateRestaurant.mutateAsync({
           id: editingRestaurant._id,
-          input: data as UpdateRestaurantInput,
+          input: data as UpdateRestaurantInput | FormData,
         });
       } else {
-        await createRestaurant.mutateAsync(data as CreateRestaurantInput);
+        await createRestaurant.mutateAsync(data as CreateRestaurantInput | FormData);
       }
       handleModalClose();
     } catch (err) {

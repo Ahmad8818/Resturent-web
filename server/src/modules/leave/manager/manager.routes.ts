@@ -8,14 +8,14 @@ import {
   updateManagerPermissions,
   deactivateManager
 } from './manager.controller';
-import { authenticateAndAuthorize, requirePermission } from '../../middleware/authenticateAndAuthorize';
-import validateReq, { ValidationSource } from '../../middleware/validateReq';
+import { authenticateAndAuthorize, requirePermission } from '../../../middleware/authenticateAndAuthorize';
+import validateReq, { ValidationSource } from '../../../middleware/validateReq';
 import { 
   updateManagerSchema, 
   managerIdParamSchema,
   updatePermissionsSchema 
 } from './manager.schema';
-import asyncHandler from '../../utils/asyncHandler';
+import asyncHandler from '../../../utils/asyncHandler';
 
 const router = Router();
 

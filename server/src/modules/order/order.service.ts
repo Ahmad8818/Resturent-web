@@ -25,6 +25,8 @@ import { generateUniqueOrderId } from '../../utils/orderIdGenerator';
 import type { IOrder } from './order.model';
 import type { OrderStatus } from '../../domain/order/order.state-machine';
 import { IUser } from '../../models/User';
+import { DealPricingService } from '../deal/dealPricing.service';
+import { DealService } from '../deal/deal.service';
 
 // ─── Input Types ──────────────────────────────────────────────────────────────
 
@@ -38,6 +40,8 @@ export interface CreateOrderInput {
         quantity: number;
         spiceLevel?: string;
         addons?: string[];
+        isDeal?: boolean;
+        dealId?: string;
     }>;
     deliveryAddress: {
         street?: string;
@@ -72,6 +76,7 @@ export interface GetUserOrdersInput {
     userId: string;
     page: number;
     limit: number;
+    branchId?: string;
 }
 
 export interface GetAllOrdersInput {
@@ -109,6 +114,60 @@ export default class OrderService {
         }
     }
 
+    private static async buildValidatedOrderItems(
+        items: Array<{ menuItemId: string; quantity: number; spiceLevel?: string; addons?: string[]; isDeal?: boolean; dealId?: string }>,
+        branchId: string
+    ) {
+        const expandedItems = await DealPricingService.expandDealItems(
+            items.map(item => ({
+                menuItemId: item.isDeal ? (item.dealId || item.menuItemId) : item.menuItemId,
+                quantity: item.quantity,
+                isDeal: !!item.isDeal,
+                price: undefined,
+            })),
+            branchId
+        );
+
+        const productIds = expandedItems
+            .filter(item => !item.isDeal)
+            .map(item => item.menuItemId);
+        const menuItems = productIds.length > 0
+            ? await MenuRepository.findAvailableByIdsAndBranch(productIds, branchId)
+            : [];
+        const menuItemMap = new Map(menuItems.map(item => [item._id.toString(), item]));
+
+        return expandedItems.map(expandedItem => {
+            if (expandedItem.isDeal) {
+                return {
+                    menuItem: new mongoose.Types.ObjectId(expandedItem.menuItemId),
+                    name: expandedItem.name,
+                    image: expandedItem.image || '',
+                    quantity: expandedItem.quantity,
+                    price: expandedItem.price,
+                    spiceLevel: 'Normal',
+                    addons: [],
+                    isDeal: true,
+                    dealId: expandedItem.dealId ? new mongoose.Types.ObjectId(expandedItem.dealId) : undefined,
+                };
+            }
+
+            const product = menuItemMap.get(expandedItem.menuItemId);
+            if (!product) {
+                throw new AppError(`Product not found: ${expandedItem.menuItemId}`, 404);
+            }
+
+            return {
+                menuItem: product._id,
+                name: expandedItem.name,
+                image: expandedItem.image || product.image?.url || '',
+                quantity: expandedItem.quantity,
+                price: expandedItem.price || product.price,
+                spiceLevel: 'Normal',
+                addons: [],
+            };
+        });
+    }
+
     // ── Order Creation ─────────────────────────────────────────────────────────
 
     /**
@@ -135,47 +194,12 @@ export default class OrderService {
             console.log(`  Item ${idx + 1}: menuItemId=${item.menuItemId}, quantity=${item.quantity}`);
         });
 
-        if (!isValidObjectId(branchId)) {
+        if (!branchId || !isValidObjectId(branchId)) {
             throw new AppError(`Invalid Branch ID format for order: ${branchId}`, 400);
         }
 
-        // ── 1. Fetch & lock items ───────────────────────────────────────────
-        const itemIds = input.items.map(i => i.menuItemId);
-        const menuItems = await MenuRepository.findAvailableByIdsAndBranch(
-            itemIds,
-            branchId as string,
-        );
-
-        if (menuItems.length !== input.items.length) {
-            // Find which item IDs were not returned (unavailable / wrong branch)
-            const foundIds = new Set(menuItems.map(m => m._id.toString()));
-            const missingIds = itemIds.filter(id => !foundIds.has(id));
-
-            // Try to fetch the missing items without branch/availability filters
-            // so we can give a better error message
-            const missingItems = await MenuRepository.findByIds(missingIds);
-            const missingNames = missingItems.map(m => m.name).join(', ');
-
-            const detail = missingNames
-                ? `The following item(s) are currently unavailable: ${missingNames}.`
-                : 'One or more items are unavailable, invalid, or do not belong to this branch.';
-
-            throw new AppError(detail, 400);
-        }
-
-        // ── 2. Build line items ─────────────────────────────────────────────
-        const validatedItems = input.items.map(cartItem => {
-            const mi = menuItems.find(m => m._id.toString() === cartItem.menuItemId)!;
-            return {
-                menuItem: mi._id,
-                name: mi.name,
-                image: mi.image?.url ?? '',
-                quantity: cartItem.quantity,
-                price: mi.price,
-                spiceLevel: cartItem.spiceLevel ?? 'Normal',
-                addons: cartItem.addons ?? [],
-            };
-        });
+        // ── 1. Expand any deal items into their underlying products ───────
+        const validatedItems = await this.buildValidatedOrderItems(input.items, branchId as string);
 
         // ── 3. Domain: calculate totals ─────────────────────────────────────
         const totals = calculateOrderTotals(validatedItems, input.orderType);
@@ -188,7 +212,7 @@ export default class OrderService {
             throw new AppError('Branch not found.', 404);
         }
         const branchName = branch?.name || 'ORD';
-        const orderCode = await generateUniqueOrderId(branchName);
+        const orderCode = await generateUniqueOrderId(branchName, branchId as string);
 
         const order = await OrderRepository.create({
             user: targetUser ? targetUser.toString() : undefined,
@@ -255,37 +279,8 @@ export default class OrderService {
             throw new AppError(`Invalid Branch ID format for order: ${branchId}`, 400);
         }
 
-        // 1. Fetch & lock items
-        const itemIds = input.items.map(i => i.menuItemId);
-        const menuItems = await MenuRepository.findAvailableByIdsAndBranch(
-            itemIds,
-            branchId as string,
-        );
-
-        if (menuItems.length !== input.items.length) {
-            const foundIds = new Set(menuItems.map(m => m._id.toString()));
-            const missingIds = itemIds.filter(id => !foundIds.has(id));
-            const missingItems = await MenuRepository.findByIds(missingIds);
-            const missingNames = missingItems.map(m => m.name).join(', ');
-            const detail = missingNames
-                ? `The following item(s) are currently unavailable: ${missingNames}.`
-                : 'One or more items are unavailable, invalid, or do not belong to this branch.';
-            throw new AppError(detail, 400);
-        }
-
-        // 2. Build line items
-        const validatedItems = input.items.map(cartItem => {
-            const mi = menuItems.find(m => m._id.toString() === cartItem.menuItemId)!;
-            return {
-                menuItem: mi._id.toString(),
-                name: mi.name,
-                image: mi.image?.url ?? '',
-                quantity: cartItem.quantity,
-                price: mi.price,
-                spiceLevel: cartItem.spiceLevel ?? 'Normal',
-                addons: cartItem.addons ?? [],
-            };
-        });
+        // 1. Expand any deal items into their underlying products
+        const validatedItems = await this.buildValidatedOrderItems(input.items, branchId as string);
 
         // 3. Calculate totals
         const totals = calculateOrderTotals(validatedItems, input.orderType);
@@ -293,7 +288,7 @@ export default class OrderService {
         // 4. Pre-generate a unique Order Code
         const branch = await BranchModel.findById(branchId);
         const branchName = branch?.name || 'ORD';
-        const orderCode = await generateUniqueOrderId(branchName);
+        const orderCode = await generateUniqueOrderId(branchName, branchId as string);
 
         // 5. Serialize items compactly: menuItemId:quantity:spiceLevel:addonsJoinedWithPipe
         const serializedItems = validatedItems.map(item => {
@@ -375,7 +370,12 @@ export default class OrderService {
     // ── Read Operations ────────────────────────────────────────────────────────
 
     static async getUserOrders(input: GetUserOrdersInput) {
-        const result = await OrderRepository.findByUser(input.userId, input.page, input.limit);
+        const result = await OrderRepository.findByUser(
+            input.userId,
+            input.page,
+            input.limit,
+            input.branchId,
+        );
         return {
             orders: result.items,
             total: result.total,
@@ -429,181 +429,7 @@ export default class OrderService {
      * - Domain enforces allowed transitions (no skipping).
      * - Cancellation triggers stock rollback.
      */
-    // static async updateOrderStatus(input: UpdateOrderStatusInput): Promise<IOrder> {
-    //     const { orderId, userObject, newStatus } = input;
-    //     const branchId = input.branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID;
-
-    //     // 1. Fetch order with strict branch isolation
-    //     const isObjectId = /^[0-9a-fA-F]{24}$/.test(orderId);
-    //     const idFilter = isObjectId ? { _id: orderId } : { orderCode: orderId };
-    //     const filter = enforceBranchScope({ user: userObject } as any, idFilter);
-    //     const order = await OrderRepository.findOne(filter);
-
-    //     if (!order) {
-    //         throw new AppError('Order not found or access denied for this branch.', 404);
-    //     }
-
-    //     // 2. Validate Domain transition (state jump)
-    //     const transition = canTransition(order.orderStatus as OrderStatus, newStatus, order.orderType);
-    //     if (!transition.allowed) {
-    //         throw new AppError(transition.reason ?? 'Invalid status transition.', 400);
-    //     }
-
-    //     // 3. Validate Role-based transition overlay
-    //     if (!canRoleTransition(userObject.role, newStatus)) {
-    //         throw new AppError(`Access Denied: Role '${userObject.role}' cannot move orders into '${newStatus}'`, 403);
-    //     }
-
-    //     // 4. Case-specific checks (Delivery Assignment)
-    //     if (userObject.role === 'delivery' && order.assignedTo?.toString() !== userObject._id.toString()) {
-    //         throw new AppError('Access Denied: This delivery is not assigned to you.', 403);
-    //     }
-
-    //     const oldStatus = order.orderStatus;
-
-    //     // 5. Update status and record operational timestamps
-    //     order.orderStatus = newStatus;
-    //     order.statusHistory.push({ status: newStatus, time: new Date() });
-
-    //     if (newStatus === 'PREPARING') order.startedAt = new Date();
-    //     if (newStatus === 'READY') order.readyAt = new Date();
-    //     if (newStatus === 'DELIVERED') order.deliveredAt = new Date();
-
-    //     // 6. Handle chef capacity decrement on completion
-    //     const terminalStatuses: OrderStatus[] = ['COMPLETED', 'CANCELLED', 'DELIVERED', 'SERVED', 'PICKED_UP'];
-    //     if (terminalStatuses.includes(newStatus) && order.chefAssignment?.chefId && order.chefAssignment.acceptedAt) {
-    //         await ChefService.decrementChefCount(order.chefAssignment.chefId.toString());
-    //     }
-    //     if (newStatus === 'COMPLETED' && order.orderType === 'online') order.deliveredAt = new Date();
-
-    //     // 6. Finalize (Orchestrate Reservation confirmations and releases)
-    //     try {
-    //         await runTransactionWithRetry(async (session) => {
-    //             if (newStatus === 'CONFIRMED') {
-    //                 // Confirm reservation -> permanent deduction
-    //                 await StockService.confirmStock(order, session);
-    //                 await OrderRepository.save(order);
-    //             } else if (newStatus === 'CANCELLED') {
-    //                 // Release reservation or physical stock rollback
-    //                 await OrderOrchestrator.handleOrderCancelled(order, session);
-    //             } else {
-    //                 await OrderRepository.save(order);
-    //             }
-    //         });
-    //     } catch (err) {
-    //         throw err;
-    //     }
-
-    //     // 7. Audit Logging
-    //     await AuditLogModel.create({
-    //         action: 'ORDER_STATUS_UPDATED',
-    //         performedBy: userObject._id,
-    //         branch: order.branchId,
-    //         resourceType: 'ORDER',
-    //         resourceId: order._id,
-    //         details: {
-    //             oldValue: oldStatus,
-    //             newValue: newStatus,
-    //             message: `Order status moved from ${oldStatus} to ${newStatus}`
-    //         }
-    //     });
-
-    //     return order;
-    // }
-
-    // ── Payment Operations ─────────────────────────────────────────────────────
-// note:this is use for test in future i update it 
-    
-    //  static async updateOrderStatus(input: UpdateOrderStatusInput): Promise<IOrder> {
-    //     const { orderId, userObject, newStatus } = input;
-    //     const branchId = input.branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID;
-
-    //     // 1. Fetch order with strict branch isolation
-    //     const isObjectId = /^[0-9a-fA-F]{24}$/.test(orderId);
-    //     const idFilter = isObjectId ? { _id: orderId } : { orderCode: orderId };
-    //     const filter = enforceBranchScope({ user: userObject } as any, idFilter);
-    //     const order = await OrderRepository.findOne(filter);
-
-    //     if (!order) {
-    //         throw new AppError('Order not found or access denied for this branch.', 404);
-    //     }
-
-    //     // 2. Validate Domain transition (state jump)
-    //     const transition = canTransition(order.orderStatus as OrderStatus, newStatus, order.orderType);
-    //     if (!transition.allowed) {
-    //         throw new AppError(transition.reason ?? 'Invalid status transition.', 400);
-    //     }
-
-    //     // 3. Validate Role-based transition overlay
-    //     if (!canRoleTransition(userObject.role, newStatus)) {
-    //         throw new AppError(`Access Denied: Role '${userObject.role}' cannot move orders into '${newStatus}'`, 403);
-    //     }
-
-    //     // 4. Case-specific checks (Delivery Assignment)
-    //     if (userObject.role === 'delivery' && order.assignedTo?.toString() !== userObject._id.toString()) {
-    //         throw new AppError('Access Denied: This delivery is not assigned to you.', 403);
-    //     }
-
-    //     const oldStatus = order.orderStatus;
-
-    //     // 5. Update status and record operational timestamps
-    //     order.orderStatus = newStatus;
-    //     order.statusHistory.push({ status: newStatus, time: new Date() });
-
-    //     if (newStatus === 'PREPARING') order.startedAt = new Date();
-    //     if (newStatus === 'READY') order.readyAt = new Date();
-    //     if (newStatus === 'DELIVERED') order.deliveredAt = new Date();
-        
-    //     // 🚨 ADDED: Auto-update payment status when COMPLETED 🚨
-    //     if (newStatus === 'COMPLETED') {
-    //         order.paymentStatus = 'paid';
-    //         order.isPaid = true;
-    //         if (!order.paidAt) {
-    //             order.paidAt = new Date();
-    //         }
-    //     }
-
-    //     // 6. Handle chef capacity decrement on completion
-    //     const terminalStatuses: OrderStatus[] = ['COMPLETED', 'CANCELLED', 'DELIVERED', 'SERVED', 'PICKED_UP'];
-    //     if (terminalStatuses.includes(newStatus) && order.chefAssignment?.chefId && order.chefAssignment.acceptedAt) {
-    //         await ChefService.decrementChefCount(order.chefAssignment.chefId.toString());
-    //     }
-    //     if (newStatus === 'COMPLETED' && order.orderType === 'online') order.deliveredAt = new Date();
-
-    //     // 7. Finalize (Orchestrate Reservation confirmations and releases)
-    //     try {
-    //         await runTransactionWithRetry(async (session) => {
-    //             if (newStatus === 'CONFIRMED') {
-    //                 // Confirm reservation -> permanent deduction
-    //                 await StockService.confirmStock(order, session);
-    //                 await OrderRepository.save(order);
-    //             } else if (newStatus === 'CANCELLED') {
-    //                 // Release reservation or physical stock rollback
-    //                 await OrderOrchestrator.handleOrderCancelled(order, session);
-    //             } else {
-    //                 await OrderRepository.save(order);
-    //             }
-    //         });
-    //     } catch (err) {
-    //         throw err;
-    //     }
-
-    //     // 8. Audit Logging
-    //     await AuditLogModel.create({
-    //         action: 'ORDER_STATUS_UPDATED',
-    //         performedBy: userObject._id,
-    //         branch: order.branchId,
-    //         resourceType: 'ORDER',
-    //         resourceId: order._id,
-    //         details: {
-    //             oldValue: oldStatus,
-    //             newValue: newStatus,
-    //             message: `Order status moved from ${oldStatus} to ${newStatus}`
-    //         }
-    //     });
-
-    //     return order;
-    // }
+   
 
 
     static async updateOrderStatus(input: UpdateOrderStatusInput): Promise<IOrder> {
@@ -677,6 +503,7 @@ export default class OrderService {
                 if (newStatus === 'CONFIRMED') {
                     // Confirm reservation -> permanent deduction
                     await StockService.confirmStock(order, session);
+                    await DealService.recordDealUsage(order, session);
                     await OrderRepository.save(order);
                 } else if (newStatus === 'CANCELLED') {
                     // Release reservation or physical stock rollback

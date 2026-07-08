@@ -22,15 +22,28 @@ export function useBranch() {
     if (!context.userCoords) return context.branches;
     
     return [...context.branches].map((branch) => {
+      const location = branch.location;
+      if (
+        !location ||
+        typeof location.latitude !== 'number' ||
+        typeof location.longitude !== 'number'
+      ) {
+        return {
+          ...branch,
+          distance: undefined,
+        };
+      }
+
       const distance = calculateDistance(
         context.userCoords!.latitude,
         context.userCoords!.longitude,
-        branch.location.latitude,
-        branch.location.longitude
+        location.latitude,
+        location.longitude
       );
+
       return {
         ...branch,
-        distance: parseFloat(distance.toFixed(1))
+        distance: parseFloat(distance.toFixed(1)),
       };
     }).sort((a, b) => (a.distance || 0) - (b.distance || 0));
   };

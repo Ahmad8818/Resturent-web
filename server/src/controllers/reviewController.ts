@@ -1,46 +1,180 @@
 import { Request, Response, NextFunction } from 'express';
+import mongoose from 'mongoose';
 import asyncHandler from '../utils/asyncHandler';
 import AppError from '../utils/AppError';
 import ReviewModel from '../models/Review';
-import MenuItemModel from '../modules/product/product.model';
 import UserModel from '../models/User';
+import { ReviewService } from '../modules/review/review.service';
+import MenuItemModel from '../modules/product/product.model';
+import OrderModel from '../modules/order/order.model';
+import { uploadImage, deleteImage } from '../services/cloudinaryService';
 
 // ─── POST /api/reviews ────────────────────────────────────────────────────────
 export const createReview = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const { review, rating, menuItemId } = req.body;
+    const { review, rating, menuItemId, dealId, reviewType } = req.body;
 
-    if (!menuItemId) return next(new AppError('menuItemId is required.', 400));
+    if (!menuItemId && !dealId) {
+        return next(new AppError('Either menuItemId or dealId is required.', 400));
+    }
 
-    const item = await MenuItemModel.findById(menuItemId);
-    if (!item) return next(new AppError('Menu item not found.', 404));
+    if (menuItemId && dealId) {
+        return next(new AppError('Provide either menuItemId or dealId, not both.', 400));
+    }
 
-    // Check if user already reviewed this item (DB unique index will also catch this)
-    const existing = await ReviewModel.findOne({ user: req.user?._id, menuItem: menuItemId });
-    if (existing) return next(new AppError('You have already reviewed this item.', 400));
+    if (menuItemId) {
+        const item = await MenuItemModel.findById(menuItemId);
+        if (!item) return next(new AppError('Menu item not found.', 404));
+    }
 
-    const newReview = await ReviewModel.create({
+    const newReview = await ReviewService.createReview({
         review,
         rating,
-        user: req.user?._id,
-        menuItem: menuItemId,
+        menuItemId,
+        dealId,
+        reviewType,
+        userId: req.user?._id.toString(),
     });
-
-    // Populate user info after creation with try-catch
-    let populatedReview = newReview;
-    try {
-        populatedReview = await newReview.populate({
-            path: 'user',
-            select: 'name avatar email',
-        });
-    } catch (error) {
-        console.warn('Warning: Could not populate user info for review');
-        // Continue without population rather than failing
-    }
 
     res.status(201).json({
         success: true,
         message: 'Review created successfully.',
-        data: populatedReview,
+        data: newReview,
+    });
+});
+
+// ─── GET /api/reviews/pending ───────────────────────────────────────────────
+export const getPendingReviewOrder = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const branchId = req.query.branchId as string | undefined;
+    if (!req.user) return next(new AppError('Authentication required.', 401));
+    if (!branchId) return next(new AppError('branchId is required.', 400));
+
+    const order = await OrderModel.findOne({
+        user: req.user._id,
+        branchId,
+        orderStatus: 'COMPLETED',
+        reviewStatus: { $in: ['pending', 'dismissed'] },
+    })
+        .sort({ updatedAt: -1 })
+        .populate('branchId', 'name location contact')
+        .select('orderCode branchId createdAt items totalAmount reviewStatus');
+
+    res.status(200).json({
+        success: true,
+        message: 'Pending review order fetched successfully.',
+        data: { order },
+    });
+});
+
+// ─── POST /api/reviews/order/:orderId ────────────────────────────────────────
+export const createOrderReview = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const orderId = req.params.orderId;
+    const { overallRating, review, orderItemRatings } = req.body as {
+        overallRating?: number;
+        review?: string;
+        orderItemRatings?: Array<{ menuItemId: string; rating: number; comment?: string }>;
+    };
+
+    if (!req.user) return next(new AppError('Authentication required.', 401));
+    if (!orderId) return next(new AppError('Order ID is required.', 400));
+    if (!overallRating || overallRating < 1 || overallRating > 5) {
+        return next(new AppError('Overall rating must be between 1 and 5.', 400));
+    }
+    if (!review || typeof review !== 'string' || review.trim().length < 10) {
+        return next(new AppError('Review text must be at least 10 characters.', 400));
+    }
+
+    let order = null;
+    if (mongoose.isValidObjectId(orderId)) {
+        order = await OrderModel.findById(orderId).populate('branchId', 'name');
+    }
+
+    if (!order) {
+        order = await OrderModel.findOne({ orderCode: orderId }).populate('branchId', 'name');
+    }
+    if (!order) return next(new AppError('Order not found.', 404));
+    if (!order.user || order.user.toString() !== req.user._id.toString()) {
+        return next(new AppError('You do not have permission to review this order.', 403));
+    }
+    if (order.orderStatus !== 'COMPLETED') {
+        return next(new AppError('Order must be completed before submitting a review.', 400));
+    }
+    if (order.reviewStatus === 'reviewed') {
+        // If already reviewed, fetch and return the existing review (idempotent)
+        const existingReview = await ReviewService.getReviewByOrderId(order._id.toString());
+        if (existingReview) {
+            await existingReview.populate({ path: 'user', select: 'name avatar email' });
+            return res.status(200).json({
+                success: true,
+                message: 'This order has already been reviewed.',
+                data: existingReview,
+            });
+        }
+        return next(new AppError('This order has already been reviewed.', 400));
+    }
+
+    const existing = await ReviewService.getReviewByOrderId(order._id.toString());
+    if (existing) {
+        // If review exists but order status wasn't updated, update it now and return success (idempotent)
+        order.reviewStatus = 'reviewed';
+        order.reviewId = existing._id;
+        await order.save();
+        
+        await existing.populate({ path: 'user', select: 'name avatar email' });
+        return res.status(200).json({
+            success: true,
+            message: 'Thank you for your review.',
+            data: existing,
+        });
+    }
+
+    const images: Array<{ url: string; publicId: string }> = [];
+    const files = req.files as Express.Multer.File[] | undefined;
+    if (files && files.length > 0) {
+        for (const file of files.slice(0, 5)) {
+            try {
+                const uploadResult = await uploadImage(file.buffer, 'restaurant/reviews');
+                images.push({ url: uploadResult.secure_url, publicId: uploadResult.public_id });
+            } catch (error: any) {
+                console.error('Review image upload failed:', error);
+                if (images.length > 0) {
+                    await Promise.all(
+                        images.map((image) => deleteImage(image.publicId))
+                    );
+                }
+                return next(new AppError('Image upload failed. Please try again later.', 502));
+            }
+        }
+    }
+
+    const menuItems = Array.isArray(orderItemRatings)
+        ? orderItemRatings
+            .filter((item) => item.menuItemId && item.rating >= 1 && item.rating <= 5)
+            .map((item) => ({
+                menuItem: item.menuItemId,
+                rating: item.rating,
+                comment: item.comment?.trim(),
+            }))
+        : [];
+
+    const newReview = await ReviewService.createOrderReview(
+        review.trim(),
+        overallRating,
+        req.user._id.toString(),
+        order._id.toString(),
+        typeof order.branchId === 'string' ? order.branchId : order.branchId?._id?.toString(),
+        orderItemRatings,
+        images.length ? images : undefined,
+        order,
+    );
+
+    order.reviewStatus = 'reviewed';
+    order.reviewId = newReview._id;
+    await order.save();
+
+    res.status(201).json({
+        success: true,
+        message: 'Thank you for your review.',
+        data: newReview,
     });
 });
 
@@ -84,6 +218,66 @@ export const getMenuItemReviews = asyncHandler(async (req: Request, res: Respons
             results: reviews.length,
         },
     });
+});
+
+// ─── GET /api/reviews/deal/:dealId ────────────────────────────────────────────
+export const getDealReviews = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const dealId = req.params.dealId;
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = parseInt(req.query.limit as string) || 10;
+    const skip = (page - 1) * limit;
+
+    const total = await ReviewModel.countDocuments({ 
+        dealId,
+        reviewType: 'DEAL'
+    });
+
+    try {
+        const reviews = await ReviewModel.find({ 
+            dealId,
+            reviewType: 'DEAL'
+        })
+            .populate({
+                path: 'user',
+                select: 'name avatar email',
+            })
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(limit);
+
+        return res.status(200).json({
+            success: true,
+            message: 'Deal reviews fetched successfully.',
+            data: {
+                reviews,
+                total,
+                totalPages: Math.ceil(total / limit),
+                currentPage: page,
+                results: reviews.length,
+            },
+        });
+    } catch (error) {
+        console.warn('Warning: Could not populate user info for deal reviews, returning without population');
+        const reviews = await ReviewModel.find({ 
+            dealId,
+            reviewType: 'DEAL'
+        })
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(limit);
+
+        return res.status(200).json({
+            success: true,
+            message: 'Deal reviews fetched successfully.',
+            data: {
+                reviews,
+                total,
+                totalPages: Math.ceil(total / limit),
+                currentPage: page,
+                results: reviews.length,
+            },
+        });
+    }
 });
 
 // ─── PATCH /api/reviews/:id ───────────────────────────────────────────────────

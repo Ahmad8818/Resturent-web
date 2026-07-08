@@ -14,9 +14,10 @@ import { OrderTracking } from '@/pages/OrderTracking';
 import { BookTablePage } from '@/pages/BookTablePage';
 import { ProductDetailPage } from '@/pages/ProductDetailPage';
 import { AboutPage } from '@/pages/AboutPage';
-import { ChefsPage } from '@/pages/ChefsPage';
-import { ChefDetailPage } from '@/pages/ChefDetailPage';
+// import { ChefsPage } from '@/pages/ChefsPage';
+// import { ChefDetailPage } from '@/pages/ChefDetailPage';
 import OrderSuccessPage from '@/pages/OrderSuccessPage';
+import OrderReviewPage from '@/pages/OrderReviewPage';
 import { MenuPage } from '@/pages/MenuPage';
 import { AuthProvider } from '@/context/AuthContext';
 
@@ -31,6 +32,7 @@ import PaymentCancelPage from '@/pages/PaymentCancelPage';
 import { BranchProvider } from '@/context/BranchContext';
 import { CustomerProvider } from '@/context/CustomerContext';
 import { CartProvider } from '@/context/CartContext';
+import DealsPage from './pages/DealsPage';
 // useCart and FloatingCart are not used here; HomePage/RootLayout handle cart display
 
 const queryClient = new QueryClient({
@@ -71,9 +73,10 @@ function App() {
                   <Routes>
                     <Route path="/" element={<HomePage />} />
                     <Route path="/menu" element={<MenuPage />} />
+                    <Route path='/deal' element={<DealsPage/>}  />
                     <Route path="/about" element={<AboutPage />} />
-                    <Route path="/chefs" element={<ChefsPage />} />
-                    <Route path="/chefs/:id" element={<ChefDetailPage />} />
+                    {/* <Route path="/chefs" element={<ChefsPage />} /> */}
+                    {/* <Route path="/chefs/:id" element={<ChefDetailPage />} /> */}
                     <Route path="/profile" element={<UserProfile />} />
                     <Route path="/checkout" element={<CheckoutPage />} />
                     <Route path="/track/:id" element={<OrderTracking />} />
@@ -82,6 +85,7 @@ function App() {
                     <Route path="/account" element={<AccountPage />} />
                     <Route path="/order-status" element={<OrderStatusPage />} />
                     <Route path="/order-success" element={<OrderSuccessPage />} />
+                    <Route path="/thank-you/:id" element={<OrderReviewPage />} />
                     <Route path="/payment-cancel" element={<PaymentCancelPage />} />
                     
                   </Routes>

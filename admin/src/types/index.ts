@@ -20,8 +20,6 @@ export type ViewState = 'dashboard' | 'orders' | 'products' | 'categories' | 'bo
 export type OrderStatus = 'CREATED' | 'CONFIRMED' | 'PREPARING' | 'READY' | 'SERVED' | 'PICKED_UP' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'COMPLETED' | 'CANCELLED';
 export type PaymentStatus = 'pending' | 'completed' | 'failed';
 export type TableType = 'couple' | 'friends' | 'family' | 'business';
-// export type TableStatus = 'available' | 'booked' | 'upcoming';
-// export type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled'| 'no_show';
 
 export interface OrderItem {
   menuItem: string | IMenuItem;
@@ -182,19 +180,6 @@ export interface RevenueDataPoint {
   orders: number;
 }
 
-// export interface ITable {
-//   _id: string;
-//   tableNumber: number;
-//   capacity: number;
-//   type: TableType;
-//   isActive: boolean;
-//   status?: TableStatus;
-//   bookings?: Array<{ time: string; name: string }>;
-//   createdAt?: string;
-//   updatedAt?: string;
-// }
-//note: test code 
-
 export type BookingStatus =
   | 'pending'
   | 'confirmed'
@@ -235,25 +220,8 @@ export interface ITable {
   updatedAt?: string;
 }
 
-// export interface ITableBooking {
-//   _id?: string;
-//   user?: string;
-//   name: string;
-//   email: string;
-//   phone: string;
-//   date: string;
-//   time: string;
-//   guests: number;
-//   tableType: TableType;
-//   duration?: number;
-//   specialRequest?: string;
-//   status: BookingStatus;
-//   createdAt?: string;
-//   updatedAt?: string;
-// }
 
-// ==================== Auth Types ====================
-// note:test code
+
 export interface ITableBooking {
   _id?: string;
   user?: string;
@@ -392,5 +360,4 @@ export interface IStockLog {
   createdAt: string;
   updatedAt: string;
 }
-
 

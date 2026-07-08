@@ -291,8 +291,9 @@ import deliveryRoutes from './modules/delivery/delivery.routes';
 import reportsRoutes from './modules/reports/reports.routes';
 import settingsRoutes from './modules/settings/settings.routes';
 import restaurantRoutes from './routes/restaurantRoutes';
-import managerRoutes from './modules/manager/manager.routes';
+import managerRoutes from './modules/leave/manager/manager.routes';
 import publicRoutes from './routes/publicRoutes';
+import dealRoutes from './modules/deal/deal.routes';
 
 export const createApp = () => {
   const app = express();
@@ -383,6 +384,7 @@ export const createApp = () => {
   v1Router.use('/reports', reportsRoutes);
   v1Router.use('/settings', settingsRoutes);
   v1Router.use('/restaurants', restaurantRoutes);
+  v1Router.use('/deals', dealRoutes);
 
 
   apiRouter.use('/api/v1', v1Router);

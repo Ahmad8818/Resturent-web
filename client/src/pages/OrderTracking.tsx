@@ -6,8 +6,6 @@ import { CheckCircle2, Package, Truck, Utensils, Clock, ChevronLeft, RefreshCw, 
 import AnimatedContent from '@/components/common/animated-content';
 import { ReceiptModal, ReceiptData } from '@/components/common/ReceiptModal';
 import { getOrderById } from '@/config/api';
-import { useOrderTypeStore } from '@/stores/useOrderTypeStore';
-
 const statusFlowConfig: Record<string, { status: OrderStatus; label: string; icon: any }[]> = {
     dinein: [
         { status: 'CREATED', label: 'Accepted', icon: Clock },
@@ -44,7 +42,6 @@ export function OrderTracking() {
     const [showReceipt, setShowReceipt] = useState(false);
     const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
     const navigate = useNavigate();
-    const { clearOrderType, setPopupOpen } = useOrderTypeStore();
 
     useEffect(() => {
         if (id) {
@@ -100,16 +97,10 @@ export function OrderTracking() {
     }, [id]);
 
     useEffect(() => {
-        if (status === 'COMPLETED' || status === 'DELIVERED') {
-            const timer = setTimeout(() => {
-                // Clear order type and show popup on home page
-                clearOrderType();
-                setPopupOpen(true);
-                navigate('/');
-            }, 3000); // 3 seconds delay
-            return () => clearTimeout(timer);
+        if (status === 'COMPLETED' && id) {
+            navigate(`/thank-you/${id}`);
         }
-    }, [status, navigate, clearOrderType, setPopupOpen]);
+    }, [status, navigate, id]);
 
     const handleManualRefresh = async () => {
         setIsRefreshing(true);

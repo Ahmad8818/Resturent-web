@@ -162,13 +162,50 @@ menuItemSchema.statics.calcAverageRatings = async function (
 ): Promise<void> {
     // Use lazy import to avoid circular dependency
     const ReviewModel = (await import('../../models/Review')).default;
+
     const stats = await ReviewModel.aggregate([
-        { $match: { menuItem: menuItemId } },
+        {
+            $match: {
+                $or: [
+                    { menuItem: menuItemId },
+                    { 'menuItems.menuItem': menuItemId },
+                ],
+            },
+        },
+        {
+            $project: {
+                ratings: {
+                    $concatArrays: [
+                        {
+                            $cond: [
+                                { $eq: ['$menuItem', menuItemId] },
+                                ['$rating'],
+                                [],
+                            ],
+                        },
+                        {
+                            $map: {
+                                input: {
+                                    $filter: {
+                                        input: '$menuItems',
+                                        as: 'item',
+                                        cond: { $eq: ['$$item.menuItem', menuItemId] },
+                                    },
+                                },
+                                as: 'item',
+                                in: '$$item.rating',
+                            },
+                        },
+                    ],
+                },
+            },
+        },
+        { $unwind: '$ratings' },
         {
             $group: {
-                _id: '$menuItem',
+                _id: null,
                 nRating: { $sum: 1 },
-                avgRating: { $avg: '$rating' },
+                avgRating: { $avg: '$ratings' },
             },
         },
     ]);

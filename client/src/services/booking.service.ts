@@ -1,6 +1,7 @@
 import axios from 'axios';
 import {
   IBranch,
+  IPublicBranch,
   ITableBooking,
   GetAvailabilityRequest,
   GetAvailabilityResponse,
@@ -31,15 +32,16 @@ api.interceptors.request.use((config) => {
 // ─── Branch API ─────────────────────────────────────────────────────────────
 export const branchService = {
   /**
-   * Get all active branches (PUBLIC — no auth required)
+   * Get all active branches from the public branch endpoint.
+   * This keeps branch selection available to customers without auth.
    */
-  getAllBranches: async (): Promise<IBranch[]> => {
-    const { data } = await api.get<{ success: boolean; data: IBranch[] }>('/api/public/branches');
+  getAllBranches: async (): Promise<IPublicBranch[]> => {
+    const { data } = await api.get<{ success: boolean; data: IPublicBranch[] }>('/api/public/branches');
     return data.data;
   },
 
   /**
-   * Get branch by ID (PUBLIC — no auth required)
+   * Get branch by ID from the public branch endpoint.
    */
   getBranchById: async (branchId: string): Promise<IBranch> => {
     const { data } = await api.get<{ success: boolean; data: IBranch }>(`/api/public/branches/${branchId}`);

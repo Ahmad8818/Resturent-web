@@ -17,21 +17,6 @@ const STAFF_KEY = 'staff';
 
 const branchKey = (branchId?: string) => (branchId && branchId !== 'all' ? branchId : 'all');
 
-// export const usePayrollSummary = (period: string, enabled = true) => {
-//   const { selectedBranchId } = useBranch() as any;
-//   const branchId = selectedBranchId && selectedBranchId !== 'all' ? selectedBranchId : undefined;
-
-//   return useQuery({
-//     queryKey: [PAYROLL_KEY, 'summary', period, branchKey(selectedBranchId)],
-//     queryFn: () => payrollService.getPayrollSummary(period, branchId),
-//     enabled: enabled && !!period && !!branchId,
-//     staleTime: 30_000,
-//     refetchOnWindowFocus: false,
-//   });
-// };
-
-// fix usePayrollDues typo and make summary queries branch-safe
-
 export const usePayrollSummary = (period: string, enabled = true) => {
   const { selectedBranchId } = useBranch() as any;
   const normalizedBranchId = selectedBranchId && selectedBranchId !== 'all' ? selectedBranchId : undefined;
@@ -126,22 +111,6 @@ export const usePayrollAdvances = (params?: PayrollListParams) => {
   });
 };
 
-// export const usePayrollDues = (params?: PayrollListParams) => {
-//   const { selectedBranchId } = useBranch() as any;
-//   const branchId = selectedBranchId && selectedBranchId !== 'all' ? selectedBranchId : undefined;
-
-//   return useQuery({
-//     queryKey: [PAYROLL_KEY, 'dues', branchKey(selectedBranchId), JSON.stringify(params || {})],
-//     queryFn: () =>
-//       payrollService.listDues({
-//         ...params,
-//         branchId,
-//       }),
-//     enabled: !!branchId,
-//     staleTime: 30_000,
-//     refetchOnWindowFocus: false,
-//   });
-// };
 
 export const useCreateSalaryProfile = () => {
   const queryClient = useQueryClient();

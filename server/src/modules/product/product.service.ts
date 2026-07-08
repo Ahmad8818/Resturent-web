@@ -7,27 +7,11 @@ import { enforceBranchScope } from '../../utils/security';
 import RecipeModel from '../recipe/recipe.model';
 import InventoryItemModel from '../inventory/inventory.model';
 import { Types } from 'mongoose';
+import DealModel from '../deal/deal.model';
 
 export class ProductService {
 
-    // static async getAllMenuItems(query: Record<string, string>, user: any, branchId?: string) {
-    //     // Apply branch scoping based on user role and branch selection
-    //     const filter = enforceBranchScope({}, user, branchId);
-    //     filter.isAvailable = true;
-        
-    //     // ApiFeatures wraps the Mongoose query builder — requires the raw model query
-    //     const baseQuery = MenuItemModel.find(filter).populate('category', 'name image');
-    //     const features = new ApiFeatures(baseQuery, query)
-    //         .filter()
-    //         .search()
-    //         .sort()
-    //         .limitFields()
-    //         .paginate();
-
-    //     const items = await features.query;
-    //     const total = await MenuRepository.countAvailable(filter);
-    //     return { items, total, results: items.length };
-    // }
+ 
 
 static async getAllMenuItems(
     query: Record<string,string>,
@@ -88,8 +72,73 @@ static async getAllMenuItems(
     }
 
     static async getDealsItems(user: any, branchId?: string, restaurantId?: string) {
-        const filter = enforceBranchScope({}, user, branchId, restaurantId);
-        const items = await MenuRepository.findDeals(filter);
+        const restaurantIdValue = restaurantId || (user?.restaurantId ? user.restaurantId.toString() : undefined);
+        const branchIdValue = branchId || (user?.branchId ? user.branchId.toString() : undefined);
+
+        const query: any = {
+            isDeleted: false,
+            status: 'ACTIVE'
+        };
+
+        if (restaurantIdValue) {
+            query.restaurantId = new Types.ObjectId(restaurantIdValue);
+        }
+
+        if (branchIdValue) {
+            query.branchIds = new Types.ObjectId(branchIdValue);
+        }
+
+        const deals = await DealModel.find(query)
+            .populate('items.productId')
+            .sort({ createdAt: -1 })
+            .lean();
+
+        const items = deals.map((deal: any) => {
+            const originalPrice = deal.items?.reduce((sum: number, item: any) => {
+                const productPrice = Number(item.productId?.price ?? 0);
+                return sum + productPrice * Number(item.quantity ?? 1);
+            }, 0);
+
+            return {
+                _id: deal._id,
+                name: deal.name,
+                description: deal.description,
+                price: originalPrice || deal.sellingPrice,
+                category: 'Deals',
+                image: deal.image || { url: '', public_id: '' },
+                ingredients: [],
+                isVegetarian: false,
+                averageRating: Number(deal.averageRating ?? 0),
+                ratingsQuantity: Number(deal.ratingsQuantity ?? 0),
+                isAvailable: true,
+                maxAvailable: 999,
+                featured: true,
+                isDeal: true,
+                dealPrice: deal.sellingPrice,
+                preparationTime: 0,
+                tags: [
+                    deal.type === 'COMBO' ? 'combo' : 'discount',
+                    deal.type === 'PERCENTAGE' ? 'discount' : 'deal',
+                    deal.type === 'COMBO' ? 'limited' : 'featured'
+                ].filter(Boolean),
+                createdAt: deal.createdAt,
+                updatedAt: deal.updatedAt,
+                dealMeta: {
+                    type: deal.type,
+                    discountValue: deal.discountValue,
+                    buyQty: deal.buyQty,
+                    getQty: deal.getQty,
+                    branchIds: deal.branchIds,
+                    items: deal.items,
+                    startDate: deal.startDate,
+                    endDate: deal.endDate,
+                    startTime: deal.startTime,
+                    endTime: deal.endTime,
+                    daysOfWeek: deal.daysOfWeek,
+                },
+            };
+        });
+
         return { items, results: items.length };
     }
 

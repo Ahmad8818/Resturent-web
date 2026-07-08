@@ -1,8 +1,8 @@
 import React from 'react';
-
+import payment from '../../assets/secure-payment.jpg'
 const reasons = [
   { title: 'Fresh Ingredients', img: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=400&q=60' },
-  { title: 'Secure Payment', img: 'https://images.unsplash.com/photo-1604908177522-8d7f6e3d4a2b?auto=format&fit=crop&w=400&q=60' },
+  { title: 'Secure Payment', img: payment },
   { title: 'Live Order Tracking', img: 'https://images.unsplash.com/photo-1546069901-eacef0df6022?auto=format&fit=crop&w=400&q=60' },
   { title: 'Fast Checkout', img: 'https://images.unsplash.com/photo-1499028344343-cd173ffc68a9?auto=format&fit=crop&w=400&q=60' },
 ];

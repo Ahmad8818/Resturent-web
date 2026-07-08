@@ -132,33 +132,7 @@ export const isTableAvailable = async (
  * @param durationMins - Duration in minutes
  * @returns Array of available tables
  */
-// export const findAvailableTables = async (
-//     branchId: string,
-//     date: Date,
-//     timeStr: string,
-//     guests: number,
-//     durationMins: number,
-// ): Promise<ITable[]> => {
-//     const resolvedBranchId = branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID;
-    
-//     // Find tables that fit the capacity
-//     const potentialTables = await TableModel.find({
-//         branchId: resolvedBranchId,
-//         capacity: { $gte: guests },
-//         isActive: true,
-//     }).sort({ capacity: 1 }); // Prioritize smaller tables first
 
-//     const availableTables: ITable[] = [];
-
-//     for (const table of potentialTables) {
-//         const available = await isTableAvailable(table._id.toString(), date, timeStr, durationMins);
-//         if (available) {
-//             availableTables.push(table);
-//         }
-//     }
-
-//     return availableTables;
-// };
 export const findAvailableTables = async (
   branchId: string,
   date: Date,
@@ -449,7 +423,6 @@ export const createBookingWithValidation = async (bookingData: {
 };
 
 
-// note:test code 
 
 
 

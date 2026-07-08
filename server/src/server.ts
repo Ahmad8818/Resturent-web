@@ -75,6 +75,7 @@ import { createApp } from './app';
 import connectDb from './config/connectDb';
 import { validateDefaultTenancy } from './utils/tenancyValidator';
 import SocketManager from './websocket/socketManager';
+import ReviewModel from './models/Review';
 
 import { startReservationCleanupJob } from './modules/stock/stockReservation.cleanup';
 import { startExpiryCron } from './modules/inventory/expiryCron';
@@ -94,6 +95,14 @@ let socketManager: SocketManager;
 const startServer = async () => {
   try {
     await connectDb();
+
+    try {
+      await ReviewModel.syncIndexes();
+      console.log('✅ Review indexes synced successfully');
+    } catch (error) {
+      console.warn('⚠️ Failed to sync Review indexes:', error);
+    }
+
     await validateDefaultTenancy();
 
     socketManager = new SocketManager(httpServer);

@@ -141,9 +141,13 @@ export class OrderRepository {
         userId: string,
         page: number,
         limit: number,
+        branchId?: string,
     ): Promise<PaginatedResult<IOrder>> {
         const offset = (page - 1) * limit;
-        const filter = { user: userId };
+        const filter: any = { user: userId };
+        if (branchId && branchId !== 'all') {
+            filter.branchId = branchId;
+        }
 
         const [total, rawItems] = await Promise.all([
             OrderModel.countDocuments(filter),

@@ -25,8 +25,8 @@ export const useBranchByIdQuery = (id: string | null) => {
 export const useCreateBranch = () => {
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: (input: CreateBranchInput) => branchService.createBranch(input),
+  return useMutation<IBranch, Error, CreateBranchInput | FormData>({
+    mutationFn: (input: CreateBranchInput | FormData) => branchService.createBranch(input),
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: [BRANCH_QUERY_KEY] });
       toast.success('Branch created successfully');
@@ -41,8 +41,8 @@ export const useCreateBranch = () => {
 export const useUpdateBranch = () => {
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: ({ id, input }: { id: string; input: UpdateBranchInput }) =>
+  return useMutation<IBranch, Error, { id: string; input: UpdateBranchInput | FormData }>({
+    mutationFn: ({ id, input }: { id: string; input: UpdateBranchInput | FormData }) =>
       branchService.updateBranch(id, input),
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: [BRANCH_QUERY_KEY] });

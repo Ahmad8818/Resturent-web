@@ -6,6 +6,7 @@ import StockLogModel from './stockLog.model';
 import StockReservationModel from './stockReservation.model';
 import { ProductService } from '../product/product.service';
 import InventoryLogModel from '../inventory/inventoryLog.model';
+import DealModel from '../deal/deal.model';
 
 export class StockService {
 
@@ -14,39 +15,88 @@ export class StockService {
      * Fetches all recipes in a single query and aggregates ingredients.
      */
     static async getIngredientRequirements(
-        items: Array<{ menuItem: Types.ObjectId | string; quantity: number }>,
+        items: Array<{ menuItem: Types.ObjectId | string; quantity: number; isDeal?: boolean; dealId?: string }>,
         branchId: string | Types.ObjectId,
         session?: ClientSession
     ): Promise<Map<string, number>> {
         const orderRequirements = new Map<string, number>();
+        const dealIds = new Set<string>();
+        const dealQuantities = new Map<string, number>();
+
         for (const item of items) {
-            const productId = item.menuItem.toString();
-            const existingQty = orderRequirements.get(productId) || 0;
-            orderRequirements.set(productId, existingQty + item.quantity);
+            const menuItemId = item.menuItem?.toString();
+            if (!menuItemId) continue;
+
+            if (item.isDeal || item.dealId) {
+                dealIds.add(menuItemId);
+                dealQuantities.set(menuItemId, (dealQuantities.get(menuItemId) || 0) + item.quantity);
+                continue;
+            }
+
+            const existingQty = orderRequirements.get(menuItemId) || 0;
+            orderRequirements.set(menuItemId, existingQty + item.quantity);
         }
 
         const productIds = Array.from(orderRequirements.keys());
 
-        const recipes = await RecipeModel.find({
-            productId: { $in: productIds },
-            branchId: new Types.ObjectId(branchId)
-        }).session(session || null as any);
+        const recipes = productIds.length > 0
+            ? await RecipeModel.find({
+                productId: { $in: productIds },
+                branchId: new Types.ObjectId(branchId)
+            }).session(session || null as any)
+            : [];
 
-        if (recipes.length !== productIds.length) {
-            throw new AppError('One or more products in this order are missing a recipe configuration.', 400);
-        }
+        const recipeMap = new Map(recipes.map(recipe => [recipe.productId.toString(), recipe]));
 
         const ingredientRequirements = new Map<string, number>();
-        for (const recipe of recipes) {
-            const orderQty = orderRequirements.get(recipe.productId.toString()) || 0;
-            
+
+        for (const [productId, orderQty] of orderRequirements.entries()) {
+            const recipe = recipeMap.get(productId);
+            if (!recipe) {
+                continue;
+            }
+
             for (const ingredient of recipe.ingredients) {
                 if (ingredient.isOptional) continue;
                 const invId = ingredient.inventoryItemId.toString();
                 const requiredBaseUnit = ingredient.quantityRequired * orderQty;
-                
+
                 const existingReq = ingredientRequirements.get(invId) || 0;
                 ingredientRequirements.set(invId, existingReq + requiredBaseUnit);
+            }
+        }
+
+        if (dealIds.size > 0) {
+            const deals = await DealModel.find({
+                _id: { $in: Array.from(dealIds).map(id => new Types.ObjectId(id)) },
+                isDeleted: false
+            }).session(session || null as any);
+
+            for (const deal of deals) {
+                if (!deal.items || deal.items.length === 0) continue;
+
+                const dealQuantity = dealQuantities.get(deal._id.toString()) || 1;
+
+            for (const dealItem of deal.items) {
+                    const productId = dealItem.productId?.toString();
+                    if (!productId) continue;
+
+                    const recipe = await RecipeModel.findOne({
+                        productId: new Types.ObjectId(productId),
+                        branchId: new Types.ObjectId(branchId)
+                    }).session(session || null as any);
+
+                    if (!recipe) continue;
+
+                    for (const ingredient of recipe.ingredients) {
+                        if (ingredient.isOptional) continue;
+                        const invId = ingredient.inventoryItemId.toString();
+                        const requiredBaseUnit = ingredient.quantityRequired * dealItem.quantity * dealQuantity;
+
+                        const existingReq = ingredientRequirements.get(invId) || 0;
+                        ingredientRequirements.set(invId, existingReq + requiredBaseUnit);
+                    }
+                }
             }
         }
 
@@ -191,111 +241,145 @@ export class StockService {
         const costBreakdown: any[] = [];
         const inventoryLogs: any[] = [];
 
-        for (const orderItem of order.items) {
-            const recipe = await RecipeModel.findOne({
-                productId: orderItem.menuItem,
+        const consumeIngredient = async (
+            ingredient: any,
+            multiplier: number,
+            menuItemId: Types.ObjectId | string
+        ) => {
+            if (ingredient.isOptional) return;
+
+            const neededQty = ingredient.quantityRequired * multiplier;
+
+            const itemDoc = await InventoryItemModel.findOne({
+                _id: ingredient.inventoryItemId,
                 branchId: new Types.ObjectId(branchId)
             }).session(session);
 
-            if (!recipe) continue; // Skip if no recipe attached
+            if (!itemDoc) {
+                throw new AppError(`Ingredient ${ingredient.inventoryItemId} not found in inventory`, 404);
+            }
 
-            for (const ingredient of recipe.ingredients) {
-                if (ingredient.isOptional) continue;
-                const neededQty = ingredient.quantityRequired * orderItem.quantity;
+            if (itemDoc.quantity < neededQty) {
+                throw new AppError(`Insufficient stock for ingredient ${itemDoc.name}. Available: ${itemDoc.quantity}, Needed: ${neededQty}`, 409);
+            }
 
-                const itemDoc = await InventoryItemModel.findOne({
-                    _id: ingredient.inventoryItemId,
-                    branchId: new Types.ObjectId(branchId)
-                }).session(session);
+            let remainingToDeduct = neededQty;
 
-                if (!itemDoc) {
-                    throw new AppError(`Ingredient ${ingredient.inventoryItemId} not found in inventory`, 404);
-                }
+            const sortedBatches = itemDoc.stockBatches
+                .filter(b => !b.isDeleted && b.status === 'ACTIVE')
+                .sort((a, b) => {
+                    const dateA = a.expiryDate ? new Date(a.expiryDate).getTime() : Infinity;
+                    const dateB = b.expiryDate ? new Date(b.expiryDate).getTime() : Infinity;
+                    if (dateA !== dateB) {
+                        return dateA - dateB;
+                    }
+                    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+                });
 
-                // Check stock availability (negative stock prevention)
-                if (itemDoc.quantity < neededQty) {
-                    throw new AppError(`Insufficient stock for ingredient ${itemDoc.name}. Available: ${itemDoc.quantity}, Needed: ${neededQty}`, 409);
-                }
+            for (const batch of sortedBatches) {
+                if (remainingToDeduct <= 0) break;
 
-                let remainingToDeduct = neededQty;
+                const dbBatch = itemDoc.stockBatches.find(b => b._id.toString() === batch._id.toString());
+                if (!dbBatch) continue;
 
-                // Sort active batches by expiryDate ASC (FEFO) and fallback to createdAt ASC
-                const sortedBatches = itemDoc.stockBatches
-                    .filter(b => !b.isDeleted && b.status === 'ACTIVE')
-                    .sort((a, b) => {
-                        const dateA = a.expiryDate ? new Date(a.expiryDate).getTime() : Infinity;
-                        const dateB = b.expiryDate ? new Date(b.expiryDate).getTime() : Infinity;
-                        if (dateA !== dateB) {
-                            return dateA - dateB;
-                        }
-                        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+                if (dbBatch.remainingQty >= remainingToDeduct) {
+                    dbBatch.remainingQty -= remainingToDeduct;
+                    costBreakdown.push({
+                        menuItemId,
+                        inventoryItemId: itemDoc._id,
+                        batchId: dbBatch._id,
+                        quantityUsed: remainingToDeduct,
+                        costPrice: dbBatch.costPrice
                     });
-
-                for (const batch of sortedBatches) {
-                    if (remainingToDeduct <= 0) break;
-
-                    const dbBatch = itemDoc.stockBatches.find(b => b._id.toString() === batch._id.toString());
-                    if (!dbBatch) continue;
-
-                    if (dbBatch.remainingQty >= remainingToDeduct) {
-                        dbBatch.remainingQty -= remainingToDeduct;
-                        costBreakdown.push({
-                            menuItemId: orderItem.menuItem,
-                            inventoryItemId: itemDoc._id,
-                            batchId: dbBatch._id,
-                            quantityUsed: remainingToDeduct,
-                            costPrice: dbBatch.costPrice
-                        });
-                        inventoryLogs.push({
-                            type: 'CONSUME',
-                            inventoryItemId: itemDoc._id,
-                            batchId: dbBatch._id,
-                            quantity: -remainingToDeduct,
-                            costPrice: dbBatch.costPrice,
-                            referenceId: order._id,
-                            performedBy: order.createdBy || order.user || new Types.ObjectId(process.env.DEFAULT_RESTAURANT_ID as string),
-                            branchId: new Types.ObjectId(branchId)
-                        });
-                        if (dbBatch.remainingQty === 0) {
-                            dbBatch.status = 'DEPLETED';
-                        }
-                        remainingToDeduct = 0;
-                    } else {
-                        const consumed = dbBatch.remainingQty;
-                        dbBatch.remainingQty = 0;
+                    inventoryLogs.push({
+                        type: 'CONSUME',
+                        inventoryItemId: itemDoc._id,
+                        batchId: dbBatch._id,
+                        quantity: -remainingToDeduct,
+                        costPrice: dbBatch.costPrice,
+                        referenceId: order._id,
+                        performedBy: order.createdBy || order.user || new Types.ObjectId(process.env.DEFAULT_RESTAURANT_ID as string),
+                        branchId: new Types.ObjectId(branchId)
+                    });
+                    if (dbBatch.remainingQty === 0) {
                         dbBatch.status = 'DEPLETED';
-                        costBreakdown.push({
-                            menuItemId: orderItem.menuItem,
-                            inventoryItemId: itemDoc._id,
-                            batchId: dbBatch._id,
-                            quantityUsed: consumed,
-                            costPrice: dbBatch.costPrice
-                        });
-                        inventoryLogs.push({
-                            type: 'CONSUME',
-                            inventoryItemId: itemDoc._id,
-                            batchId: dbBatch._id,
-                            quantity: -consumed,
-                            costPrice: dbBatch.costPrice,
-                            referenceId: order._id,
-                            performedBy: order.createdBy || order.user || new Types.ObjectId(process.env.DEFAULT_RESTAURANT_ID as string),
-                            branchId: new Types.ObjectId(branchId)
-                        });
-                        remainingToDeduct -= consumed;
+                    }
+                    remainingToDeduct = 0;
+                } else {
+                    const consumed = dbBatch.remainingQty;
+                    dbBatch.remainingQty = 0;
+                    dbBatch.status = 'DEPLETED';
+                    costBreakdown.push({
+                        menuItemId,
+                        inventoryItemId: itemDoc._id,
+                        batchId: dbBatch._id,
+                        quantityUsed: consumed,
+                        costPrice: dbBatch.costPrice
+                    });
+                    inventoryLogs.push({
+                        type: 'CONSUME',
+                        inventoryItemId: itemDoc._id,
+                        batchId: dbBatch._id,
+                        quantity: -consumed,
+                        costPrice: dbBatch.costPrice,
+                        referenceId: order._id,
+                        performedBy: order.createdBy || order.user || new Types.ObjectId(process.env.DEFAULT_RESTAURANT_ID as string),
+                        branchId: new Types.ObjectId(branchId)
+                    });
+                    remainingToDeduct -= consumed;
+                }
+            }
+
+            if (remainingToDeduct > 0) {
+                throw new AppError('FIFO deduction engine mismatch with available quantity.', 500);
+            }
+
+            await itemDoc.save({ session });
+        };
+
+        for (const orderItem of order.items) {
+            if (orderItem.isDeal || orderItem.dealId) {
+                const dealId = orderItem.dealId ? orderItem.dealId : orderItem.menuItem;
+                const deal = await DealModel.findOne({ _id: dealId, isDeleted: false }).session(session);
+                if (!deal) {
+                    throw new AppError(`Deal ${dealId} not found while confirming stock.`, 404);
+                }
+
+                for (const dealItem of deal.items) {
+                    const recipe = await RecipeModel.findOne({
+                        productId: dealItem.productId,
+                        branchId: new Types.ObjectId(branchId)
+                    }).session(session);
+                    if (!recipe) continue;
+
+                    const multiplier = orderItem.quantity * dealItem.quantity;
+                    for (const ingredient of recipe.ingredients) {
+                        await consumeIngredient(ingredient, multiplier, orderItem.menuItem);
                     }
                 }
+            } else {
+                const recipe = await RecipeModel.findOne({
+                    productId: orderItem.menuItem,
+                    branchId: new Types.ObjectId(branchId)
+                }).session(session);
+                if (!recipe) continue;
 
-                if (remainingToDeduct > 0) {
-                    throw new AppError('FIFO deduction engine mismatch with available quantity.', 500);
+                for (const ingredient of recipe.ingredients) {
+                    await consumeIngredient(ingredient, orderItem.quantity, orderItem.menuItem);
                 }
-
-                // Decrement the reservedQuantity as we confirm the physical deduction
-                const reservationItem = reservation.items.find(i => i.inventoryItemId.toString() === itemDoc._id.toString());
-                const reservedAmtToReduce = reservationItem ? reservationItem.quantity : neededQty;
-                itemDoc.reservedQuantity = Math.max(0, itemDoc.reservedQuantity - reservedAmtToReduce);
-
-                await itemDoc.save({ session });
             }
+        }
+
+        // Decrement reservedQuantity for all reservation ingredients once after physical deduction
+        for (const reservedItem of reservation.items) {
+            const itemDoc = await InventoryItemModel.findOne({
+                _id: reservedItem.inventoryItemId,
+                branchId: new Types.ObjectId(branchId)
+            }).session(session);
+
+            if (!itemDoc) continue;
+            itemDoc.reservedQuantity = Math.max(0, itemDoc.reservedQuantity - reservedItem.quantity);
+            await itemDoc.save({ session });
         }
 
         // 3. Write all InventoryLogs

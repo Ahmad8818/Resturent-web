@@ -56,15 +56,15 @@ export const BranchesView = () => {
     setEditingBranch(null);
   };
 
-  const handleSubmit = async (data: CreateBranchInput | UpdateBranchInput) => {
+  const handleSubmit = async (data: CreateBranchInput | UpdateBranchInput | FormData) => {
     try {
       if (editingBranch) {
         await updateBranch.mutateAsync({
           id: editingBranch._id,
-          input: data as UpdateBranchInput,
+          input: data as UpdateBranchInput | FormData,
         });
       } else {
-        await createBranch.mutateAsync(data as CreateBranchInput);
+        await createBranch.mutateAsync(data as CreateBranchInput | FormData);
       }
       handleModalClose();
     } catch (err) {

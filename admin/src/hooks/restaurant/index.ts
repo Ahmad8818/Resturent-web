@@ -32,8 +32,8 @@ export const useRestaurantDetail = (id: string | null) => {
 export const useCreateRestaurant = () => {
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: (input: CreateRestaurantInput) => restaurantService.createRestaurant(input),
+  return useMutation<IRestaurant, Error, CreateRestaurantInput | FormData>({
+    mutationFn: (input: CreateRestaurantInput | FormData) => restaurantService.createRestaurant(input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [RESTAURANT_KEY] });
       toast.success('Restaurant created successfully');
@@ -49,8 +49,8 @@ export const useCreateRestaurant = () => {
 export const useUpdateRestaurant = () => {
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: ({ id, input }: { id: string; input: UpdateRestaurantInput }) =>
+  return useMutation<IRestaurant, Error, { id: string; input: UpdateRestaurantInput | FormData }>({
+    mutationFn: ({ id, input }: { id: string; input: UpdateRestaurantInput | FormData }) =>
       restaurantService.updateRestaurant(id, input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [RESTAURANT_KEY] });

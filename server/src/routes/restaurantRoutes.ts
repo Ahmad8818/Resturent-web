@@ -29,6 +29,7 @@
 import express from "express";
 import authMiddleware from "../middleware/auth.middleware";
 import requirePermission from "../middleware/permission.middleware";
+import upload from "../middleware/multer";
 
 
 import {
@@ -56,6 +57,7 @@ router.use(authMiddleware);
 router.post(
 "/",
 requirePermission("restaurant.create"),
+upload.single('logo'),
 createRestaurant
 );
 router.get(
@@ -71,6 +73,7 @@ getRestaurant
 router.patch(
 "/:id",
 requirePermission("restaurant.update"),
+upload.single('logo'),
 updateRestaurant
 );
 router.delete(

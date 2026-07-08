@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useBranch } from '@/hooks/useBranch';
 import { IBranch } from '@/types/booking';
-import { MapPin, Clock, Truck, Utensils, Navigation, Compass, Sparkles } from 'lucide-react';
+import { MapPin, Clock, Truck, Utensils, Navigation, Compass, Sparkles, Phone } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface BranchSelectorProps {
@@ -68,10 +68,22 @@ export const BranchSelector: React.FC<BranchSelectorProps> = ({
   return now >= openTimeDate && now <= closeTimeDate;
 };
 
+  const getTodaysHours = (branch: IBranch) => {
+    if (!branch?.operatingHours?.length) return 'Hours not available';
+
+    const now = new Date();
+    const day = now.getDay();
+    const hoursToday = branch.operatingHours.find((oh) => oh.dayOfWeek === day);
+
+    if (!hoursToday) return 'Hours not available';
+
+    return `${hoursToday.openTime} - ${hoursToday.closeTime}`;
+  };
+
   const filteredBranches = branchesWithDistance.filter(branch => 
     branch.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    branch.location.city.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    branch.location.address.toLowerCase().includes(searchTerm.toLowerCase())
+    branch.location?.city?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    branch.location?.address?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   return (
@@ -146,6 +158,8 @@ export const BranchSelector: React.FC<BranchSelectorProps> = ({
                 {filteredBranches.map((branch) => {
                   const isOpen = isBranchOpen(branch);
                   const isSelected = selectedBranch?._id === branch._id;
+                  const todaysHours = getTodaysHours(branch);
+                  const phoneNumber = branch.contact?.phone || 'Phone not available';
 
                   return (
                     <motion.div
@@ -179,12 +193,22 @@ export const BranchSelector: React.FC<BranchSelectorProps> = ({
                         </p>
                       */}
                       {/* Address */}
-<p className="text-gray-400 text-sm mb-4 leading-relaxed flex items-start gap-2">
-  <MapPin size={16} className="text-primary mt-0.5 shrink-0" />
-  <span>
-    {branch.location?.address}{branch.location?.city ? `, ${branch.location.city}` : ''}
-  </span>
-</p>
+<div className="space-y-2 text-sm text-gray-500 mb-4">
+  <p className="leading-relaxed flex items-start gap-2">
+    <MapPin size={16} className="text-primary mt-0.5 shrink-0" />
+    <span>
+      {branch.location?.address}{branch.location?.city ? `, ${branch.location.city}` : 'Address not available'}
+    </span>
+  </p>
+  <p className="leading-relaxed flex items-center gap-2">
+    <Clock size={16} className="text-primary shrink-0" />
+    <span>Today: {todaysHours}</span>
+  </p>
+  <p className="leading-relaxed flex items-center gap-2">
+    <Phone size={16} className="text-primary shrink-0" />
+    <span>{phoneNumber}</span>
+  </p>
+</div>
 </div> 
 
                       {/* Status Badges */}

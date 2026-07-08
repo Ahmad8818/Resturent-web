@@ -8,11 +8,21 @@ export type PaymentStatus = 'pending' | 'completed' | 'failed';
 
 export interface CartItem {
     id: string;
+    productId?: string;
     name: string;
     price: number;
     quantity: number;
     image?: string;
     maxAvailable?: number;
+    isDeal?: boolean;
+    dealId?: string;
+    dealType?: string;
+    dealName?: string;
+    originalPrice?: number;
+    discountedPrice?: number;
+    appliedDiscount?: number;
+    savings?: number;
+    metadata?: Record<string, unknown>;
 }
 
 export interface OrderItemPayload {

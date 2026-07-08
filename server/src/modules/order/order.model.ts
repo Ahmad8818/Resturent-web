@@ -8,6 +8,8 @@ export interface IOrderItem {
     price: number;  // price locked at time of order
     spiceLevel?: string;
     addons?: string[];
+    isDeal?: boolean;
+    dealId?: Types.ObjectId | string;
 }
 
 export interface IDeliveryAddress {
@@ -80,6 +82,8 @@ export interface IOrder extends Document {
     deliveryFee: number;
     couponCode?: string; // Applied coupon code
     discountAmount?: number; // Discount applied
+    reviewStatus: 'pending' | 'reviewed' | 'dismissed';
+    reviewId?: Types.ObjectId;
     totalAmount: number;
     costBreakdown?: {
         menuItemId: Types.ObjectId;
@@ -114,6 +118,12 @@ const orderItemSchema = new Schema<IOrderItem>(
         price: { type: Number, required: true, min: [0, 'Price cannot be negative'] },
         spiceLevel: { type: String, default: 'Normal' },
         addons: { type: [String], default: [] },
+        isDeal: { type: Boolean, default: false },
+        dealId: {
+            type: Schema.Types.ObjectId,
+            ref: 'Deal',
+            required: false,
+        },
     },
     { _id: false },
 );
@@ -284,6 +294,18 @@ const orderSchema = new Schema<IOrder>(
             type: Number,
             default: 0,
             min: 0,
+        },
+        reviewStatus: {
+            type: String,
+            enum: ['pending', 'reviewed', 'dismissed'],
+            default: 'pending',
+            index: true,
+        },
+        reviewId: {
+            type: Schema.Types.ObjectId,
+            ref: 'Review',
+            required: false,
+            index: true,
         },
         totalAmount: {
             type: Number,

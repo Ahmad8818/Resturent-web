@@ -7,6 +7,7 @@ import {
 } from '@/services/booking.service';
 import {
   IBranch,
+  IPublicBranch,
   ITableBooking,
   GetAvailabilityRequest,
   GetTimeSlotsRequest,
@@ -30,7 +31,7 @@ const bookingKeys = {
  * Fetch all active branches
  */
 export const useBranches = () => {
-  return useQuery<IBranch[], Error>({
+  return useQuery<IPublicBranch[], Error>({
     queryKey: bookingKeys.branches,
     queryFn: () => branchService.getAllBranches(),
   });

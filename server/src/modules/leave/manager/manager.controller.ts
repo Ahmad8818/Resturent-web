@@ -1,10 +1,10 @@
 import { Request, Response } from 'express';
-import UserModel from '../../models/User';
-import { ApiResponse } from '../../utils/ApiResponse';
-import AppError from '../../utils/AppError';
-import AuditLogModel from '../../models/AuditLog';
-import { enforceBranchScope } from '../../utils/security';
-import StaffProfileModel from '../staff/staff.model';
+import UserModel from '../../../models/User';
+import { ApiResponse } from '../../../utils/ApiResponse';
+import AppError from '../../../utils/AppError';
+import AuditLogModel from '../../../models/AuditLog';
+import { enforceBranchScope } from '../../../utils/security';
+import StaffProfileModel from '../../staff/staff.model';
 
 export const getAllManagers = async (req: Request, res: Response) => {
   const scope = enforceBranchScope({}, req.user!);
