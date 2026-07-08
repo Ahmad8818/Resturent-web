@@ -13,7 +13,8 @@ import {
   BookingsResponse,
 } from '@/types/booking';
 
-const baseURL = import.meta.env.VITE_BASE_URL || 'http://localhost:3000';
+const baseURL = import.meta.env.VITE_BASE_URL 
+// || 'http://localhost:3000';
 
 const api = axios.create({
   baseURL,
