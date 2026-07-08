@@ -13,7 +13,7 @@ import {
   BookingsResponse,
 } from '@/types/booking';
 
-const baseURL = import.meta.env.VITE_BASE_URL 
+const baseURL = import.meta.env.VITE_API_URL 
 // || 'http://localhost:3000';
 
 const api = axios.create({
@@ -37,7 +37,7 @@ export const branchService = {
    * This keeps branch selection available to customers without auth.
    */
   getAllBranches: async (): Promise<IPublicBranch[]> => {
-    const { data } = await api.get<{ success: boolean; data: IPublicBranch[] }>('/api/public/branches');
+    const { data } = await api.get<{ success: boolean; data: IPublicBranch[] }>('/public/branches');
     return data.data;
   },
 
@@ -45,7 +45,7 @@ export const branchService = {
    * Get branch by ID from the public branch endpoint.
    */
   getBranchById: async (branchId: string): Promise<IBranch> => {
-    const { data } = await api.get<{ success: boolean; data: IBranch }>(`/api/public/branches/${branchId}`);
+    const { data } = await api.get<{ success: boolean; data: IBranch }>(`/public/branches/${branchId}`);
     return data.data;
   },
 };

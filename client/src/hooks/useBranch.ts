@@ -19,9 +19,10 @@ export function useBranch() {
   };
 
   const getBranchesWithDistance = () => {
-    if (!context.userCoords) return context.branches;
+    const safeBranches = context.branches ?? [];
+    if (!context.userCoords) return safeBranches;
     
-    return [...context.branches].map((branch) => {
+    return [...safeBranches].map((branch) => {
       const location = branch.location;
       if (
         !location ||

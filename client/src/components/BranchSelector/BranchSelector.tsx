@@ -18,7 +18,7 @@ export const BranchSelector: React.FC<BranchSelectorProps> = ({
   const {
     selectedBranch,
     selectBranch,
-    branchesWithDistance,
+    branchesWithDistance = [],
     isLoadingBranches,
     requestUserLocation,
     userCoords
@@ -80,7 +80,7 @@ export const BranchSelector: React.FC<BranchSelectorProps> = ({
     return `${hoursToday.openTime} - ${hoursToday.closeTime}`;
   };
 
-  const filteredBranches = branchesWithDistance.filter(branch => 
+  const filteredBranches = (branchesWithDistance || []).filter(branch => 
     branch.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     branch.location?.city?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     branch.location?.address?.toLowerCase().includes(searchTerm.toLowerCase())
