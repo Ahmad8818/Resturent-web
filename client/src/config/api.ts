@@ -1,6 +1,7 @@
 import axios, { AxiosInstance, InternalAxiosRequestConfig, AxiosError, AxiosResponse } from 'axios';
 
-let baseURL = import.meta.env.VITE_API_URL || import.meta.env.VITE_BASE_URL || 'http://localhost:3000/api';
+let baseURL = import.meta.env.VITE_API_URL || import.meta.env.VITE_BASE_URL 
+// || 'http://localhost:3000/api';
 
 if (baseURL.endsWith('/api')) {
   baseURL = baseURL.slice(0, -4);
