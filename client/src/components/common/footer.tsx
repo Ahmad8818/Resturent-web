@@ -108,10 +108,10 @@ export function Footer() {
 
                 {/* Sleek Minimalist Social Media Ribbon */}
                 <div className="flex items-center space-x-2">
-                    <SocialIcon icon={<Facebook size={16} />} href="#" />
-                    <SocialIcon icon={<Twitter size={16} />} href="#" />
-                    <SocialIcon icon={<Linkedin size={16} />} href="#" />
-                    <SocialIcon icon={<Instagram size={16} />} href="#" />
+                    <SocialIcon  icon={<Facebook size={16} />}  href="https://www.linkedin.com/in/muhammad-ahmad-tech/" />
+                    <SocialIcon icon={<Twitter size={16} />} href="https://www.linkedin.com/in/muhammad-ahmad-tech/" />
+                    <SocialIcon icon={<Linkedin size={16} />} href="https://www.linkedin.com/in/muhammad-ahmad-tech" />
+                    <SocialIcon icon={<Instagram size={16} />} href="https://www.linkedin.com/in/muhammad-ahmad-tech/" />
                 </div>
 
             </div>
@@ -123,6 +123,8 @@ function SocialIcon({ icon, href }: { icon: React.ReactNode; href: string }) {
     return (
         <a
             href={href}
+            target="_blank"
+            rel="noopener noreferrer"
             className="h-8 w-8 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-500 flex items-center justify-center hover:bg-zinc-800 hover:text-primary hover:border-zinc-700 transition-all duration-200"
         >
             {icon}
