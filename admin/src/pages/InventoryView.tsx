@@ -315,7 +315,20 @@ export const InventoryView = () => {
 
   const lowStockItems = items.filter((item) => item.quantity <= item.minThreshold);
   const expiringSoonCount = expiringItems.reduce((sum, item) => sum + (item.expiringBatches?.length || 0), 0);
+const getWeightedAverageCost = (batches:any) => {
+  // Only look at active, non-deleted batches with stock
+  const activeBatches = batches.filter((b:any) => b.status === 'ACTIVE' && !b.isDeleted);
+  
+  let totalCost = 0;
+  let totalQty = 0;
 
+  activeBatches.forEach((batch:any) => {
+    totalCost += (batch.remainingQty * batch.costPrice);
+    totalQty += batch.remainingQty;
+  });
+
+  return totalQty > 0 ? (totalCost / totalQty) : 0;
+};
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -470,7 +483,10 @@ export const InventoryView = () => {
                         </td>
                         <td className="px-6 py-4 text-gray-400 font-medium">{item.unit}</td>
                         <td className="px-6 py-4 text-gray-400 font-mono">{item.minThreshold}</td>
-                        <td className="px-6 py-4 text-gray-400 font-mono">₨{item.costPerUnit?.toFixed(2) ?? '0.00'}</td>
+                        {/* <td className="px-6 py-4 text-gray-400 font-mono">₨{item.costPerUnit?.toFixed(2) ?? '0.00'}</td> */}
+                        <td className="px-6 py-4 text-gray-400 font-mono">
+  ₨{getWeightedAverageCost(item.stockBatches || []).toFixed(2)}
+</td>
                         <td className="px-6 py-4">
                           <div className="flex justify-center">
                             {isOut ? (

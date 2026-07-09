@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Navbar } from '@/components/common/navbar';
 import { Footer } from '@/components/common/footer';
 import { CartDrawer } from '@/components/common/cart-drawer';
@@ -21,6 +22,8 @@ export function RootLayout({ children }: RootLayoutProps) {
     const { isAuthDrawerOpen, setAuthDrawerOpen } = useCustomer();
     const [isBranchSelectorOpen, setIsBranchSelectorOpen] = useState(false);
 
+    const location = useLocation();
+
     useEffect(() => {
         // Guard 1: Wait until BranchContext has finished loading from localStorage.
         // selectedBranch is null during the async load — we must not act on that.
@@ -40,6 +43,10 @@ export function RootLayout({ children }: RootLayoutProps) {
         setIsBranchSelectorOpen(true);
 
     }, [isBranchHydrated, selectedBranch]);
+
+    useEffect(() => {
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    }, [location.pathname]);
 
     return (
         <div className="min-h-screen flex flex-col">

@@ -1,4 +1,5 @@
 import Counter from '../models/Counter';
+import OrderModel from '../modules/order/order.model';
 
 /**
  * Helper function to safely extract the current Date in PKT (Pakistan Time).
@@ -56,8 +57,20 @@ function formatOrderId(seq: number, branchPrefix: string): string {
 /**
  * Generates a unique, production-ready order ID with branch prefix.
  */
+async function buildOrderCode(branchPrefix: string, seq: number): Promise<string> {
+    return formatOrderId(seq, branchPrefix);
+}
+
 export async function generateUniqueOrderId(branchPrefix: string, branchId?: string): Promise<string> {
     const branchIdentifier = branchId || branchPrefix;
-    const seq = await getNextOrderSequence(branchIdentifier);
-    return formatOrderId(seq, branchPrefix);
+    let seq = await getNextOrderSequence(branchIdentifier);
+    let orderCode = await buildOrderCode(branchPrefix, seq);
+
+    // If the generated order code already exists, advance the sequence until unique.
+    while (await OrderModel.exists({ orderCode })) {
+        seq = await getNextOrderSequence(branchIdentifier);
+        orderCode = await buildOrderCode(branchPrefix, seq);
+    }
+
+    return orderCode;
 }

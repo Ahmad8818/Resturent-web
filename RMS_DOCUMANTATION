@@ -1,0 +1,2188 @@
+# Restaurant Management System - Enterprise Documentation
+
+## Executive Summary
+
+The Restaurant Management System (RMS) is a comprehensive digital solution comprising two distinct applications:
+
+1. **Client Application** (`client/`) - Public-facing customer portal for menu browsing, table bookings, and order placement
+2. **Admin Application** (`admin/`) - Internal staff operations portal with role-based access control and multi-branch management
+
+This documentation focuses exclusively on **client-side user interfaces, workflows, user interactions, and admin portal functionality** with detailed role-based access patterns.
+
+---
+
+## Part 1: Customer Client Application
+
+### 1.1 Overview
+
+The customer client is a React-based web application designed for guests and registered users to:
+- Discover restaurant branches and select preferred location
+- Browse menus, deals, and featured items
+- Make table reservations
+- Place orders (dine-in, takeaway, delivery)
+- Track order status in real-time
+- Manage user profile and order history
+
+
+**Technology Stack**
+- React 19 with TypeScript
+- Vite for build and development
+- React Router for client-side navigation
+- React Query for server state management and caching
+- TailwindCSS for responsive UI styling
+- Context API for global state (Auth, Branch, Cart)
+
+**User Types**
+- **Guest Users**: Unauthenticated visitors who can browse menus and place orders without account creation
+- **Registered Users**: Authenticated customers with order history, saved addresses, and profile management
+- **Returning Customers**: Identified through cookies/localStorage for personalized experience
+
+---
+
+### 1.2 Client Architecture and State Management
+
+#### Global State Providers
+
+**AuthContext** (`src/context/AuthContext.tsx`)
+- Manages user authentication state (login, signup, logout)
+- Persists JWT token in localStorage
+- Tracks current user profile (name, email, phone, delivery addresses)
+- Provides auth methods: `login()`, `signup()`, `logout()`, `updateProfile()`
+- Intercepts all authenticated requests with authorization headers
+
+**BranchContext** (`src/context/BranchContext.tsx`)
+- Loads list of active restaurant branches with metadata
+- Stores user's selected branch preference in localStorage
+- Fetches branch details: location, contact, operating hours, delivery zones
+- Uses geolocation API to suggest nearest branches
+- Provides branch switching capability
+- All subsequent menu/booking requests are scoped to selected branch
+
+**CartContext** (`src/context/CartContext.tsx`)
+- Manages shopping cart state across navigation
+- Stores cart items with quantities
+- Calculates subtotal, taxes, delivery fees
+- Provides add/remove/update item operations
+- Persists cart to localStorage for session recovery
+
+**Customer Context** (optional)
+- Tracks customer name, email, phone (for guest checkouts)
+- Manages delivery address selection or entry
+- Stores order preferences and dietary restrictions
+
+#### Service Layer
+
+**menu.service.ts** - Menu Data Retrieval
+- Fetches menu items filtered by branch and category
+- Supports search functionality across menu items
+- Retrieves featured/highlighted items
+- Loads deal/combo offerings
+- Applies price formatting and availability checks
+- Supports menu item detail views with images and descriptions
+
+**booking.service.ts** - Table Reservation Management
+- Queries available time slots for selected date, branch, and guest count
+- Retrieves available table types (2-seater, 4-seater, group table)
+- Validates booking request before submission
+- Handles booking confirmation and cancellation
+- Fetches user's booking history and upcoming reservations
+
+**order.service.ts** - Order Management
+- Submits order payloads (items, delivery address, payment method)
+- Supports multiple payment methods: Stripe card, Cash on Delivery, Bank transfer
+- Tracks order status: pending → confirmed → preparing → ready → delivered
+- Polls for real-time order status updates
+- Retrieves guest order status without authentication
+- Fetches user order history and order details
+
+**authentication.service.ts** - User Auth Operations
+- Handles user registration with email verification
+- Manages login/logout flows
+- Supports profile updates (name, phone, default address)
+- Handles password reset workflow
+
+#### Custom Hooks
+
+**useMenu()** - Query-based menu fetching
+```
+Returns: {
+  items: MenuItem[],
+  isLoading: boolean,
+  error: Error | null,
+  refetch: () => void
+}
+```
+
+**useBooking()** - Query-based booking availability
+```
+Returns: {
+  availableSlots: BookingSlot[],
+  tables: Table[],
+  isLoading: boolean,
+  createBooking: (bookingData) => Promise<Booking>
+}
+```
+
+**useOrder()** - Order state management
+```
+Returns: {
+  createOrder: (orderData) => Promise<Order>,
+  orderStatus: OrderStatus,
+  isSubmitting: boolean
+}
+```
+
+**useAuth()** - Authentication state
+```
+Returns: {
+  user: User | null,
+  isAuthenticated: boolean,
+  login: (email, password) => Promise<void>,
+  logout: () => void
+}
+```
+
+---
+
+### 1.3 Client-Side Page Details
+
+#### HomePage (`src/pages/HomePage.tsx`)
+
+**Purpose**: Landing page introducing restaurant and enabling branch selection
+
+**Key Components**:
+- Hero banner with restaurant branding
+- Featured dishes carousel (image + name + price)
+- Category navigation grid
+- Branch discovery with distance calculation
+- Quick action buttons (Order Now, Book Table, Browse Menu)
+
+**User Interactions**:
+1. User lands on homepage
+2. BranchContext automatically loads nearby branches based on geolocation
+3. User can view featured menu items without selecting branch
+4. Clicking "Order Now" or "Book Table" triggers branch selector modal
+5. Upon branch selection, user is directed to menu or booking page
+6. "Quick Order" CTA creates temporary cart for quick ordering
+
+**State Flow**:
+- BranchContext fetches all active branches
+- Featured items query pulls top-rated/promoted items
+- Cart context initialized with empty items array
+
+---
+
+#### MenuPage (`src/pages/MenuPage.tsx`)
+
+**Purpose**: Complete menu browsing and item selection interface
+
+**Key Components**:
+- Branch indicator and switch button (top-right)
+- Category sidebar (All, Appetizers, Mains, Desserts, Beverages, Deals)
+- Search bar with autocomplete
+- Menu grid showing items (image, name, price, rating, availability)
+- Item detail modal/drawer (images, description, price, add-ons, quantity selector)
+- Floating cart preview (item count + total price)
+- Filters panel (price range, dietary restrictions, ratings)
+
+**User Interactions**:
+1. User lands on MenuPage with previously selected branch
+2. By default, "All" category is displayed
+3. User can filter by category (click category button)
+4. User can search by item name (real-time search results)
+5. User clicks menu item to open detail modal
+6. In detail modal:
+   - View full description and images
+   - Select quantity
+   - Select add-ons/customizations (if available)
+   - View price breakdown
+   - Click "Add to Cart"
+7. Toast notification confirms item addition
+8. Floating cart shows updated total
+9. User continues browsing or clicks cart to proceed to checkout
+10. Ability to view suggested items (related products)
+
+**Technical Implementation**:
+- useMenu() hook fetches all items for branch
+- Category filtering done client-side (fast)
+- Search uses debounced API call for real-time suggestions
+- Item modal state managed in component-level useState
+- Add-to-cart triggers CartContext update
+- Price calculations include discounts and taxes
+
+**Deals Sub-Section**:
+- Separate tab/view for combo deals
+- Shows deal composition (what items included)
+- Deal price vs. individual item prices comparison
+- "Add Deal to Cart" button
+- Deal items cannot be modified (fixed composition)
+
+---
+
+#### DealsPage (`src/pages/DealsPage.tsx`)
+
+**Purpose**: Promotional deals and combo offers interface
+
+**Key Components**:
+- Deals carousel at top (featured/trending deals)
+- Grid of all active deals with images
+- Deal cards showing:
+  - Deal image
+  - Deal name and description
+  - Original price (strikethrough) + discounted price
+  - Discount percentage badge
+  - "View Deal" button
+- Deal detail modal showing:
+  - Full deal description
+  - Complete item breakdown
+  - Quantity selector
+  - Savings amount highlighted
+  - "Add Deal to Cart" button
+
+**User Interactions**:
+1. User navigates to Deals section
+2. Sees all available promotional deals for selected branch
+3. Clicks deal card to see details
+4. Reads full description and sees all included items
+5. Adds deal to cart (can adjust quantity)
+6. Returns to deals or proceeds to checkout
+
+**Availability Logic**:
+- Deals show availability status
+- Unavailable deals are grayed out with "Out of Stock" message
+- Deals respect menu item availability constraints
+- If a deal item becomes unavailable, deal status updates in real-time
+
+---
+
+#### BookingPage (`src/pages/BookingPage.tsx`)
+
+**Purpose**: Table reservation and availability management
+
+**Key Components**:
+- Branch selector (top)
+- Date picker (calendar widget)
+- Time picker (hour/minute dropdowns or slider)
+- Guest count selector (number input or increment/decrement buttons)
+- Table type selector (Small: 2-4, Medium: 4-6, Large: 6+)
+- Available tables display (visual table layout or list)
+- "Book Table" button
+- Booking confirmation modal
+
+**Booking Workflow**:
+
+1. **Date Selection**:
+   - User selects date from calendar
+   - Min date = today, Max date = 30 days ahead
+   - Calendar highlights available dates (with tables)
+
+2. **Time Selection**:
+   - User selects time (e.g., 7:00 PM)
+   - Time slots shown in 30-minute intervals
+   - Unavailable time slots disabled/grayed
+   - Shows estimated duration (typically 2 hours)
+
+3. **Guest Count**:
+   - User enters number of guests (1-20)
+   - System filters available tables based on capacity
+
+4. **Table Type**:
+   - System suggests table types that fit guest count
+   - User can select preferred table type
+   - Shows available tables of that type
+
+5. **Available Tables Display**:
+   - Visual grid of tables with occupancy status
+   - Available tables highlighted in green
+   - Occupied/reserved tables grayed out
+   - User selects desired table
+
+6. **Guest Information**:
+   - Name (required)
+   - Email (optional for confirmation)
+   - Phone (required)
+   - Special requests/notes (optional)
+   - Dietary restrictions checkbox
+
+7. **Booking Confirmation**:
+   - Review booking summary (date, time, table, guest count)
+   - Confirm booking
+   - Backend validation ensures no conflicts
+   - Success modal shows booking reference code
+   - Option to add to calendar or save booking reference
+
+**State Management**:
+- useBooking() hook manages available slots query
+- Component state tracks selected date, time, guest count
+- Form state for guest information
+- Loading state during booking submission
+
+**Error Handling**:
+- If table becomes unavailable mid-booking, show error and refresh available tables
+- If user tries to book past operating hours, show error message
+- Display user-friendly error messages for all failure scenarios
+
+---
+
+#### CheckoutPage (`src/pages/CheckoutPage.tsx`)
+
+**Purpose**: Order finalization and payment processing
+
+**Key Components**:
+- Order summary section
+  - Items list with quantities and prices
+  - Subtotal calculation
+  - Taxes (GST/VAT)
+  - Delivery fee (if applicable)
+  - Discount amount (if promo code applied)
+  - Final total
+- Delivery address section (for takeaway/delivery)
+- Order type selector (Dine-in, Takeaway, Delivery)
+- Payment method selector (Stripe, COD, Bank Transfer)
+- Promo code input field
+- Guest information form (for unregistered users)
+- Order notes field (special instructions)
+- "Place Order" button
+
+**Checkout Workflow**:
+
+1. **Order Review**:
+   - User reviews cart items
+   - Can edit quantities or remove items
+   - Updates recalculate automatically
+
+2. **Order Type Selection**:
+   - Dine-in: Shows branch address and table selection
+   - Takeaway: Shows branch pickup address and preferred pickup time
+   - Delivery: Shows delivery address field and delivery time window
+
+3. **Address Selection/Entry** (for Delivery/Takeaway):
+   - If authenticated user with saved addresses: select from list
+   - Or enter new address
+   - Map integration for address verification
+   - Address validation (postal code matching branch delivery zone)
+
+4. **Payment Method Selection**:
+   - Stripe (card payment): Secure payment processing
+   - COD (Cash on Delivery): Payment at pickup/delivery
+   - Bank Transfer: Shows bank details, order held until transfer confirmed
+
+5. **Guest Information** (if not authenticated):
+   - Name
+   - Email
+   - Phone number
+   - Save phone for tracking link
+
+6. **Promo Code Application**:
+   - User enters promo code
+   - System validates code (validity, usage limits, minimum order)
+   - Shows discount amount
+   - Updates final total
+
+7. **Order Notes**:
+   - Special cooking instructions
+   - Dietary notes
+   - Delivery instructions
+
+8. **Order Submission**:
+   - Click "Place Order"
+   - For Stripe: Opens payment modal
+   - Payment processing validation
+   - Order creation in backend
+   - Success page with order reference and tracking link
+
+**Payment Integration** (Stripe):
+- PCI-compliant card input element
+- One-time or saved card payment
+- Error handling for failed payments
+- Automatic retry logic
+- Receipt generation
+
+---
+
+#### OrderTrackingPage (`src/pages/OrderTrackingPage.tsx`)
+
+**Purpose**: Real-time order status monitoring
+
+**Key Components**:
+- Order reference/ID input (for guest tracking without login)
+- Status timeline (visual stepper)
+  - Order Confirmed
+  - Preparing
+  - Ready
+  - Out for Delivery (if applicable)
+  - Delivered/Complete
+- Current status indicator with timestamp
+- Estimated completion time countdown
+- Order details panel
+  - Items ordered
+  - Order total
+  - Delivery address (if applicable)
+  - Order notes
+- Customer service contact button
+- Reorder button
+- Print receipt option
+
+**Guest Tracking**:
+- User enters order reference number (provided at checkout)
+- System retrieves order without authentication
+- Shows order status and timeline
+- Updates in real-time (polls backend every 10-15 seconds)
+- Shows estimated delivery time
+
+**Authenticated User Tracking**:
+- Auto-loads user's recent orders
+- Shows all orders with status
+- Click order to see detailed tracking
+- One-click reorder functionality
+
+**Real-Time Updates**:
+- WebSocket connection for live status updates
+- Push notifications for major status changes (confirmed, ready, delivered)
+- Automatic page refresh if order completes while viewing
+
+---
+
+#### UserProfilePage (`src/pages/UserProfilePage.tsx`)
+
+**Purpose**: Authenticated user account and preference management
+
+**Key Components**:
+- User information section
+  - Name, email, phone (editable)
+  - Profile picture upload
+  - Email verification status
+- Delivery addresses management
+  - List of saved addresses
+  - Add new address (form with map integration)
+  - Edit/delete existing addresses
+  - Set default delivery address
+  - Address labels (Home, Office, Other)
+- Order history
+  - List of past orders (paginated)
+  - Filter by status, date range, order type
+  - Click order to view details
+  - Reorder from past order
+- Account settings
+  - Password change
+  - Notification preferences (email, SMS, push)
+  - Language preference
+  - Privacy settings
+- My Bookings section
+  - Upcoming table reservations
+  - Past bookings
+  - Cancel booking option
+  - Modify booking option (if allowed)
+- Reviews and ratings
+  - Write reviews for completed orders
+  - Rate menu items
+  - View user's review history
+
+**User Interactions**:
+1. User navigates to profile
+2. Can edit personal information and save changes
+3. Can add/edit/delete delivery addresses
+4. Can change password
+5. Can view order and booking history
+6. Can rate and review completed orders
+7. Can manage notification preferences
+
+---
+
+#### AboutPage / BranchDetailsPage (`src/pages/AboutPage.tsx` or `/pages/BranchDetailsPage.tsx`)
+
+**Purpose**: Branch information and establishment details
+
+**Key Components**:
+- Branch header with name and rating
+- Branch location with map (Google Maps integration)
+- Operating hours (full week schedule)
+- Contact information
+  - Phone number (clickable for calls)
+  - Email address
+  - Physical address
+- Branch specialties and cuisine types
+- About the branch description
+- Featured image carousel
+- User reviews section
+  - Review list with ratings
+  - Average rating display
+  - Filter reviews by rating
+- Similar branches nearby (branch finder)
+- Delivery zone information
+- Pricing tier or average order value
+
+**Interactive Elements**:
+- Call button (tel: link)
+- Direction button (Google Maps integration)
+- Share branch button (social media)
+- Favorite/bookmark branch
+
+---
+
+#### SearchResultsPage (`src/pages/SearchResultsPage.tsx`)
+
+**Purpose**: Search results across menu items and branches
+
+**Key Components**:
+- Search bar (pre-filled with search term)
+- Filter options (Item type, Branch, Price range)
+- Results displayed in tabs
+  - Menu Items tab
+  - Branches tab
+  - Deals tab
+- Search result cards showing:
+  - Item/Branch image
+  - Name and rating
+  - Price or distance
+  - "View Details" or "Add to Cart" button
+
+**Search Functionality**:
+- Autocomplete suggestions as user types
+- Recent searches displayed below search bar
+- Search history in localStorage
+- Search term highlighting in results
+- No results message with suggestions
+
+---
+
+#### CategoriesPage (`src/pages/CategoriesPage.tsx`)
+
+**Purpose**: Browse menu items by category
+
+**Key Components**:
+- Category list (Appetizers, Mains, Desserts, Beverages, etc.)
+- Subcategory navigation (if applicable)
+- Items grid for selected category
+- Sorting options (by price, rating, newest, popularity)
+- View toggle (grid vs. list view)
+
+**User Interactions**:
+1. User selects category
+2. All items in category load
+3. User can sort or filter
+4. Click item to add to cart or view details
+
+---
+
+#### PromotionsPage (`src/pages/PromotionsPage.tsx`)
+
+**Purpose**: Display current promotions and special offers
+
+**Key Components**:
+- Active promotions banner
+- Promo code display and copy-to-clipboard
+- Promotion details (terms, validity, conditions)
+- Promotion redemption instructions
+- Applicable items list
+- Countdown timer for limited-time offers
+
+---
+
+### 1.4 Core UI Components
+
+**BranchSelector** (`src/components/BranchSelector/BranchSelector.tsx`)
+- Modal for selecting restaurant branch
+- Shows branches with distance (uses geolocation)
+- Displays branch hours, rating, delivery status
+- Search/filter for branch by name or area
+- Auto-selects nearest branch on first visit
+- Integrates with BranchContext
+
+**MenuItemCard** (`src/components/MenuItemCard.tsx`)
+- Displays single menu item
+- Shows image, name, price, rating
+- Quick "Add to Cart" button
+- Dietary badges (Vegan, Gluten-free, Spicy, etc.)
+- Availability indicator
+
+**CartSummary** (`src/components/CartSummary.tsx`)
+- Floating/sidebar cart preview
+- Item count
+- Subtotal and total
+- "Proceed to Checkout" button
+- "Continue Shopping" option
+
+**Header/Navbar** (`src/layouts/Header.tsx`)
+- Logo with home link
+- Branch selector button
+- Search bar
+- User menu (login/profile/logout)
+- Cart icon with item badge
+- Notification bell (for authenticated users)
+
+**Footer** (`src/layouts/Footer.tsx`)
+- Quick links to main pages
+- Social media links
+- Contact information
+- Operating hours
+- Restaurant info and policies
+
+**OrderStatusTimeline** (`src/components/OrderStatusTimeline.tsx`)
+- Visual stepper showing order progress
+- Timestamps for each status
+- Estimated time to completion
+- Status-specific icons/colors
+
+**PaymentForm** (`src/components/PaymentForm.tsx`)
+- Stripe card input element (secure, PCI-compliant)
+- Billing address fields
+- Payment error/success messages
+- Loading state during processing
+
+**AddressForm** (`src/components/AddressForm.tsx`)
+- Address input fields with autocomplete
+- Address label selection
+- Google Maps integration for verification
+- Save address checkbox
+
+**ReviewForm** (`src/components/ReviewForm.tsx`)
+- Star rating selector (1-5 stars)
+- Review text area
+- Submit button
+- Validation for minimum characters
+
+---
+
+### 1.5 Client-Side Workflows
+
+#### Complete Guest Order Workflow
+
+1. **Browse**: Guest lands on homepage → sees featured items
+2. **Select Branch**: Clicks "Order Now" → BranchSelector modal opens → selects branch
+3. **Browse Menu**: Navigated to MenuPage → searches/browses items
+4. **Add Items**: Clicks item → detail modal → selects quantity → adds to cart
+5. **Review Cart**: Floating cart shows items and total
+6. **Checkout**: Clicks "Proceed to Checkout" → CheckoutPage
+7. **Enter Info**: Enters guest name, email, phone, delivery address
+8. **Select Payment**: Chooses payment method (Stripe/COD/Bank)
+9. **Add Promo**: Applies promo code if available
+10. **Place Order**: Clicks "Place Order" → payment processed (if Stripe)
+11. **Confirmation**: Shows order reference → redirects to tracking page
+12. **Track**: Guest enters order ref on tracking page → sees real-time status updates
+
+#### Complete Authenticated User Booking Workflow
+
+1. **Browse**: User logs in → lands on homepage
+2. **Navigate**: Clicks "Book Table" → BookingPage loads
+3. **Select Date/Time**: Picks desired date and time
+4. **Guest Count**: Enters number of guests
+5. **Choose Table**: Selects available table from visualization
+6. **Enter Details**: Confirms name, phone, special requests
+7. **Confirm**: Reviews booking summary → confirms
+8. **Success**: Shows booking reference and calendar option
+9. **View Booking**: User can see booking in MyBookings section in profile
+10. **Modify**: Can modify or cancel booking up to cancellation deadline
+
+#### Promo Code Application Workflow
+
+1. User on CheckoutPage
+2. Clicks "Have a promo code?"
+3. Enters code in text field
+4. System validates code (real-time)
+5. If valid: shows discount amount, updates order total
+6. If invalid: shows error message
+7. User continues or removes code
+
+#### Login/Signup Flow
+
+1. User clicks "Login" in header
+2. Modal opens with login form (email + password)
+3. If user has account: logs in → redirected to previous page
+4. If no account: clicks "Sign Up" → signup form opens
+5. Signup form: email, password, confirm password, name, phone
+6. System sends verification email
+7. User verifies email → account activated → auto-login
+8. Redirected to user profile or homepage
+
+---
+
+## Part 2: Admin Portal Application
+
+### 2.1 Admin Portal Overview
+
+The Admin Portal (`admin/`) is a comprehensive staff management interface with strict role-based access control. Each staff member has specific permissions tied to their role, determining which operations and data they can access.
+
+**Admin Portal Components**:
+- Authentication and authorization layer
+- Dashboard with role-specific widgets
+- Multi-module management interfaces (Orders, Bookings, Menu, Staff, Branch, etc.)
+- Role and permission management system
+- Real-time notifications and alerts
+- Audit logs and activity tracking
+
+**Technology Stack** (Same as Client):
+- React 19 with TypeScript
+- Vite for build and development
+- React Router for navigation
+- React Query for data fetching
+- TailwindCSS for styling
+- Context API for global state
+
+---
+
+### 2.2 Role-Based Access Control (RBAC) System
+
+#### Role Definitions and Permissions
+
+**1. Super Admin**
+- **Scope**: Entire system, all restaurants
+- **Primary Responsibilities**:
+  - Platform configuration and management
+  - Restaurant account creation and activation
+  - Global settings and feature toggles
+  - Billing and subscription management
+  - Support and issue escalation
+  - System performance monitoring
+
+- **Accessible Pages**:
+  - Dashboard (system-wide metrics)
+  - Restaurant Management (CRUD, activation, plan management)
+  - Staff Management (all staff across restaurants)
+  - Reports (system-wide analytics)
+  - Settings and Configuration
+  - Audit logs (entire platform)
+
+- **Permissions**:
+  ✓ Create/Edit/Delete restaurants
+  ✓ View all restaurant data
+  ✓ Manage all staff accounts
+  ✓ View system analytics
+  ✓ Configure system settings
+  ✓ View audit logs
+  ✗ Cannot manage kitchen operations (not relevant at this level)
+
+---
+
+**2. Restaurant Admin**
+- **Scope**: Entire restaurant (all branches)
+- **Primary Responsibilities**:
+  - Restaurant settings and configuration
+  - Multi-branch oversight
+  - Staff management for entire restaurant
+  - Financial reports and analytics
+  - Menu management across branches
+  - Promotion and deal creation
+  - Customer communication
+
+- **Accessible Pages**:
+  - Dashboard (restaurant metrics)
+  - Branches Management (view all, analytics per branch)
+  - Staff Management (create, edit, assign roles)
+  - Menu Management (add items, categories, deals)
+  - Orders Overview (filter by branch/date/status)
+  - Bookings Overview (across all branches)
+  - Reports and Analytics (revenue, popular items, customer stats)
+  - Customer Reviews Management
+  - Settings (restaurant branding, hours, policies)
+  - Audit logs (restaurant-wide)
+
+- **Permissions**:
+  ✓ View all branch data
+  ✓ Create/Edit/Delete staff (except other admins)
+  ✓ Create/Edit menu items and categories
+  ✓ Create/Edit promotions and deals
+  ✓ View all orders and bookings
+  ✓ Generate reports
+  ✓ Edit restaurant settings
+  ✓ Assign roles to staff
+  ✓ View restaurant-wide audit logs
+  ✗ Cannot create other Restaurant Admins
+  ✗ Cannot delete restaurant
+  ✗ Cannot access kitchen workflow (belongs to Branch Manager)
+
+---
+
+**3. Branch Manager**
+- **Scope**: Single assigned branch
+- **Primary Responsibilities**:
+  - Day-to-day branch operations
+  - Staff shift scheduling and management
+  - Branch-level orders and bookings oversight
+  - Branch reporting and performance tracking
+  - Customer communication for branch
+  - Inventory management for branch
+  - Branch settings and profile updates
+
+- **Accessible Pages**:
+  - Dashboard (branch metrics only)
+  - Orders Management (only own branch)
+  - Bookings Management (only own branch)
+  - Staff Scheduling (create shifts, assign staff to shifts)
+  - Table Management (set availability, manage tables)
+  - Inventory Management (stock levels, reorder)
+  - Branch Settings (hours, delivery zones, table count)
+  - Reports (branch-specific analytics)
+  - Customer Reviews (branch-specific)
+
+- **Permissions**:
+  ✓ View orders for own branch only
+  ✓ Update order status
+  ✓ View bookings for own branch
+  ✓ Create and manage staff shifts
+  ✓ Assign staff to shifts
+  ✓ View inventory levels
+  ✓ Update inventory
+  ✓ View branch performance metrics
+  ✓ Edit branch settings (hours, description, contact)
+  ✓ Generate branch reports
+  ✗ Cannot create or delete menu items
+  ✗ Cannot access other branches
+  ✗ Cannot manage staff (create/delete/edit, belongs to admin)
+  ✗ Cannot create promotions or deals
+
+---
+
+**4. Kitchen Manager / Chef**
+- **Scope**: Kitchen operations for assigned branch(es)
+- **Primary Responsibilities**:
+  - Order preparation and kitchen workflow
+  - Kitchen inventory management
+  - Food quality control
+  - Kitchen staff coordination
+  - Preparation time estimation
+  - Recipe/dish preparation instructions
+
+- **Accessible Pages**:
+  - Kitchen Dashboard (incoming orders for own branch)
+  - Orders (kitchen view - items to prepare, not full order details)
+  - Kitchen Inventory (stock for cooking)
+  - Staff Schedule (kitchen staff only)
+  - Recipe/Prep Instructions (reference materials)
+
+- **Permissions**:
+  ✓ View incoming orders for assigned branch
+  ✓ Update order status (preparing → ready)
+  ✓ Mark items as prepared
+  ✓ View kitchen inventory levels
+  ✓ Request inventory restock
+  ✓ View assigned kitchen staff schedule
+  ✗ Cannot view customer details or order pricing
+  ✗ Cannot modify order items or prices
+  ✗ Cannot access bookings or branch management
+  ✗ Cannot view financial reports
+  ✗ Cannot access other branches
+
+---
+
+**5. Waiter / Server**
+- **Scope**: Front-of-house operations for assigned branch
+- **Primary Responsibilities**:
+  - Dine-in order taking and modifications
+  - Table management and seating
+  - Customer service interaction
+  - Order status communication
+  - Payment collection
+
+- **Accessible Pages**:
+  - Orders Dashboard (dine-in orders for own branch)
+  - Table Management (seating, table assignment)
+  - Orders (create, modify dine-in orders)
+  - Bookings (view upcoming reservations)
+  - Bill/Payment (print bill, process payment)
+
+- **Permissions**:
+  ✓ View dine-in orders for own branch
+  ✓ Create new dine-in orders
+  ✓ Modify dine-in order items (before kitchen receives)
+  ✓ View available tables and book tables
+  ✓ Mark table as ready/assigned
+  ✓ Generate and print bills
+  ✓ Add tips to orders
+  ✗ Cannot create online/delivery orders
+  ✗ Cannot process refunds
+  ✗ Cannot access financial reports
+  ✗ Cannot modify prices or apply discounts (except manager approval)
+
+---
+
+**6. Delivery Agent / Driver**
+- **Scope**: Delivery operations for assigned branch(es)
+- **Primary Responsibilities**:
+  - Delivery order assignment and pickup
+  - Real-time GPS tracking and location updates
+  - Delivery confirmation and proof-of-delivery
+  - Customer communication during delivery
+  - Delivery route optimization
+
+- **Accessible Pages**:
+  - Delivery Dashboard (pending deliveries for assigned zones)
+  - My Deliveries (current and completed deliveries)
+  - Map View (GPS tracking, route planning)
+  - Delivery Details (customer contact, delivery address, order items)
+
+- **Permissions**:
+  ✓ View assigned delivery orders
+  ✓ Update delivery status (picked up → en route → delivered)
+  ✓ View customer address and contact
+  ✓ View order items (to verify package contents)
+  ✓ Submit proof-of-delivery (photo, signature)
+  ✓ View GPS location and route
+  ✗ Cannot access kitchen operations
+  ✗ Cannot modify orders
+  ✗ Cannot process payments
+  ✗ Cannot access dine-in tables
+  ✗ Cannot view order pricing or financial data
+
+---
+
+**7. Staff / Receptionist**
+- **Scope**: Administrative tasks for assigned branch
+- **Primary Responsibilities**:
+  - Customer inquiries and support
+  - Phone orders entry
+  - Booking management and confirmation
+  - Data entry and basic admin tasks
+  - Attendance tracking
+
+- **Accessible Pages**:
+  - Dashboard (branch overview only)
+  - Orders (view and filter, limited edit)
+  - Bookings (create, modify, confirm bookings)
+  - Customers (search and view customer data)
+  - Attendance (mark attendance, view schedule)
+
+- **Permissions**:
+  ✓ View orders for own branch
+  ✓ Create orders from phone calls
+  ✓ Create and confirm bookings
+  ✓ View customer information
+  ✓ Mark attendance
+  ✓ Update customer contact information
+  ✗ Cannot modify kitchen operations
+  ✗ Cannot process payments or refunds
+  ✗ Cannot access financial reports
+  ✗ Cannot manage staff or roles
+
+---
+
+### 2.3 Admin Portal Pages and Workflows
+
+#### Dashboard
+
+**Super Admin Dashboard** (`/admin/dashboard`)
+- **System Metrics**:
+  - Total active restaurants
+  - Total users (customers)
+  - Total orders (all restaurants)
+  - Revenue by period (chart)
+  - Order trend (line chart)
+  - Popular restaurants (top 10)
+  - System health status
+
+- **Quick Actions**:
+  - Create new restaurant
+  - View pending approvals
+  - System alerts and warnings
+  - Recent support tickets
+
+- **Widgets**:
+  - Active restaurants list (with subscription status)
+  - Recent system issues or downtime
+  - Top performing restaurants
+  - Latest customer reviews across all restaurants
+
+---
+
+**Restaurant Admin Dashboard** (`/admin/dashboard`)
+- **Restaurant Metrics**:
+  - Total revenue (today, this week, this month)
+  - Total orders (count and status breakdown)
+  - Total bookings (count and upcoming)
+  - Average order value
+  - Customer satisfaction score (from reviews)
+  - Most popular menu items
+  - Branch-wise performance comparison (tiles/cards)
+
+- **Charts and Visualizations**:
+  - Revenue trend (line chart, selectable period)
+  - Orders by hour (bar chart)
+  - Orders by order type (pie chart: dine-in, takeaway, delivery)
+  - Orders by payment method (pie chart)
+  - Customer growth trend (line chart)
+  - Top 10 menu items (bar chart)
+
+- **Quick Actions**:
+  - View pending orders
+  - Create new promo code
+  - Create new menu item
+  - View staff schedule
+  - Access reports
+
+- **Alerts Section**:
+  - Low inventory items
+  - Staff members absent today
+  - Pending bookings awaiting confirmation
+  - Failed payment orders
+
+---
+
+**Branch Manager Dashboard** (`/admin/dashboard`)
+- **Branch-Specific Metrics**:
+  - Today's orders (count, status breakdown)
+  - Today's bookings (count, upcoming)
+  - Today's revenue
+  - Staff working today (count, status)
+  - Table occupancy (currently occupied tables)
+  - Current inventory levels (low stock alerts)
+
+- **Real-Time Widgets**:
+  - Active orders (last 2-3 hours)
+  - Pending orders (not yet in kitchen)
+  - Upcoming bookings (next 4 hours)
+  - Today's staff attendance
+
+- **Quick Actions**:
+  - Create shift
+  - Mark staff attendance
+  - View table layout
+  - Create emergency announcement
+
+---
+
+**Chef/Kitchen Manager Dashboard** (`/admin/dashboard`)
+- **Kitchen Status**:
+  - Incoming orders queue (to-do list)
+  - Currently preparing items
+  - Ready for pickup orders
+  - Average preparation time (realtime)
+  - Kitchen inventory levels (cooking items)
+
+- **Real-Time Order Queue**:
+  - Item name and quantity
+  - Special instructions/notes
+  - Time since order received
+  - Estimated time to prepare
+  - Color-coded urgency (red: urgent, yellow: normal, green: less urgent)
+
+- **Kitchen Alerts**:
+  - Out of stock items
+  - VIP or special orders
+  - Slow order processing warning
+  - Equipment issues or notes
+
+---
+
+**Waiter/Server Dashboard** (`/admin/dashboard`)
+- **Active Service**:
+  - Tables status (occupied, available, reserved)
+  - Current orders being served
+  - Pending orders (waiting for kitchen)
+  - Customers waiting for tables
+  - Bill pending (customers ready to pay)
+
+- **Quick Actions**:
+  - Create new order
+  - Call kitchen (urgent)
+  - Request manager assistance
+  - Add to bill
+
+---
+
+#### Orders Management
+
+**Orders List Page** (`/admin/orders`)
+
+- **Filters**:
+  - Date range (today, this week, this month, custom)
+  - Order status (pending, confirmed, preparing, ready, delivered, cancelled)
+  - Order type (dine-in, takeaway, delivery)
+  - Payment status (pending, paid, failed, refunded)
+  - Branch (for admins, single-branch for managers)
+  - Customer name or phone search
+
+- **Table Columns** (sortable):
+  - Order ID
+  - Customer Name
+  - Order Type
+  - Items (count)
+  - Order Total
+  - Payment Method
+  - Status
+  - Branch (for admins)
+  - Timestamp
+  - Actions (View, Edit, Print, Refund, Cancel)
+
+- **Bulk Actions**:
+  - Select multiple orders
+  - Bulk status update (mark as ready, cancel, etc.)
+  - Bulk print (receipts)
+
+- **Export**:
+  - Export as CSV/PDF
+  - Date range selection
+  - Filter preservation in export
+
+---
+
+**Order Detail Page** (`/admin/orders/:orderId`)
+
+**Order Information Section**:
+- Order ID and reference number
+- Order date and time
+- Branch location
+- Order status timeline (visual)
+- Current status and estimated completion time
+
+**Customer Information Section**:
+- Customer name
+- Phone number (clickable for call)
+- Email
+- Delivery address (if delivery order)
+- Special instructions or notes
+
+**Order Items Section**:
+- Item list with:
+  - Item name
+  - Quantity
+  - Unit price
+  - Total price
+  - Special customizations
+  - Preparation notes
+
+**Order Summary Section**:
+- Subtotal
+- Taxes (GST/VAT)
+- Delivery fee
+- Discount amount (if any)
+- Final total
+- Payment method
+- Payment status
+
+**Order Actions**:
+- Update order status (status dropdown)
+- Refund order (if paid)
+- Cancel order (if not prepared)
+- Print bill/receipt
+- Send SMS to customer
+- Add manual discount (manager only)
+- Modify items (before kitchen, waiter only)
+
+**Kitchen View** (for kitchen staff):
+- Only shows items to prepare
+- Hides pricing and customer details
+- Shows preparation time estimate
+- Mark item as prepared (checkbox)
+- Special instructions highlighted
+
+**Timeline Section**:
+- Order received: timestamp
+- Order confirmed: timestamp
+- Preparing started: timestamp
+- Ready for pickup: timestamp
+- Delivered/Picked up: timestamp
+- Cancelled (if applicable): timestamp with reason
+
+---
+
+**Kitchen Order Queue** (`/admin/orders/kitchen-queue`)
+
+**Visual Layout**:
+- Three columns or swimlanes:
+  - **To Do**: Orders not yet started
+  - **In Progress**: Currently being prepared
+  - **Ready**: Completed, waiting for pickup/delivery
+
+**Order Cards** (in each swimlane):
+- Order reference ID (large, prominently displayed)
+- Items list with quantities
+- Special instructions (in red box if any)
+- Time received (countdown timer showing how long ago)
+- Estimated time to prepare (timer)
+- Color coding by urgency/age
+
+**Interactions**:
+- Drag order card to next swimlane (progress)
+- Click card to see full details
+- Mark order as ready
+- Print order ticket
+- Call manager (SOS button)
+
+**Filters**:
+- Show only dine-in orders
+- Show only takeaway/delivery
+- Filter by table number (dine-in)
+- Filter by preparation time (to highlight slow items)
+
+---
+
+#### Bookings Management
+
+**Bookings List Page** (`/admin/bookings`)
+
+- **Filters**:
+  - Date (today, tomorrow, next week, custom date range)
+  - Status (pending, confirmed, completed, cancelled, no-show)
+  - Table type (2-seater, 4-seater, group, etc.)
+  - Guest count (range)
+  - Branch (for admins)
+  - Customer name search
+
+- **Table Columns**:
+  - Booking ID
+  - Customer Name
+  - Phone Number
+  - Guest Count
+  - Table Type/Number
+  - Date and Time
+  - Duration
+  - Status
+  - Branch (for admins)
+  - Actions (View, Edit, Cancel, Confirm)
+
+- **Calendar View** (alternative to table):
+  - Calendar grid showing dates
+  - Click date to see bookings for that day
+  - Color-coded by status
+  - Time slots visualization
+  - Drag-to-reschedule capability (if enabled)
+
+---
+
+**Booking Detail Page** (`/admin/bookings/:bookingId`)
+
+**Booking Information**:
+- Booking ID and reference
+- Booking date and time
+- Duration (check-in to check-out)
+- Table assigned (if confirmed)
+- Status
+
+**Guest Information**:
+- Guest name
+- Phone number
+- Email
+- Number of guests
+- Special requests
+
+**Table Information**:
+- Table number (if assigned)
+- Table capacity
+- Table type
+- Table location (section)
+- Availability history for that table
+
+**Booking Actions**:
+- Confirm booking (if pending)
+- Modify booking (date, time, guest count)
+- Assign table (if not assigned)
+- Send confirmation SMS/email
+- Cancel booking with reason
+- Mark as no-show (if past time)
+- Mark as completed (check-out)
+- Add note
+- Print confirmation
+
+**Timeline**:
+- Booking created: timestamp
+- Confirmation sent: timestamp
+- Confirmed by customer: timestamp
+- Check-in: timestamp
+- Check-out: timestamp
+- Any modifications: timestamp with details
+
+---
+
+**Table Management View** (`/admin/bookings/tables`)
+
+**Visual Table Layout**:
+- Floor plan showing all tables for branch
+- Color-coded table status:
+  - Green: available
+  - Red: occupied/reserved
+  - Yellow: about to arrive (next 30 min)
+  - Gray: maintenance/unavailable
+
+**Table Cards** (on hover):
+- Table number and capacity
+- Current status
+- Current booking duration (if occupied)
+- Upcoming booking (if reserved)
+- Actions menu: assign, release, maintenance
+
+**Table Management**:
+- Drag-and-drop to reassign guests
+- Right-click for context menu
+- Mark table as dirty (needs cleaning)
+- Mark table as unavailable (maintenance)
+- Merge tables (for group bookings)
+
+**Shift-Based Availability**:
+- Set available tables per shift
+- Define table capacity variations
+- Holiday closures and special hours
+
+---
+
+#### Menu Management
+
+**Menu Items List** (`/admin/menu/items`)
+
+- **Filters**:
+  - Category
+  - Availability status (available, unavailable, discontinued)
+  - Price range
+  - Dietary tags (vegan, gluten-free, spicy)
+  - Search by name or description
+
+- **Table Columns**:
+  - Item image (thumbnail)
+  - Item name
+  - Category
+  - Price
+  - Cost (for profit margin calc)
+  - Availability
+  - Dietary tags
+  - Rating (customer reviews)
+  - Actions (Edit, Delete, Bulk Upload)
+
+- **Bulk Actions**:
+  - Select multiple items
+  - Bulk update price
+  - Bulk change availability
+  - Bulk add category
+  - Bulk delete
+  - Export as CSV
+
+---
+
+**Add/Edit Menu Item Form** (`/admin/menu/items/new` or `/:itemId/edit`)
+
+**Item Information**:
+- Item name (required)
+- Description (rich text editor)
+- Category (dropdown with add new option)
+- Subcategory (optional)
+- Item image upload (drag-drop or file picker)
+- Additional images (gallery)
+
+**Pricing**:
+- Price (display price to customers)
+- Cost (for profit margin calculation)
+- Margin percentage (auto-calculated)
+- Bulk size pricing (if applicable)
+
+**Availability**:
+- Available checkbox
+- Out of stock reason (if unavailable)
+- Seasonal item checkbox
+- Availability date range (for seasonal items)
+
+**Dietary and Tags**:
+- Vegan checkbox
+- Gluten-free checkbox
+- Spicy checkbox
+- Contains allergens checkboxes (nuts, dairy, egg, shellfish, etc.)
+- Custom tags
+
+**Customizations**:
+- Add customization options (add-ons)
+- Customization name and price
+- Required or optional toggle
+
+**Preparation Details**:
+- Estimated preparation time (in minutes)
+- Special cooking instructions
+- Equipment needed
+- Chef notes
+
+**SEO/Visibility**:
+- Search keywords
+- Display order (priority)
+- Featured item checkbox
+- Show on app homepage
+
+**Save and Publish**:
+- Save draft
+- Publish immediately
+- Schedule publish (date/time)
+- Preview before publishing
+
+---
+
+**Categories Management** (`/admin/menu/categories`)
+
+**Categories List**:
+- Category name
+- Item count in category
+- Category order/priority
+- Active toggle
+- Actions (Edit, Delete)
+
+**Add/Edit Category**:
+- Category name
+- Description
+- Category image
+- Display order
+- Parent category (for subcategories)
+- Active/Inactive toggle
+
+---
+
+**Deals and Combos** (`/admin/menu/deals`)
+
+**Deals List**:
+- Deal name and image
+- Deal price (discounted)
+- Original price (sum of items)
+- Savings amount
+- Status (active, inactive, scheduled)
+- Validity period
+- Actions (Edit, Delete, Deactivate)
+
+**Create/Edit Deal**:
+- Deal name
+- Deal description
+- Deal image
+- Add items to deal (select from menu items, add quantities)
+- Original price calculation (auto)
+- Deal price (manual entry or percentage discount)
+- Savings display
+- Deal validity (start and end date/time)
+- Applicable branches (select which branches)
+- Special conditions or terms
+- Published status
+
+---
+
+#### Staff Management
+
+**Staff List** (`/admin/staff`)
+
+**Filters**:
+- Status (active, inactive, on-leave)
+- Role (Admin, Manager, Chef, Waiter, Delivery, etc.)
+- Branch (for admins and managers)
+- Search by name, email, phone
+
+**Table Columns**:
+- Staff photo (small)
+- Name
+- Role
+- Contact (phone, email)
+- Status
+- Branch(es) assigned
+- Attendance rate (% of shifts worked)
+- Last login
+- Actions (Edit, View Details, Deactivate, Delete)
+
+---
+
+**Staff Detail/Edit Page** (`/admin/staff/:staffId`)
+
+**Personal Information**:
+- Full name
+- Email
+- Phone number
+- Date of birth
+- Address
+- ID/Passport number
+- Photo upload
+
+**Employment Information**:
+- Employee ID
+- Role (dropdown, only roles they can assign)
+- Branch assignment (single or multiple branches)
+- Position/Title
+- Employment date (hire date)
+- Status (active, inactive, on-leave)
+- Salary information (if visible to admin)
+
+**Access and Permissions**:
+- Role-based permissions (read-only display)
+- Special permissions granted (manager-level overrides)
+- Branches with access
+- Shift type (full-time, part-time)
+
+**System Access**:
+- Login email
+- Last login timestamp
+- Reset password button
+- Account activation status
+- 2FA enabled toggle
+
+**Shift Schedule**:
+- Assigned shifts (calendar or list)
+- Regular shift pattern
+- Days off
+- Vacation/leave periods
+
+**Actions**:
+- Save changes
+- Deactivate/Activate account
+- Reset password
+- Send welcome email
+- Delete staff member
+
+---
+
+**Shift Management** (`/admin/staff/shifts`)
+
+**Shift Calendar/List**:
+- Date picker
+- Shift view (by date or by staff member)
+- Shift cards showing:
+  - Shift date and time
+  - Staff assigned
+  - Shift type (morning, evening, night)
+  - Occupancy (slots filled vs. total)
+
+**Create Shift**:
+- Date and time
+- Duration (hours)
+- Shift type/name
+- Roles needed (positions to fill)
+- Number of slots per role
+- Branch
+- Special notes
+
+**Assign Staff to Shift**:
+- Select staff from list
+- Drag-drop to assign
+- Auto-suggest based on availability and role
+- Confirm assignment
+
+**Shift Modifications**:
+- Edit shift details
+- Add/remove slots
+- Swap staff members
+- Cancel shift
+- Mark attendance
+
+**Attendance Tracking**:
+- Check-in/check-out times
+- Attendance status (present, absent, late, early-leave)
+- Notes on absences
+- Attendance report (by staff or by date)
+
+---
+
+#### Branch Management
+
+**Branches List** (`/admin/branches`)
+
+**Filters**:
+- Status (active, inactive, opening soon)
+- Search by branch name or area
+
+**Table Columns**:
+- Branch name
+- Location
+- Manager (assigned manager)
+- Active tables count
+- Average daily orders
+- Revenue today
+- Status
+- Actions (View, Edit, Analytics, Settings)
+
+---
+
+**Branch Detail/Edit Page** (`/admin/branches/:branchId`)
+
+**Branch Information**:
+- Branch name
+- Address (full address, coordinates from map)
+- Phone number
+- Email
+- Cuisine types served
+- Description/about
+- Branch photo/banner
+
+**Operating Details**:
+- Operating hours (by day of week)
+- Holidays/closed dates
+- Reservation system enabled toggle
+- Dine-in capacity (number of tables)
+- Delivery zones (geographic areas)
+- Delivery fee
+- Minimum order for delivery
+
+**Table Configuration**:
+- Table count (total available)
+- Table types and layout (2-seater, 4-seater, 6-seater, etc.)
+- Average seat count
+- Table management system enabled
+
+**Branch Settings**:
+- Branch branding (logo, colors)
+- Default tax rate
+- Service charge %
+- Packaging/delivery charges
+- Table reservation deposit (if any)
+- Booking cancellation policy
+
+**Staff**:
+- Manager assigned
+- Chef(s) assigned
+- Waiter staff count
+- Delivery drivers count
+
+**Menu**:
+- Menu items available at this branch (multi-select)
+- Default menu (for new items)
+- Branch-specific pricing adjustments
+- Hidden items (items not available at this branch)
+
+**Availability**:
+- Set specific availability for orders/bookings
+- Blackout dates
+- Holidays
+
+**Branch Performance** (Dashboard):
+- Daily revenue trend
+- Order count trend
+- Customer satisfaction (reviews)
+- Popular items at this branch
+- Staff performance
+
+---
+
+#### Reports and Analytics
+
+**Sales Report** (`/admin/reports/sales`)
+
+**Filters**:
+- Date range (today, this week, this month, this year, custom)
+- Branch (for admins)
+- Order type (dine-in, takeaway, delivery)
+- Payment method
+
+**Metrics Displayed**:
+- Total revenue (cash and card)
+- Average order value
+- Order count
+- Discount amount (total)
+- Tax collected
+- Delivery revenue
+
+**Charts**:
+- Revenue trend line chart (by day/week)
+- Revenue by order type (pie chart)
+- Revenue by payment method (pie chart)
+- Hourly revenue (heatmap or bar chart)
+- Top 10 items by revenue (bar chart)
+
+**Export**:
+- Download as PDF report
+- Download as CSV for analysis
+- Email report
+
+---
+
+**Customer Analytics** (`/admin/reports/customers`)
+
+**Metrics**:
+- Total customers (registered and guests)
+- New customers (today, this week, this month)
+- Repeat customers (%)
+- Customer satisfaction score (avg rating)
+- Customer retention rate
+
+**Filters**:
+- Date range
+- Branch
+
+**Customer Insights**:
+- Most frequent customers (top 10, with order count)
+- Average customer lifetime value
+- Customer acquisition source (online, referral, walk-in, etc.)
+- Churn rate (% customers not returning in 30 days)
+- Customer segments analysis
+
+**Charts**:
+- Customer growth trend
+- Repeat vs. new customer ratio
+- Satisfaction score distribution
+
+---
+
+**Inventory Report** (`/admin/reports/inventory`)
+
+**Current Inventory Levels**:
+- Table showing all inventory items
+- Current stock
+- Reorder level
+- Status (in-stock, low-stock, out-of-stock)
+- Last updated
+
+**Filters**:
+- Branch
+- Item category
+- Stock status
+
+**Inventory Insights**:
+- Most used ingredients
+- Slow-moving items
+- Items reaching reorder level (alerts)
+- Inventory turnover rate
+
+**Export**:
+- Download inventory list
+- Generate purchase order for low-stock items
+
+---
+
+**Staff Performance Report** (`/admin/reports/staff`)
+
+**Metrics by Staff**:
+- Attendance rate
+- Orders handled (count)
+- Average order value handled
+- Customer satisfaction (ratings given for their service)
+- Shift completion rate
+- Training completion
+
+**Filters**:
+- Date range
+- Role
+- Branch
+
+**Insights**:
+- Top performing staff (by metrics)
+- Staff with performance issues
+- Attendance trends
+- Training needs
+
+---
+
+#### Settings and Configuration
+
+**Restaurant Settings** (`/admin/settings/restaurant`)
+
+**General**:
+- Restaurant name
+- Restaurant description
+- Restaurant logo and banner
+- Contact email and phone
+- Website URL
+- Social media links
+
+**Operations**:
+- Default currency
+- Default language
+- Timezone
+- Operating days/hours (default for all branches)
+- Holiday calendar
+
+**Policies**:
+- Cancellation policy (text)
+- Return/refund policy
+- Terms and conditions
+- Privacy policy
+- Delivery policy
+
+---
+
+**User Management** (`/admin/settings/users`)
+
+**Staff Accounts List**:
+- All staff with admin access
+- Email, role, branch assignment
+- Last login
+- Account status
+- Actions: Edit, Deactivate, Resend Activation Email
+
+---
+
+**Payment Settings** (`/admin/settings/payment`)
+
+**Payment Methods Configuration**:
+- Stripe API keys (secure input)
+- Bank account details for transfers
+- COD settings (enabled, instructions)
+- Payment receipt configuration
+
+---
+
+**Notification Settings** (`/admin/settings/notifications`)
+
+**SMS Notifications**:
+- SMS gateway provider API key
+- Notification templates
+- Recipient list (staff emails/phones)
+- Alert triggers
+
+**Email Notifications**:
+- SMTP server configuration
+- Email templates
+- Email recipient management
+- Alert triggers
+
+**In-App Notifications**:
+- Configure alert types
+- Alert sound preferences
+- Desktop notifications toggle
+
+---
+
+### 2.4 Admin Portal Workflows
+
+#### Order Management Workflow (Branch Manager)
+
+1. **Morning Shift Start**: Manager logs into admin → sees Dashboard with today's pending orders
+2. **Monitor Incoming Orders**: Real-time order notifications arrive as new orders are placed
+3. **Kitchen Communication**: Click pending order → view details → send to kitchen via modal notification
+4. **Order Preparation**: Kitchen updates status to "Preparing" (not visible to manager until pulled)
+5. **Ready Confirmation**: Manager refreshes or receives notification when order is ready
+6. **Customer Pickup/Delivery**: Manager marks order as "Picked Up" or "Delivered"
+7. **End of Shift**: Generate daily sales report from Orders list
+
+#### Staff Shift Management Workflow
+
+1. **Shift Planning**: Manager goes to Shift Management
+2. **Create Shifts**: Define shifts for the week (date, time, roles needed)
+3. **Assign Staff**: Drag-drop staff to shifts or auto-assign based on availability
+4. **Staff Notification**: System sends confirmation email/SMS to assigned staff
+5. **Attendance**: Each day, manager marks attendance (check-in/out)
+6. **End-of-Month**: Generate staff performance report
+
+#### Booking Management Workflow
+
+1. **New Booking**: Receptionist creates booking for phone-in customer
+2. **Table Assignment**: Manager assigns available table (if booking confirmed)
+3. **Confirmation**: System sends SMS/email confirmation to customer
+4. **Check-In Day**: Manager confirms reservation is still valid
+5. **Check-In Time**: Manager marks table as occupied, notes check-in time
+6. **Check-Out**: Manager marks table as available after customer leaves
+7. **Follow-Up**: If no-show, manager marks as no-show for future reference
+
+#### Menu Item Management Workflow
+
+1. **New Item**: Chef or Manager proposes new dish
+2. **Admin Creates Item**: Admin adds new menu item with details (name, price, image, prep time)
+3. **Assign to Branch(es)**: Select which branches offer this item
+4. **Publish**: Item goes live on customer menu and ordering app
+5. **Discontinue**: If item no longer available, admin marks as unavailable
+6. **Pricing Change**: Admin updates price, change applies immediately to all branches
+
+#### Kitchen Operations Workflow (Chef)
+
+1. **Start Shift**: Chef logs in → sees Kitchen Queue with all pending orders
+2. **Order Review**: Reviews incoming orders, sees items to prepare
+3. **Preparation**: Marks items as "In Progress"
+4. **Completion**: Marks items as "Ready", order moves to Ready queue
+5. **High Priority**: Sees urgent/VIP orders flagged in red
+6. **Inventory**: If item unavailable, flags to manager immediately
+7. **End Shift**: Receive summary of orders prepared
+
+---
+
+## Part 3: Technical Architecture (Client-Side Focus)
+
+### 3.1 State Management Patterns
+
+**Context Providers** (global state):
+- AuthContext: user login state, JWT token, permissions
+- BranchContext: selected branch, all branches list, branch metadata
+- CartContext: shopping cart items, totals, cart operations
+- CustomerContext (optional): guest checkout information
+
+**React Query** (server state):
+- Menu items queries (cached, refetched on branch change)
+- Booking availability queries (not cached, real-time)
+- Order status queries (refetched every 10 seconds)
+- User profile queries (cached)
+- Branch list queries (cached, refetched hourly)
+
+**Local Component State** (useState):
+- Form inputs (text fields, dropdowns)
+- Modal open/close state
+- Pagination state
+- Filter selections
+- Loading and error states
+
+### 3.2 Navigation and Routing
+
+**Client Routes**:
+```
+/ → HomePage
+  /menu → MenuPage
+  /deals → DealsPage
+  /bookings → BookingPage
+  /checkout → CheckoutPage
+  /order-tracking/:orderId → OrderTrackingPage
+  /profile → UserProfilePage (requires auth)
+  /profile/orders → User's order history
+  /profile/bookings → User's bookings
+  /login → LoginPage
+  /signup → SignupPage
+  /branch/:branchId → BranchDetailsPage
+  /search → SearchResultsPage
+```
+
+**Admin Routes** (all behind auth):
+```
+/admin/ → AdminDashboard
+  /admin/orders → OrdersList
+  /admin/orders/:orderId → OrderDetail
+  /admin/orders/kitchen → KitchenQueue
+  /admin/bookings → BookingsList
+  /admin/bookings/:bookingId → BookingDetail
+  /admin/bookings/tables → TableManagement
+  /admin/menu/items → MenuItemsList
+  /admin/menu/items/new → CreateMenuItem
+  /admin/menu/categories → CategoriesManagement
+  /admin/menu/deals → DealsManagement
+  /admin/staff → StaffList
+  /admin/staff/:staffId → StaffDetail
+  /admin/staff/shifts → ShiftManagement
+  /admin/branches → BranchesList
+  /admin/branches/:branchId → BranchDetail
+  /admin/reports/sales → SalesReport
+  /admin/reports/customers → CustomerAnalytics
+  /admin/reports/inventory → InventoryReport
+  /admin/reports/staff → StaffPerformanceReport
+  /admin/settings → SettingsPage
+```
+
+### 3.3 Component Reusability
+
+**Shared Components** (used across client and admin):
+- FormField: text input with validation styling
+- Button: primary, secondary, danger variants
+- Modal: generic modal with header, body, footer
+- Card: generic card container
+- Pagination: reusable pagination controls
+- Filters: generic filter UI component
+- DataTable: reusable sortable, filterable table
+- StatusBadge: order/booking status indicator
+- LoadingSpinner: generic loading indicator
+- ErrorAlert: generic error display
+- ConfirmDialog: delete/cancel confirmation
+
+**Page-Specific Components**:
+- MenuItemCard: unique to menu display
+- BookingSlot: unique to booking page
+- OrderTimeline: unique to order tracking
+- TableLayout: unique to table management
+- KitchenQueue: unique to kitchen operations
+
+---
+
+## Part 4: Data Workflows and User Interactions
+
+### 4.1 Complete User Journey Maps
+
+#### Journey: Guest Customer - Browse to Order to Delivery
+
+```
+1. [LANDING]
+   - User opens app homepage
+   - BranchContext loads 5 nearest branches
+   - User sees featured items
+
+2. [BRANCH SELECTION]
+   - User clicks "Order Now"
+   - BranchSelector modal opens
+   - User selects preferred branch or nearest branch
+
+3. [MENU BROWSING]
+   - MenuPage loads with selected branch
+   - All menu items display
+   - User scrolls categories or searches for item
+   - useMenu() hook fetches items for branch
+   - User clicks menu item
+
+4. [ITEM SELECTION]
+   - Detail modal opens
+   - Shows images, description, price, customizations
+   - User selects add-ons and quantity
+   - Clicks "Add to Cart"
+
+5. [CART REVIEW]
+   - Floating cart shows updated total
+   - User adds more items or proceeds to checkout
+
+6. [CHECKOUT]
+   - CheckoutPage renders cart items
+   - User selects Order Type (Delivery, Takeaway, Dine-in)
+   - User enters delivery address
+   - User selects payment method
+   - User enters guest info (name, phone, email)
+   - User applies promo code (optional)
+   - Clicks "Place Order"
+
+7. [PAYMENT]
+   - If Stripe: Payment modal opens
+   - User enters card details
+   - Payment processed (success or error)
+   - Order created in backend
+
+8. [CONFIRMATION]
+   - Success page shows order reference
+   - Guest can share/print order reference
+   - Redirects to tracking page
+   - Toast notification confirms order
+
+9. [TRACKING]
+   - Guest enters order reference on tracking page
+   - Sees order status timeline
+   - Receives SMS when order is ready
+   - Receives SMS when driver picked up (for delivery)
+   - Receives SMS when driver en-route
+   - Receives SMS when delivered
+
+10. [DELIVERY]
+    - Driver arrives with order
+    - Delivers to address
+    - Updates order status in app
+    - Guest receives notification
+```
+
+#### Journey: Registered Customer - Book Table
+
+```
+1. [LOGIN]
+   - User logs into app
+   - AuthContext stores JWT token
+   - User redirected to previous page or homepage
+
+2. [BOOKING INITIATION]
+   - User navigates to Bookings
+   - BookingPage loads
+
+3. [DATE/TIME SELECTION]
+   - User selects date from calendar
+   - Selects time from available slots
+   - useBooking() hook fetches available slots
+
+4. [GUEST DETAILS]
+   - User enters guest count
+   - System suggests table types
+   - User selects preferred table type
+
+5. [TABLE SELECTION]
+   - Available tables display visually
+   - User selects table
+
+6. [GUEST INFO CONFIRMATION]
+   - Name pre-filled from profile
+   - Phone pre-filled from profile
+   - Special requests field (optional)
+
+7. [BOOKING CONFIRMATION]
+   - Review booking summary
+   - Click "Confirm Booking"
+   - Backend validates no conflicts
+
+8. [CONFIRMATION]
+   - Success modal with booking reference
+   - SMS sent with booking details
+   - Email sent with booking confirmation
+   - Calendar option to save to device calendar
+
+9. [MY BOOKINGS]
+   - User can view upcoming bookings in profile
+   - Can modify or cancel booking
+   - Receives reminders (day before, 1 hour before)
+
+10. [ARRIVAL]
+    - User arrives at restaurant
+    - Provides booking reference to receptionist
+    - Manager confirms booking in BookingDetail
+    - Table assigned and ready
+```
+
+#### Journey: Admin - Manage Orders
+
+```
+1. [LOGIN]
+   - Admin/Manager logs into admin portal
+   - AuthContext validates token
+   - Dashboard loads based on role
+
+2. [DASHBOARD VIEW]
+   - Real-time metrics displayed
+   - Pending orders visible in widgets
+
+3. [ORDERS LIST]
+   - Orders list shows all orders (filtered by role/branch)
+   - Manager sees only their branch
+   - Admin sees all branches (selectable)
+
+4. [ORDER INCOMING]
+   - New order notification received
+   - Toast notification pops in corner
+   - Order appears at top of list (most recent first)
+
+5. [ORDER DETAIL REVIEW]
+   - Manager clicks order
+   - OrderDetail page opens
+   - Shows items, customer info, delivery address
+
+6. [KITCHEN ASSIGNMENT]
+   - Manager marks order as "Confirmed"
+   - Order synced to Kitchen Queue (if dine-in/order-ahead)
+   - Kitchen staff receives notification
+
+7. [PREPARATION STATUS]
+   - Kitchen updates order status to "Preparing"
+   - Manager can see status updating on OrderList
+
+8. [READY CONFIRMATION]
+   - Kitchen marks items as ready
+   - Order status changes to "Ready"
+   - Manager receives notification
+
+9. [CUSTOMER DELIVERY**
+   - For delivery: Delivery agent assigned
+   - For pickup: Customer receives SMS that order is ready
+   - For dine-in: Waiter delivers to table
+
+10. [COMPLETION]
+    - Order marked as "Completed" or "Delivered"
+    - Order removed from active list
+    - Recorded in reports/analytics
+```
+
+---
+
+## Part 5: Key UI/UX Patterns
+
+### 5.1 Real-Time Updates
+
+- **Order Status**: Polls backend every 10 seconds or uses WebSocket for live push
+- **Booking Availability**: Real-time slot availability (updates if another guest books table)
+- **Kitchen Queue**: Orders appear/disappear as kitchen processes them
+- **Notifications**: Toast notifications for order placed, payment confirmed, order ready, etc.
+- **Inventory**: Low-stock alerts appear in real-time if item becomes unavailable
+
+### 5.2 Error Handling
+
+**Guest Checkout Error Flow**:
+1. User clicks "Place Order"
+2. Backend validates
+3. If error: Toast shows error message (e.g., "Address outside delivery zone")
+4. User corrects issue
+5. Retries order submission
+6. Success
+
+**Payment Error Handling**:
+1. User enters card details
+2. Stripe payment fails (declined card, etc.)
+3. Modal shows error message
+4. User can retry or use different card
+5. Or use alternative payment method
+
+**Session Timeout**:
+1. User inactive for 30 minutes
+2. JWT token expires
+3. Next API call returns 401 Unauthorized
+4. AuthContext clears token
+5. User redirected to login page
+6. Message: "Your session expired. Please log in again."
+
+### 5.3 Accessibility
+
+- **Keyboard Navigation**: All forms and menus navigable via Tab/Enter
+- **Screen Readers**: ARIA labels on buttons, form fields, tables
+- **Contrast**: Text contrast meets WCAG AA standards
+- **Mobile**: Responsive design for all screen sizes
+- **Color**: Color not sole indicator (status also indicated by text/icons)
+
+---
+
+## Summary
+
+This Restaurant Management System provides a seamless experience for customers to discover branches, browse menus, book tables, and place orders, while providing a comprehensive admin portal for staff to manage operations, staff, bookings, and analytics. The client is built with modern React patterns, React Query for server state, and Context API for global state. The admin portal implements strict role-based access control, ensuring each staff member sees only the data and operations relevant to their role.
+
