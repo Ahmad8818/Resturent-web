@@ -10,7 +10,7 @@ const ForgotPasswordPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [emailSent, setEmailSent] = useState(false);
+  const [emailSent] = useState(false);
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     setEmail(e.target.value);
@@ -37,9 +37,10 @@ const ForgotPasswordPage: React.FC = () => {
       }
 
       await api.post('/api/auth/forgot-password', { email });
-      setSuccess('Password reset instructions have been sent to your email');
-      setEmailSent(true);
-      setEmail('');
+      setSuccess('Password reset OTP sent! Redirecting...');
+      setTimeout(() => {
+        navigate('/reset-password', { state: { email } });
+      }, 1500);
     } catch (err: any) {
       setError(
         err.response?.data?.message ||

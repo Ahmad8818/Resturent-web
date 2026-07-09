@@ -135,45 +135,31 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         [],
     );
 
-    // const logout = useCallback(async (): Promise<void> => {
-    //     try {
-    //         setError(null);
-    //         await authApiService.logout();
-    //         setUser(null);
-    //         setIsAuthenticated(false);
-    //     } catch (err) {
-    //         const errorMsg = (err as Error).message || 'Logout failed';
-    //         setError(errorMsg);
-    //         throw err;
-    //     }
-    // }, []);
-
-
     const logout = useCallback(async (): Promise<void> => {
 
-    try {
+        try {
 
-        setError(null);
+            setError(null);
 
-        await authApiService.logout();
+            await authApiService.logout();
 
-    } catch(err){
+        } catch (err) {
 
-        console.log(err);
+            console.log(err);
 
-    } finally {
+        } finally {
 
-        localStorage.removeItem('accessToken');
-        localStorage.removeItem('refreshToken');
-        localStorage.removeItem('currentUser');
-        localStorage.removeItem('lastSelectedBranchId');
+            localStorage.removeItem('accessToken');
+            localStorage.removeItem('refreshToken');
+            localStorage.removeItem('currentUser');
+            localStorage.removeItem('lastSelectedBranchId');
 
-        setUser(null);
-        setIsAuthenticated(false);
+            setUser(null);
+            setIsAuthenticated(false);
 
-    }
+        }
 
-}, []);
+    }, []);
 
     const forgotPassword = useCallback(
         async (email: string): Promise<void> => {

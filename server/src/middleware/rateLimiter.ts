@@ -3,7 +3,7 @@ import rateLimit from 'express-rate-limit';
 /** Applied only to auth routes – prevents brute-force attacks */
 export const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 20,
+    max: 5,
     standardHeaders: true,
     legacyHeaders: false,
     message: {

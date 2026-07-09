@@ -1,20 +1,22 @@
 import React, { useState, ChangeEvent, FormEvent } from 'react';
-import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import api from '../config/api';
 import Alert from '../components/ui/Alert';
 import FormField from '../components/common/FormField';
 
 interface ResetPasswordData {
+  otp: string;
   password: string;
   confirmPassword: string;
 }
 
 const ResetPasswordPage: React.FC = () => {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const resetToken = searchParams.get('token');
+  const location = useLocation();
 
+  const [email, setEmail] = useState(location.state?.email || '');
   const [formData, setFormData] = useState<ResetPasswordData>({
+    otp: '',
     password: '',
     confirmPassword: '',
   });
@@ -35,8 +37,14 @@ const ResetPasswordPage: React.FC = () => {
     setIsLoading(true);
 
     try {
-      if (!resetToken) {
-        setError('Invalid reset link. Please request a new password reset.');
+      if (!email) {
+        setError('Email address is missing. Please request a new OTP.');
+        setIsLoading(false);
+        return;
+      }
+
+      if (!formData.otp || formData.otp.length !== 6) {
+        setError('Please enter a valid 6-digit OTP code');
         setIsLoading(false);
         return;
       }
@@ -59,9 +67,11 @@ const ResetPasswordPage: React.FC = () => {
         return;
       }
 
+      // Hit API endpoint with email, otp and newPassword
       await api.post('/api/auth/reset-password', {
-        resetToken,
-        password: formData.password,
+        email,
+        otp: formData.otp,
+        newPassword: formData.password,
       });
 
       setSuccess('Password reset successfully! Redirecting to login...');
@@ -77,27 +87,6 @@ const ResetPasswordPage: React.FC = () => {
       setIsLoading(false);
     }
   };
-
-  if (!resetToken) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-[#0B0F19] via-[#0F1628] to-[#1a1f3a] flex items-center justify-center p-4">
-        <div className="w-full max-w-md">
-          <div className="backdrop-blur-xl bg-white/10 border border-white/20 rounded-2xl p-8">
-            <h1 className="text-2xl font-bold text-red-400 mb-4">Invalid Reset Link</h1>
-            <p className="text-gray-400 mb-6">
-              The password reset link is invalid or has expired.
-            </p>
-            <Link
-              to="/forgot-password"
-              className="inline-block px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition"
-            >
-              Request New Reset Link
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#0B0F19] via-[#0F1628] to-[#1a1f3a] flex items-center justify-center p-4">
@@ -116,7 +105,7 @@ const ResetPasswordPage: React.FC = () => {
               Reset Password
             </h1>
             <p className="text-gray-400 text-sm mt-2">
-              Enter your new password below
+              Enter your OTP code and new password
             </p>
           </div>
 
@@ -125,6 +114,35 @@ const ResetPasswordPage: React.FC = () => {
           {success && <Alert type="success" message={success} className="mb-6" />}
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Email Field (editable only if missing from state) */}
+            <div>
+              <label className="block text-sm font-medium text-gray-300 mb-2">
+                Email Address
+              </label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={!!location.state?.email}
+                placeholder="you@example.com"
+                className={`w-full px-4 py-3 bg-white/5 border border-white/20 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-indigo-500 focus:bg-white/10 transition text-sm ${
+                  location.state?.email ? 'opacity-70 cursor-not-allowed' : ''
+                }`}
+              />
+            </div>
+
+            {/* OTP Input */}
+            <FormField
+              label="Verification Code (OTP)"
+              name="otp"
+              type="text"
+              value={formData.otp}
+              onChange={handleChange}
+              placeholder="000000"
+              maxLength={6}
+              required
+            />
+
             <FormField
               label="New Password"
               name="password"
@@ -137,7 +155,7 @@ const ResetPasswordPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="text-gray-400 hover:text-gray-300 transition"
+                  className="text-gray-400 hover:text-gray-300 transition focus:outline-none"
                 >
                   {showPassword ? (
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -166,7 +184,7 @@ const ResetPasswordPage: React.FC = () => {
 
             <button
               type="submit"
-              disabled={isLoading}
+              disabled={isLoading || formData.otp.length !== 6}
               className="w-full mt-6 py-3 px-4 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold rounded-lg transition duration-200 transform hover:scale-105"
             >
               {isLoading ? 'Resetting...' : 'Reset Password'}

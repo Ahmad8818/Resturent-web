@@ -33,14 +33,12 @@ export interface IUser extends Document {
     status: 'Active' | 'Inactive' | 'Suspended';
     signUpWithGoogle: boolean;
     order_history: Types.ObjectId[];
-    // 2FA Fields
-    twoFactorSecret?: string; // TOTP secret (base32 encoded)
-    twoFactorBackupCodes?: string[]; // Backup codes for account recovery
-    twoFactorEnabled: boolean;
-    // RBAC & Staff Extensiblity
+    // Account lockout (brute-force protection)
+    failedLoginAttempts: number;
+    lockUntil?: Date | null;
+    // RBAC & Staff Extensibility
     roleRef?: Types.ObjectId;
     staffProfileId?: Types.ObjectId;
-    // Manager scope: determines if manager can access all branches or just assigned branch
     createdAt: Date;
     updatedAt: Date;
     comparePassword(candidatePassword: string): Promise<boolean>;
@@ -155,21 +153,14 @@ const userSchema = new Schema<IUser>(
                 ref: 'ResturentOrder',
             },
         ],
-        // 2FA Fields
-        twoFactorSecret: {
-            type: String,
-            default: null,
-            select: false, // Don't include in queries by default
+        // Account lockout (brute-force protection)
+        failedLoginAttempts: {
+            type: Number,
+            default: 0,
         },
-        twoFactorBackupCodes: [
-            {
-                type: String,
-                select: false, // Don't include in queries by default
-            }
-        ],
-        twoFactorEnabled: {
-            type: Boolean,
-            default: false,
+        lockUntil: {
+            type: Date,
+            default: null,
         },
         roleRef: {
             type: Schema.Types.ObjectId,

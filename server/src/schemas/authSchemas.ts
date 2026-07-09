@@ -115,10 +115,16 @@ export const updateProfileSchema = z.object({
     email: emailSchema.optional(),
     phone: z
         .string()
-        .regex(/^\d+$/, 'Phone must contain only numbers')
-        .min(10, 'Phone must be at least 10 digits')
-        .max(15, 'Phone must be at most 15 digits')
+        .regex(/^\+?[\d\s\-()]+$/, 'Phone must be a valid phone number')
+        .min(7, 'Phone must be at least 7 digits')
+        .max(20, 'Phone must be at most 20 characters')
         .optional(),
+    address: z.object({
+        street: z.string().max(200).optional(),
+        city: z.string().max(100).optional(),
+        state: z.string().max(100).optional(),
+        zipCode: z.string().max(20).optional(),
+    }).optional(),
 });
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

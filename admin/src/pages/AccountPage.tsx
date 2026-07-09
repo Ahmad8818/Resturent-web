@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Mail, Phone, MapPin, Calendar, Camera, Edit2, Save, X, AlertCircle, CheckCircle, ShieldCheck, Lock, QrCode, RefreshCw, Loader2, Key } from 'lucide-react';
+import { User, Mail, Phone, MapPin, Camera, Edit2, Save, X, AlertCircle, CheckCircle } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { ProtectedRoute } from '../routes/ProtectedRoute';
 import { UserData, IAddress } from '../types';
-import api from '../config/api';
 
 const AccountPage: React.FC = () => {
     const navigate = useNavigate();
@@ -27,15 +26,6 @@ const AccountPage: React.FC = () => {
     const [successMessage, setSuccessMessage] = useState('');
     const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
-    // 2FA state hooks
-    const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
-    const [backupCodesRemaining, setBackupCodesRemaining] = useState(0);
-    const [twoFactorLoading, setTwoFactorLoading] = useState(false);
-    const [twoFactorSetupData, setTwoFactorSetupData] = useState<{ qrCode: string; backupCodes: string[]; secret: string } | null>(null);
-    const [totpToken, setTotpToken] = useState('');
-    const [passwordToDisable2FA, setPasswordToDisable2FA] = useState('');
-    const [showDisableModal, setShowDisableModal] = useState(false);
-
     // Initialize form data
     useEffect(() => {
         if (user) {
@@ -56,77 +46,6 @@ const AccountPage: React.FC = () => {
     useEffect(() => {
         return () => clearError();
     }, [clearError]);
-
-    // Fetch 2FA status on mount
-    const fetch2FAStatus = async () => {
-        try {
-            const res = await api.get('/auth/2fa/status');
-            setTwoFactorEnabled(res.data.data.twoFactorEnabled);
-            setBackupCodesRemaining(res.data.data.backupCodesRemaining);
-        } catch (err) {
-            console.error('Failed to fetch 2FA status');
-        }
-    };
-
-    useEffect(() => {
-        fetch2FAStatus();
-    }, []);
-
-    const handleSetup2FA = async () => {
-        try {
-            setTwoFactorLoading(true);
-            const res = await api.post('/auth/2fa/setup');
-            setTwoFactorSetupData(res.data.data);
-            toast.success('Scan the QR code to proceed');
-        } catch (err: any) {
-            toast.error(err.response?.data?.message || 'Failed to initialize 2FA setup');
-        } finally {
-            setTwoFactorLoading(false);
-        }
-    };
-
-    const handleVerifySetup2FA = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!twoFactorSetupData || !totpToken) return;
-        try {
-            setTwoFactorLoading(true);
-            await api.post('/auth/2fa/verify-setup', {
-                secret: twoFactorSetupData.secret,
-                token: totpToken,
-                backupCodes: twoFactorSetupData.backupCodes
-            });
-            toast.success('Two-Factor Authentication activated successfully');
-            setTwoFactorSetupData(null);
-            setTotpToken('');
-            fetch2FAStatus();
-        } catch (err: any) {
-            toast.error(err.response?.data?.message || 'Invalid activation code. Please try again.');
-        } finally {
-            setTwoFactorLoading(false);
-        }
-    };
-
-    const handleDisable2FA = async (e: React.FormEvent) => {
-        e.preventDefault();
-        try {
-            setTwoFactorLoading(true);
-            await api.post('/auth/2fa/disable', { password: passwordToDisable2FA });
-            toast.success('Two-Factor Authentication disabled successfully');
-            setShowDisableModal(false);
-            setPasswordToDisable2FA('');
-            fetch2FAStatus();
-        } catch (err: any) {
-            toast.error(err.response?.data?.message || 'Invalid password. Disabling failed.');
-        } finally {
-            setTwoFactorLoading(false);
-        }
-    };
-
-    // Make toast fallbacks safe by importing or declaring a toast proxy
-    const toast = {
-        success: (msg: string) => setSuccessMessage(msg),
-        error: (msg: string) => alert(msg)
-    };
 
     const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -186,7 +105,7 @@ const AccountPage: React.FC = () => {
                 name: formData.name,
                 phone: formData.phone,
             };
-            
+
             if (formData.address.street || formData.address.city || formData.address.state || formData.address.zipCode) {
                 updateData.address = {
                     street: formData.address.street,
@@ -218,12 +137,12 @@ const AccountPage: React.FC = () => {
                 name: user.name || '',
                 phone: user.phone || '',
                 address: {
-                street: user.address?.street || '',
-                city: user.address?.city || '',
-                state: user.address?.state || '',
-                zipCode: user.address?.zipCode || '',
-    },
-});
+                    street: user.address?.street || '',
+                    city: user.address?.city || '',
+                    state: user.address?.state || '',
+                    zipCode: user.address?.zipCode || '',
+                },
+            });
             setAvatarPreview(user.avatar?.url || '');
         }
     };
@@ -440,7 +359,7 @@ const AccountPage: React.FC = () => {
                                     </div>
                                 </div>
 
-                                {/* Account info  */}
+                                {/* Account info */}
                                 <div className="border-t border-white/10 pt-6">
                                     <h3 className="text-lg font-semibold text-white mb-4">Account Information</h3>
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -501,54 +420,6 @@ const AccountPage: React.FC = () => {
                     </div>
                 </div>
             </div>
-
-            {/* Disable 2FA Password Prompt Modal */}
-            {showDisableModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
-                    <div className="w-full max-w-sm bg-[#0F1424] border border-white/10 rounded-2xl shadow-2xl overflow-hidden">
-                        <div className="p-5 border-b border-white/10 flex justify-between items-center bg-white/2">
-                            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                                <ShieldCheck className="w-5 h-5 text-red-400" />
-                                Disable 2FA Protection
-                            </h2>
-                            <button onClick={() => setShowDisableModal(false)} className="text-gray-400 hover:text-white">✕</button>
-                        </div>
-                        <form onSubmit={handleDisable2FA} className="p-5 space-y-4">
-                            <p className="text-xs text-gray-400 leading-relaxed">
-                                Enter your login password to confirm disabling Two-Factor Authentication protection. Your account security level will be reduced.
-                            </p>
-                            <div>
-                                <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">Password</label>
-                                <input
-                                    type="password"
-                                    required
-                                    value={passwordToDisable2FA}
-                                    onChange={(e) => setPasswordToDisable2FA(e.target.value)}
-                                    placeholder="Enter your current password"
-                                    className="w-full px-4 py-2.5 bg-white/5 border border-white/10 focus:border-red-500/50 rounded-xl outline-none text-white text-sm"
-                                />
-                            </div>
-                            <div className="flex justify-end gap-3 pt-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowDisableModal(false)}
-                                    className="px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 text-white rounded-lg text-xs font-bold"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={!passwordToDisable2FA || twoFactorLoading}
-                                    className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold transition-all flex items-center gap-1.5"
-                                >
-                                    {twoFactorLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                    Disable 2FA
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
 
             <style>{`
                 @keyframes fadeIn {

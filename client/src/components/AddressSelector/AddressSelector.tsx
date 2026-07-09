@@ -1,28 +1,53 @@
 import React, { useState } from 'react';
 import { useCustomer } from '@/hooks/useCustomer';
-import { MapPin, Plus, Check, Home, Briefcase, Landmark } from 'lucide-react';
+import { useAuth } from '@/hooks/useAuth';
+import { Plus, Check, Home, Briefcase, Landmark, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import toast from 'react-hot-toast';
 
 export const AddressSelector: React.FC = () => {
   const { savedAddresses, addSavedAddress, selectedAddress, setSelectedAddress } = useCustomer();
-  const [showAddNew, setShowAddNew] = useState(false);
+  const { updateProfile } = useAuth();
+  const [showAddNew, setShowAddNew] = useState(savedAddresses.length === 0);
   const [addressType, setAddressType] = useState<'Home' | 'Office' | 'Other'>('Home');
   const [street, setStreet] = useState('');
   const [city, setCity] = useState('');
   const [zipCode, setZipCode] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!street || !city) return;
+    if (!street || !city) {
+      toast.error('Street and city are required.');
+      return;
+    }
 
-    const fullAddr = `[${addressType}] ${street}, ${city} ${zipCode}`.trim();
-    addSavedAddress(fullAddr);
-    
-    // Reset state
-    setStreet('');
-    setCity('');
-    setZipCode('');
-    setShowAddNew(false);
+    setIsSaving(true);
+    try {
+      // Persist address to backend profile — updateProfile updates user in AuthContext
+      await updateProfile({
+        address: {
+          street: `[${addressType}] ${street}`,
+          city,
+          state: '',
+          zipCode: zipCode || '',
+        }
+      });
+
+      // Build the display string that matches what getAddresses() in CustomerContext
+      // will produce from user.address after the profile update
+      const fullAddr = `[${addressType}] ${street}, ${city}${zipCode ? ` ${zipCode}` : ''}`.trim();
+      addSavedAddress(fullAddr); // marks it as selected in context
+      setStreet('');
+      setCity('');
+      setZipCode('');
+      setShowAddNew(false);
+      toast.success('Address saved to your profile!');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to save address. Please try again.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const getIcon = (addr: string) => {
@@ -39,7 +64,7 @@ export const AddressSelector: React.FC = () => {
     <div className="space-y-6">
       <div className="flex justify-between items-center">
         <h4 className="text-lg font-heading text-secondary">Select Delivery Address</h4>
-        {!showAddNew && (
+        {!showAddNew && savedAddresses.length > 0 && (
           <button
             onClick={() => setShowAddNew(true)}
             className="flex items-center gap-1 text-sm font-black text-primary hover:text-primary/90 transition-colors"
@@ -51,7 +76,7 @@ export const AddressSelector: React.FC = () => {
       </div>
 
       <AnimatePresence mode="wait">
-        {showAddNew ? (
+        {showAddNew || savedAddresses.length === 0 ? (
           <motion.form
             key="add-form"
             initial={{ opacity: 0, y: 10 }}
@@ -60,6 +85,12 @@ export const AddressSelector: React.FC = () => {
             onSubmit={handleSubmit}
             className="p-5 bg-gray-50 rounded-2xl border border-gray-150 space-y-4"
           >
+            <p className="text-xs text-gray-400">
+              {savedAddresses.length === 0
+                ? 'No saved addresses found. Add one below to continue.'
+                : 'Add a new delivery address:'}
+            </p>
+
             {/* Address Type Selector */}
             <div className="flex gap-3">
               {(['Home', 'Office', 'Other'] as const).map((type) => (
@@ -87,7 +118,6 @@ export const AddressSelector: React.FC = () => {
                 required
                 className="w-full p-3.5 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-primary text-sm text-secondary"
               />
-
               <div className="grid grid-cols-2 gap-3">
                 <input
                   type="text"
@@ -108,18 +138,23 @@ export const AddressSelector: React.FC = () => {
             </div>
 
             <div className="flex gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowAddNew(false)}
-                className="flex-grow py-3 bg-white border border-gray-200 rounded-xl text-gray-500 hover:bg-gray-50 text-sm font-bold transition-all"
-              >
-                Cancel
-              </button>
+              {savedAddresses.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddNew(false)}
+                  disabled={isSaving}
+                  className="flex-grow py-3 bg-white border border-gray-200 rounded-xl text-gray-500 hover:bg-gray-50 text-sm font-bold transition-all"
+                >
+                  Cancel
+                </button>
+              )}
               <button
                 type="submit"
-                className="flex-grow py-3 bg-primary text-secondary font-black rounded-xl hover:bg-primary/95 text-sm transition-all"
+                disabled={isSaving}
+                className="flex-grow py-3 bg-primary text-secondary font-black rounded-xl hover:bg-primary/95 text-sm transition-all flex items-center justify-center gap-2"
               >
-                Save & Select
+                {isSaving ? <Loader2 size={16} className="animate-spin" /> : null}
+                {isSaving ? 'Saving...' : 'Save & Select'}
               </button>
             </div>
           </motion.form>
@@ -130,50 +165,43 @@ export const AddressSelector: React.FC = () => {
             animate={{ opacity: 1 }}
             className="grid grid-cols-1 sm:grid-cols-2 gap-4"
           >
-            {savedAddresses.length === 0 ? (
-              <div className="col-span-2 text-center py-10 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
-                <MapPin size={36} className="mx-auto text-gray-300 mb-2" />
-                <p className="text-gray-400 text-sm">No saved addresses yet. Add one to complete delivery ordering.</p>
-              </div>
-            ) : (
-              savedAddresses.map((addr, idx) => {
-                const isSelected = selectedAddress === addr || (!selectedAddress && idx === 0);
-                
-                // auto-select first one if none selected
-                if (!selectedAddress && idx === 0) {
-                  setSelectedAddress(addr);
-                }
+            {savedAddresses.map((addr, idx) => {
+              const isSelected = selectedAddress === addr || (!selectedAddress && idx === 0);
 
-                return (
-                  <div
-                    key={idx}
-                    onClick={() => setSelectedAddress(addr)}
-                    className={`flex items-start gap-4 p-4 rounded-2xl border-2 cursor-pointer transition-all ${
-                      isSelected
-                        ? 'border-primary bg-primary/5 shadow-sm'
-                        : 'border-gray-150 bg-white hover:border-primary/50'
-                    }`}
-                  >
-                    <div className="p-2 bg-gray-100 rounded-xl flex-shrink-0">
-                      {getIcon(addr)}
-                    </div>
-                    <div className="flex-grow min-w-0">
-                      <h5 className="font-bold text-secondary text-sm">
-                        {addr.match(/^\[(.*?)\]/)?.[1] || 'Address'}
-                      </h5>
-                      <p className="text-gray-400 text-xs truncate leading-relaxed">
-                        {cleanLabel(addr)}
-                      </p>
-                    </div>
-                    {isSelected && (
-                      <div className="w-5 h-5 rounded-full bg-primary flex items-center justify-center flex-shrink-0">
-                        <Check size={12} className="text-secondary font-black" />
-                      </div>
-                    )}
+              // auto-select first one if none selected
+              if (!selectedAddress && idx === 0) {
+                setSelectedAddress(addr);
+              }
+
+              return (
+                <div
+                  key={idx}
+                  onClick={() => setSelectedAddress(addr)}
+                  className={`flex items-start gap-4 p-4 rounded-2xl border-2 cursor-pointer transition-all ${
+                    isSelected
+                      ? 'border-primary bg-primary/5 shadow-sm'
+                      : 'border-gray-150 bg-white hover:border-primary/50'
+                  }`}
+                >
+                  <div className="p-2 bg-gray-100 rounded-xl flex-shrink-0">
+                    {getIcon(addr)}
                   </div>
-                );
-              })
-            )}
+                  <div className="flex-grow min-w-0">
+                    <h5 className="font-bold text-secondary text-sm">
+                      {addr.match(/^\[(.*?)\]/)?.[1] || 'Address'}
+                    </h5>
+                    <p className="text-gray-400 text-xs truncate leading-relaxed">
+                      {cleanLabel(addr)}
+                    </p>
+                  </div>
+                  {isSelected && (
+                    <div className="w-5 h-5 rounded-full bg-primary flex items-center justify-center flex-shrink-0">
+                      <Check size={12} className="text-secondary font-black" />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </motion.div>
         )}
       </AnimatePresence>

@@ -8,18 +8,17 @@ import {
 import protect from '../middleware/protect';
 import upload from '../middleware/multer';
 import { authLimiter } from '../middleware/rateLimiter';
-import twoFactorRoutes from '../modules/twofa/twofa.routes';
 
 import {
     registerSchema, loginSchema, verifyEmailSchema,
     forgotPasswordSchema, resetPasswordSchema,
     updateProfileSchema,
 } from '../schemas/authSchemas';
-import validate, { ValidationSource } from '../middleware/validate';
+import validate from '../middleware/validate';
 
 const router = Router();
 
-// Public routes
+// ─── Public routes ────────────────────────────────────────────────────────────
 router.post('/register', authLimiter, validate(registerSchema), register);
 router.post('/verify-email', validate(verifyEmailSchema), verifyEmail);
 router.post('/login', authLimiter, validate(loginSchema), login);
@@ -28,14 +27,11 @@ router.post('/reset-password', validate(resetPasswordSchema), resetPassword);
 router.post('/google', googleAuth);
 router.post('/refresh-token', refreshToken);
 
-// Protected routes
+// ─── Protected routes ─────────────────────────────────────────────────────────
 router.post('/logout', protect, logout);
 router.get('/me', protect, getMe);
 router.patch('/update-profile', protect, validate(updateProfileSchema), updateProfile);
 router.patch('/update-avatar', protect, upload.single('avatar'), updateAvatar);
 router.patch('/toggle-duty', protect, toggleDuty);
-
-// 2FA routes (nested under /api/auth/2fa)
-router.use('/2fa', twoFactorRoutes);
 
 export default router;

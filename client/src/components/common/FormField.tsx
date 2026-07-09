@@ -12,6 +12,7 @@ interface FormFieldProps {
   icon?: ReactNode;
   error?: string;
   className?: string;
+  maxLength?: number;
 }
 
 const FormField: React.FC<FormFieldProps> = ({
@@ -26,6 +27,7 @@ const FormField: React.FC<FormFieldProps> = ({
   icon,
   error,
   className = '',
+  maxLength,
 }) => {
   return (
     <div className={className}>
@@ -45,6 +47,7 @@ const FormField: React.FC<FormFieldProps> = ({
           placeholder={placeholder}
           required={required}
           disabled={disabled}
+          maxLength={maxLength}
           className={`w-full px-4 py-3 bg-white/5 border border-white/20 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-indigo-500 focus:bg-white/10 transition disabled:opacity-50 disabled:cursor-not-allowed ${
             error ? 'border-red-500' : ''
           }`}

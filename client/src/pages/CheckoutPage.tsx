@@ -3,14 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import { useCart } from '@/hooks/useCart';
 import { useBranch } from '@/hooks/useBranch';
 import { useCustomer } from '@/hooks/useCustomer';
+import { useAuth } from '@/hooks/useAuth';
 import { CheckoutStepper } from '@/components/CheckoutStepper/CheckoutStepper';
 import { OrderTypeSelector } from '@/components/OrderTypeSelector/OrderTypeSelector';
 import { AddressSelector } from '@/components/AddressSelector/AddressSelector';
 import { useOrderTypeStore } from '@/stores/useOrderTypeStore';
 import { Button } from '@/components/ui/button';
-import { 
-  MapPin, ChevronRight, 
-  ChevronLeft, Trash2, Plus, Minus, Lock, CheckCircle2 
+import {
+  MapPin, ChevronRight,
+  ChevronLeft, Trash2, Plus, Minus, Lock, CheckCircle2
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { orderService } from '@/services/order.service';
@@ -32,15 +33,17 @@ export function CheckoutPage() {
   const { selectedBranch } = useBranch();
   const { orderType } = useOrderTypeStore();
   const { identity, isAuthenticated, selectedAddress, setAuthDrawerOpen } = useCustomer();
+  const { updateProfile } = useAuth();
 
   const [step, setStep] = useState(1);
   const [tableNumber, setTableNumber] = useState('');
-  const [guestName, setGuestName] = useState('');
+  const [guestName] = useState('');
   const [guestPhone, setGuestPhone] = useState('');
-  const [guestEmail, setGuestEmail] = useState('');
+  const [guestEmail] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'stripe' | 'bank_transfer'>('cod');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  
+  const [isSavingPhone, setIsSavingPhone] = useState(false);
+
   const [showReceipt, setShowReceipt] = useState(false);
   const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
   const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
@@ -188,7 +191,7 @@ export function CheckoutPage() {
       }
 
       toast.success('Order placed successfully!', { id: 'place_order_toast' });
-      
+
       const generatedOrderCode = response.data?.order?.orderCode || orderId;
       const newReceiptData: ReceiptData = {
         id: generatedOrderCode,
@@ -236,7 +239,7 @@ export function CheckoutPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mt-8">
           {/* Main Form Area */}
           <div className="lg:col-span-2 space-y-6">
-            
+
             {/* Step 1: Branch Review */}
             {step === 1 && (
               <div className="bg-white p-6 md:p-8 rounded-[28px] border border-gray-150 shadow-sm space-y-4">
@@ -312,7 +315,7 @@ export function CheckoutPage() {
             {/* Step 4: Customer / Address Details */}
             {step === 4 && (
               <div className="bg-white p-6 md:p-8 rounded-[28px] border border-gray-150 shadow-sm space-y-6">
-                
+
                 {orderType === 'dinein' && (
                   <div className="space-y-4">
                     <h3 className="text-xl font-heading text-secondary">Guest Dine-In</h3>
@@ -337,46 +340,59 @@ export function CheckoutPage() {
                 {orderType === 'takeaway' && (
                   <div className="space-y-4">
                     <h3 className="text-xl font-heading text-secondary">Takeaway Info</h3>
-                    {isAuthenticated && identity ? (
-                      <div className="p-4 bg-gray-50 rounded-2xl border border-gray-150 space-y-2">
-                        <p className="text-sm font-bold text-secondary">{identity.name}</p>
-                        <p className="text-xs text-gray-400">{identity.phone}</p>
-                        <p className="text-xs text-gray-450">{identity.email}</p>
+                    {!isAuthenticated ? (
+                      <div className="p-6 text-center bg-yellow-50/50 border border-yellow-100 rounded-2xl">
+                        <Lock size={32} className="mx-auto text-primary mb-2" />
+                        <p className="text-sm font-bold text-secondary mb-3">Login Required for Takeaway</p>
+                        <Button onClick={() => setAuthDrawerOpen(true)} className="bg-primary text-secondary">
+                          Sign In / Register
+                        </Button>
                       </div>
                     ) : (
-                      <div className="space-y-4">
-                        <div className="space-y-2">
-                          <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Full Name *</label>
-                          <input
-                            type="text"
-                            placeholder="John Doe"
-                            value={guestName}
-                            onChange={(e) => setGuestName(e.target.value)}
-                            className="w-full p-4 bg-gray-50 border border-gray-150 rounded-2xl focus:outline-none focus:border-primary text-secondary"
-                          />
+                      <div className="p-4 bg-gray-50 rounded-2xl border border-gray-150 space-y-3">
+                        <div>
+                          <p className="text-sm font-bold text-secondary">{identity?.name}</p>
+                          <p className="text-xs text-gray-500">{identity?.email}</p>
                         </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {identity?.phone ? (
+                          <p className="text-xs font-medium text-secondary flex items-center gap-1.5">
+                            <span className="text-gray-400">📞</span> {identity.phone}
+                          </p>
+                        ) : (
                           <div className="space-y-2">
-                            <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Phone Number *</label>
-                            <input
-                              type="tel"
-                              placeholder="+92 300 1234567"
-                              value={guestPhone}
-                              onChange={(e) => setGuestPhone(e.target.value)}
-                              className="w-full p-4 bg-gray-50 border border-gray-150 rounded-2xl focus:outline-none focus:border-primary text-secondary"
-                            />
+                            <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Phone Number * (required for takeaway)</label>
+                            <div className="flex gap-2">
+                              <input
+                                type="tel"
+                                placeholder="+92 300 1234567"
+                                value={guestPhone}
+                                onChange={(e) => setGuestPhone(e.target.value)}
+                                className="flex-1 p-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-primary text-secondary text-sm"
+                              />
+                              <button
+                                type="button"
+                                disabled={isSavingPhone || !guestPhone.trim()}
+                                onClick={async () => {
+                                  if (!guestPhone.trim()) return;
+                                  setIsSavingPhone(true);
+                                  try {
+                                    await updateProfile({ phone: guestPhone.trim() });
+                                    toast.success('Phone number saved to your profile!');
+                                    setGuestPhone('');
+                                  } catch (err: any) {
+                                    toast.error(err?.response?.data?.message || 'Failed to save phone number.');
+                                  } finally {
+                                    setIsSavingPhone(false);
+                                  }
+                                }}
+                                className="px-4 py-3 bg-primary text-secondary text-xs font-black rounded-xl hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all whitespace-nowrap"
+                              >
+                                {isSavingPhone ? '...' : 'Save'}
+                              </button>
+                            </div>
+                            <p className="text-xs text-gray-400">This will be saved to your profile for future orders.</p>
                           </div>
-                          <div className="space-y-2">
-                            <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Email (Optional)</label>
-                            <input
-                              type="email"
-                              placeholder="john@example.com"
-                              value={guestEmail}
-                              onChange={(e) => setGuestEmail(e.target.value)}
-                              className="w-full p-4 bg-gray-50 border border-gray-150 rounded-2xl focus:outline-none focus:border-primary text-secondary"
-                            />
-                          </div>
-                        </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -413,9 +429,8 @@ export function CheckoutPage() {
                       <div
                         key={method}
                         onClick={() => setPaymentMethod(method)}
-                        className={`cursor-pointer p-5 rounded-2xl border-2 transition-all flex flex-col items-center gap-3 text-center ${
-                          active ? 'border-primary bg-primary/5' : 'border-gray-150 hover:border-gray-300'
-                        }`}
+                        className={`cursor-pointer p-5 rounded-2xl border-2 transition-all flex flex-col items-center gap-3 text-center ${active ? 'border-primary bg-primary/5' : 'border-gray-150 hover:border-gray-300'
+                          }`}
                       >
                         <div className={`w-8 h-8 rounded-full border-2 flex items-center justify-center ${active ? 'border-primary' : 'border-gray-200'}`}>
                           {active && <div className="w-4 h-4 bg-primary rounded-full" />}
@@ -461,11 +476,10 @@ export function CheckoutPage() {
                 <button
                   onClick={handlePrev}
                   disabled={step === 1}
-                  className={`flex items-center gap-1.5 py-3 px-6 rounded-2xl border text-sm font-bold transition-all ${
-                    step === 1
+                  className={`flex items-center gap-1.5 py-3 px-6 rounded-2xl border text-sm font-bold transition-all ${step === 1
                       ? 'opacity-40 cursor-not-allowed border-gray-100 text-gray-300'
                       : 'border-gray-200 text-secondary hover:bg-gray-50'
-                  }`}
+                    }`}
                 >
                   <ChevronLeft size={16} />
                   <span>Previous</span>
@@ -498,7 +512,7 @@ export function CheckoutPage() {
           <div className="lg:col-span-1">
             <div className="bg-white p-6 rounded-[28px] border border-gray-150 shadow-sm space-y-6 sticky top-28">
               <h4 className="font-heading text-xl text-secondary">Order Summary</h4>
-              
+
               <div className="space-y-3.5 pt-4 border-t border-gray-100">
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-400 font-medium">Subtotal</span>

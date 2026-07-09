@@ -1,13 +1,15 @@
 import React, { useState, ChangeEvent, FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import api from '../config/api';
 import Alert from '../components/ui/Alert';
 
-
 const VerifyEmailPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
+  
+  const [email, setEmail] = useState(location.state?.email || user?.email || '');
   const [otp, setOtp] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -26,16 +28,23 @@ const VerifyEmailPage: React.FC = () => {
     setIsLoading(true);
 
     try {
+      if (!email) {
+        setError('Email context missing. Please register again.');
+        setIsLoading(false);
+        return;
+      }
+
       if (!otp || otp.length !== 6) {
         setError('Please enter a valid 6-digit code');
         setIsLoading(false);
         return;
       }
 
-      await api.post('/api/auth/verify-email', { otp });
+      // Verify email API call
+      await api.post('/api/auth/verify-email', { email, otp });
       setSuccess('Email verified successfully!');
       setTimeout(() => {
-        navigate('/admin');
+        navigate(location.state?.redirect || '/');
       }, 2000);
     } catch (err: any) {
       setError(
@@ -48,13 +57,19 @@ const VerifyEmailPage: React.FC = () => {
   };
 
   const handleResendOtp = async () => {
+    if (!email) {
+      setError('Email address is missing');
+      return;
+    }
+
     setError('');
     setSuccess('');
     setIsLoading(true);
 
     try {
-      await api.post('/api/auth/resend-otp', { email: user?.email });
-      setSuccess('OTP sent to your email');
+      // Re-trigger OTP generation using forgot-password or resend endpoint
+      await api.post('/api/auth/forgot-password', { email });
+      setSuccess('A new OTP has been sent to your email');
       setResendCooldown(60);
       const interval = setInterval(() => {
         setResendCooldown((prev) => {
@@ -92,9 +107,25 @@ const VerifyEmailPage: React.FC = () => {
               Verify Email
             </h1>
             <p className="text-gray-400 text-sm mt-2">
-              Enter the 6-digit code sent to {user?.email}
+              Enter the 6-digit code sent to {email || 'your email'}
             </p>
           </div>
+
+          {/* Email context correction input if missing */}
+          {!location.state?.email && !user?.email && (
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-gray-300 mb-2">
+                Email Address
+              </label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="w-full px-4 py-3 bg-white/5 border border-white/20 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-indigo-500 focus:bg-white/10 transition text-sm"
+              />
+            </div>
+          )}
 
           {/* Alert */}
           {error && <Alert type="error" message={error} className="mb-6" />}
@@ -119,7 +150,7 @@ const VerifyEmailPage: React.FC = () => {
             {/* Submit Button */}
             <button
               type="submit"
-              disabled={isLoading || otp.length !== 6}
+              disabled={isLoading || otp.length !== 6 || !email}
               className="w-full py-3 px-4 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold rounded-lg transition duration-200 transform hover:scale-105"
             >
               {isLoading ? 'Verifying...' : 'Verify Email'}
@@ -131,7 +162,7 @@ const VerifyEmailPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleResendOtp}
-                disabled={resendCooldown > 0 || isLoading}
+                disabled={resendCooldown > 0 || isLoading || !email}
                 className="text-indigo-400 hover:text-indigo-300 disabled:text-gray-500 disabled:cursor-not-allowed font-semibold transition"
               >
                 {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend Code'}
@@ -152,3 +183,4 @@ const VerifyEmailPage: React.FC = () => {
 };
 
 export default VerifyEmailPage;
+

@@ -11,6 +11,7 @@ import {
   Info,
   Loader2,
   AlertCircle,
+  Lock,
 } from 'lucide-react';
 import { useReservationStore, Table } from '@/stores/useReservationStore';
 import { CATEGORIES, getSuggestedCategory, getReservationFee } from '@/utils/reservationFeeLogic';
@@ -24,11 +25,13 @@ import { useNavigate } from 'react-router-dom';
 import { getAvailableTables, createBooking } from '@/config/api';
 import { ReceiptModal, ReceiptData } from '@/components/common/ReceiptModal';
 import { useBranch } from '@/hooks/useBranch';
+import { useCustomer } from '@/hooks/useCustomer';
 
 export function BookTablePage() {
   const navigate = useNavigate();
   const { selectedBranch } = useBranch();
   const activeBranchId = selectedBranch?._id || '';
+  const { isAuthenticated, setAuthDrawerOpen } = useCustomer();
 
   const {
     selectedCategory,
@@ -644,10 +647,21 @@ const nextStep = async () => {
                     <h3 className="text-xl font-bold text-secondary mb-6 flex items-center gap-2">
                       <TableIcon className="text-primary" /> Provide Your Details
                     </h3>
-                    <ReservationForm onSubmit={(data) => {
-                      setReservationData(data);
-                      nextStep();
-                    }} />
+                    
+                    {!isAuthenticated ? (
+                      <div className="p-6 text-center bg-yellow-50/50 border border-yellow-100 rounded-2xl">
+                        <Lock size={32} className="mx-auto text-primary mb-2" />
+                        <p className="text-sm font-bold text-secondary mb-3">Login Required to Book a Table</p>
+                        <Button onClick={() => setAuthDrawerOpen(true)} className="bg-primary text-secondary">
+                          Sign In / Register
+                        </Button>
+                      </div>
+                    ) : (
+                      <ReservationForm onSubmit={(data) => {
+                        setReservationData(data);
+                        nextStep();
+                      }} />
+                    )}
                   </div>
                   <div className="flex gap-4">
                     <Button variant="outline" onClick={prevStep} className="flex-1 py-6 rounded-2xl">

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useCustomer } from '@/hooks/useCustomer';
-import { X, Phone, Chrome, Key, ArrowRight, ShieldCheck } from 'lucide-react';
+import { X, Phone, Key, ArrowRight, ShieldCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 
@@ -11,7 +11,7 @@ interface LoginDrawerProps {
 
 export const LoginDrawer: React.FC<LoginDrawerProps> = ({ isOpen, onClose }) => {
   const { setGuestDetails } = useCustomer();
-  
+
   const [step, setStep] = useState<'options' | 'phone' | 'otp'>('options');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [otpCode, setOtpCode] = useState('');
@@ -116,21 +116,25 @@ export const LoginDrawer: React.FC<LoginDrawerProps> = ({ isOpen, onClose }) => 
                   </p>
 
                   <button
-                    onClick={handleGoogleLogin}
+                    onClick={() => {
+                      onClose();
+                      window.location.href = `/signup?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+                    }}
                     disabled={isLoading}
                     className="w-full flex items-center justify-center gap-3 p-4 bg-gray-50 border border-gray-150 rounded-2xl hover:bg-gray-100 transition-all font-bold text-secondary text-sm group"
                   >
-                    <Chrome size={18} className="text-red-500 group-hover:scale-110 transition-transform" />
-                    <span>Continue with Google</span>
+                    <span>Sign Up</span>
                   </button>
 
                   <button
-                    onClick={() => setStep('phone')}
+                    onClick={() => {
+                      onClose();
+                      window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+                    }}
                     disabled={isLoading}
                     className="w-full flex items-center justify-center gap-3 p-4 bg-secondary text-white rounded-2xl hover:bg-secondary/95 transition-all font-bold text-sm"
                   >
-                    <Phone size={18} className="text-primary" />
-                    <span>Continue with Phone Number</span>
+                    <span>Continue with Email</span>
                   </button>
 
                   <div className="pt-4 text-center">
