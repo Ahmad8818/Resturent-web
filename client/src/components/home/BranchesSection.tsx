@@ -81,11 +81,15 @@ const BranchesSection: React.FC<Props> = ({ branchesQuery }) => {
             const displayPhone = b.phone || b.contact?.phone || 'Contact available on request';
 
             return (
-              <Link 
+              <>  
+              {/* <Link 
                 key={b._id} 
                 to={`/branches/${b._id}`}
                 className="group bg-white border border-zinc-100 rounded-2xl overflow-hidden shadow-sm hover:shadow-xl hover:border-zinc-200 transition-all duration-300 flex flex-col relative"
-              >
+              > */}
+              <div
+              className="group bg-white border border-zinc-100 rounded-2xl overflow-hidden shadow-sm hover:shadow-xl hover:border-zinc-200 transition-all duration-300 flex flex-col relative"
+              >  
                 <div className="w-full h-44 overflow-hidden bg-zinc-900 relative">
                   <img
                     src={resolvedImageSrc}
@@ -129,7 +133,9 @@ const BranchesSection: React.FC<Props> = ({ branchesQuery }) => {
                     <Copy size={10} className="shrink-0 ml-auto opacity-60" />
                   </button>
                 </div>
-              </Link>
+                </div>
+              {/* </Link> */}
+              </>
             );
           })
         )}
