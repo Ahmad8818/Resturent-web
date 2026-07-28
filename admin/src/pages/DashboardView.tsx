@@ -102,55 +102,101 @@ selectedBranchId
     });
   }
 
-  const stats = [
-    {
-      label: 'Total Revenue',
-      value: `₨${safeAnalytics.totalRevenue.toLocaleString(undefined, { 
-        minimumFractionDigits: 2, 
-        maximumFractionDigits: 2 
-      })}`,
-      trend: '+12.5%',
-      isUp: true,
-      icon: DollarSign,
-      color: 'from-emerald-400 to-teal-500',
-      tooltip: 'Only paid and completed orders'
-    },
-    {
-      label: 'Total Cost',
-      value: `₨${safeAnalytics.totalCost.toLocaleString(undefined, { 
-        minimumFractionDigits: 2, 
-        maximumFractionDigits: 2 
-      })}`,
-      trend: '+8.2%',
-      isUp: true,
-      icon: ArrowDownRight,
-      color: 'from-pink-400 to-rose-500',
-      tooltip: 'Cost of ingredients based on recipes'
-    },
-    {
-      label: 'Total Profit',
-      value: `₨${safeAnalytics.totalProfit.toLocaleString(undefined, { 
-        minimumFractionDigits: 2, 
-        maximumFractionDigits: 2 
-      })}`,
-      trend: `${safeAnalytics.profitMargin?.toFixed(1) || '0'}% Margin`,
-      isUp: true,
-      icon: ArrowUpRight,
-      color: 'from-indigo-400 to-purple-500',
-      tooltip: 'Revenue minus Cost'
-    },
-    {
-      label: 'Completed Orders',
-      value: safeAnalytics.totalOrders,
-      trend: '+4.1%',
-      isUp: true,
-      icon: ShoppingBag,
-      color: 'from-amber-400 to-orange-500',
-      tooltip: 'Completed and paid orders only'
-    },
-  ];
+  // const stats = [
+  //   {
+  //     label: 'Total Revenue',
+  //     value: `₨${safeAnalytics.totalRevenue.toLocaleString(undefined, { 
+  //       minimumFractionDigits: 2, 
+  //       maximumFractionDigits: 2 
+  //     })}`,
+  //     trend: '+12.5%',
+  //     isUp: true,
+  //     icon: DollarSign,
+  //     color: 'from-emerald-400 to-teal-500',
+  //     tooltip: 'Only paid and completed orders'
+  //   },
+  //   {
+  //     label: 'Total Cost',
+  //     value: `₨${safeAnalytics.totalCost.toLocaleString(undefined, { 
+  //       minimumFractionDigits: 2, 
+  //       maximumFractionDigits: 2 
+  //     })}`,
+  //     trend: '+8.2%',
+  //     isUp: true,
+  //     icon: ArrowDownRight,
+  //     color: 'from-pink-400 to-rose-500',
+  //     tooltip: 'Cost of ingredients based on recipes'
+  //   },
+  //   {
+  //     label: 'Total Profit',
+  //     value: `₨${safeAnalytics.totalProfit.toLocaleString(undefined, { 
+  //       minimumFractionDigits: 2, 
+  //       maximumFractionDigits: 2 
+  //     })}`,
+  //     trend: `${safeAnalytics.profitMargin?.toFixed(1) || '0'}% Margin`,
+  //     isUp: true,
+  //     icon: ArrowUpRight,
+  //     color: 'from-indigo-400 to-purple-500',
+  //     tooltip: 'Revenue minus Cost'
+  //   },
+  //   {
+  //     label: 'Completed Orders',
+  //     value: safeAnalytics.totalOrders,
+  //     trend: '+4.1%',
+  //     isUp: true,
+  //     icon: ShoppingBag,
+  //     color: 'from-amber-400 to-orange-500',
+  //     tooltip: 'Completed and paid orders only'
+  //   },
+  // ];
 
   // Color palette for chart
+
+const stats = [
+  {
+    label: 'Total Revenue',
+    value: `₨${(safeAnalytics.totalRevenue || 0).toLocaleString(undefined, { 
+      maximumFractionDigits: 0 
+    })}`,
+    trend: '+12.5%',
+    isUp: true,
+    icon: DollarSign,
+    color: 'from-emerald-400 to-teal-500',
+    tooltip: 'Only paid and completed orders'
+  },
+  {
+    label: 'Total Cost',
+    value: `₨${(safeAnalytics.totalCost || 0).toLocaleString(undefined, { 
+      maximumFractionDigits: 0 
+    })}`,
+    trend: '+8.2%',
+    isUp: true,
+    icon: ArrowDownRight,
+    color: 'from-pink-400 to-rose-500',
+    tooltip: 'Cost of ingredients based on recipes'
+  },
+  {
+    label: 'Total Profit',
+    value: `₨${(safeAnalytics.totalProfit || 0).toLocaleString(undefined, { 
+      maximumFractionDigits: 0 
+    })}`,
+    trend: `${safeAnalytics.profitMargin?.toFixed(0) || '0'}% Margin`,
+    isUp: true,
+    icon: ArrowUpRight,
+    color: 'from-indigo-400 to-purple-500',
+    tooltip: 'Revenue minus Cost'
+  },
+  {
+    label: 'Completed Orders',
+    value: Math.trunc(safeAnalytics.totalOrders || 0).toLocaleString(),
+    trend: '+4.1%',
+    isUp: true,
+    icon: ShoppingBag,
+    color: 'from-amber-400 to-orange-500',
+    tooltip: 'Completed and paid orders only'
+  },
+];
+
   const colors = ['#6366f1', '#f43f5e', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4', '#14b8a6'];
 
   if (isAnalyticsLoading) {

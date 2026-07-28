@@ -425,15 +425,20 @@ export function CheckoutPage() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {(['cod', 'stripe', 'bank_transfer'] as const).map((method) => {
                     const active = paymentMethod === method;
+                    const isUnavailable = method === 'bank_transfer';
                     return (
-                      <div
+                      <button
                         key={method}
-                        onClick={() => setPaymentMethod(method)}
-                        className={`cursor-pointer p-5 rounded-2xl border-2 transition-all flex flex-col items-center gap-3 text-center ${active ? 'border-primary bg-primary/5' : 'border-gray-150 hover:border-gray-300'
-                          }`}
+                        type="button"
+                        onClick={() => {
+                          if (isUnavailable) return;
+                          setPaymentMethod(method);
+                        }}
+                        disabled={isUnavailable}
+                        className={`w-full p-5 rounded-2xl border-2 transition-all flex flex-col items-center gap-3 text-center ${active ? 'border-primary bg-primary/5' : 'border-gray-150 hover:border-gray-300'} ${isUnavailable ? 'cursor-not-allowed opacity-60 bg-gray-50 border-gray-200' : 'cursor-pointer'} focus:outline-none focus:ring-2 focus:ring-primary`}
                       >
                         <div className={`w-8 h-8 rounded-full border-2 flex items-center justify-center ${active ? 'border-primary' : 'border-gray-200'}`}>
-                          {active && <div className="w-4 h-4 bg-primary rounded-full" />}
+                          {active && !isUnavailable && <div className="w-4 h-4 bg-primary rounded-full" />}
                         </div>
                         <div>
                           <h4 className="font-bold text-secondary text-sm uppercase">
@@ -442,8 +447,13 @@ export function CheckoutPage() {
                           <p className="text-gray-400 text-[10px] mt-0.5 uppercase tracking-wide">
                             {method === 'cod' ? 'On delivery' : method === 'stripe' ? 'via Stripe' : 'Bank Direct'}
                           </p>
+                          {isUnavailable && (
+                            <span className="mt-1 block text-[10px] font-semibold uppercase text-red-500">
+                              Unavailable
+                            </span>
+                          )}
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
