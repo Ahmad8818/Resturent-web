@@ -77,6 +77,11 @@ export function CheckoutPage() {
         toast.error('Please select an order type.');
         return false;
       }
+      if (orderType === 'dinein' && !isAuthenticated) {
+        toast.error('Please login to use dine-in orders.');
+        setAuthDrawerOpen(true);
+        return false;
+      }
       return true;
     }
     if (currentStep === 4) {
