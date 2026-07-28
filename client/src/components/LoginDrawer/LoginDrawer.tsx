@@ -54,19 +54,19 @@ export const LoginDrawer: React.FC<LoginDrawerProps> = ({ isOpen, onClose }) => 
     }, 1200);
   };
 
-  const handleGoogleLogin = () => {
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      setGuestDetails({
-        name: 'Google User',
-        phone: '+923000000000',
-        email: 'user@google.com'
-      });
-      toast.success('Authenticated with Google!');
-      onClose();
-    }, 1000);
-  };
+  // const handleGoogleLogin = () => {
+  //   setIsLoading(true);
+  //   setTimeout(() => {
+  //     setIsLoading(false);
+  //     setGuestDetails({
+  //       name: 'Google User',
+  //       phone: '+923000000000',
+  //       email: 'user@google.com'
+  //     });
+  //     toast.success('Authenticated with Google!');
+  //     onClose();
+  //   }, 1000);
+  // };
 
   return (
     <AnimatePresence>
