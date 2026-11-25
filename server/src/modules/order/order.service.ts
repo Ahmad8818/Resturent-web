@@ -118,6 +118,9 @@ export default class OrderService {
         items: Array<{ menuItemId: string; quantity: number; spiceLevel?: string; addons?: string[]; isDeal?: boolean; dealId?: string }>,
         branchId: string
     ) {
+        const branch = await BranchModel.findById(branchId).select('restaurantId');
+        if (!branch) throw new AppError('Branch not found.', 404);
+
         const expandedItems = await DealPricingService.expandDealItems(
             items.map(item => ({
                 menuItemId: item.isDeal ? (item.dealId || item.menuItemId) : item.menuItemId,
@@ -132,11 +135,11 @@ export default class OrderService {
             .filter(item => !item.isDeal)
             .map(item => item.menuItemId);
         const menuItems = productIds.length > 0
-            ? await MenuRepository.findAvailableByIdsAndBranch(productIds, branchId)
+            ? await MenuRepository.findAvailableByIdsAndBranch(productIds, branchId, branch.restaurantId)
             : [];
         const menuItemMap = new Map(menuItems.map(item => [item._id.toString(), item]));
 
-        return expandedItems.map(expandedItem => {
+        const validatedItems = expandedItems.map(expandedItem => {
             if (expandedItem.isDeal) {
                 return {
                     menuItem: new mongoose.Types.ObjectId(expandedItem.menuItemId),
@@ -153,7 +156,10 @@ export default class OrderService {
 
             const product = menuItemMap.get(expandedItem.menuItemId);
             if (!product) {
-                throw new AppError(`Product not found: ${expandedItem.menuItemId}`, 404);
+                throw new AppError('This product is currently out of stock or unavailable at the selected branch.', 409, 'OUT_OF_STOCK');
+            }
+            if (product.maxAvailable < expandedItem.quantity) {
+                throw new AppError('There is not enough stock to fulfill this quantity.', 409, 'OUT_OF_STOCK');
             }
 
             return {
@@ -166,6 +172,16 @@ export default class OrderService {
                 addons: [],
             };
         });
+
+        return validatedItems;
+    }
+
+    static async validateCartItems(
+        items: Array<{ menuItemId: string; quantity: number; isDeal?: boolean; dealId?: string }>,
+        branchId: string
+    ): Promise<void> {
+        const validatedItems = await this.buildValidatedOrderItems(items, branchId);
+        await StockService.validateStockAvailability(validatedItems, branchId);
     }
 
     // ── Order Creation ─────────────────────────────────────────────────────────
@@ -200,6 +216,7 @@ export default class OrderService {
 
         // ── 1. Expand any deal items into their underlying products ───────
         const validatedItems = await this.buildValidatedOrderItems(input.items, branchId as string);
+        await StockService.validateStockAvailability(validatedItems, branchId);
 
         // ── 3. Domain: calculate totals ─────────────────────────────────────
         const totals = calculateOrderTotals(validatedItems, input.orderType);
@@ -281,6 +298,7 @@ export default class OrderService {
 
         // 1. Expand any deal items into their underlying products
         const validatedItems = await this.buildValidatedOrderItems(input.items, branchId as string);
+        await StockService.validateStockAvailability(validatedItems, branchId);
 
         // 3. Calculate totals
         const totals = calculateOrderTotals(validatedItems, input.orderType);

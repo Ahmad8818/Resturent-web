@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import AppError from '../../utils/AppError';
 import DealModel from './deal.model';
 import MenuItemModel from '../product/product.model';
+import BranchModel from '../../models/Branch';
 
 export class DealPricingService {
     /**
@@ -15,37 +16,46 @@ export class DealPricingService {
         }
 
         if (deal.status !== 'ACTIVE') {
-            throw new AppError('This deal is currently inactive', 400);
+            const expired = deal.status === 'EXPIRED';
+            throw new AppError(
+                expired ? 'This deal has expired' : 'This deal is currently inactive',
+                409,
+                expired ? 'DEAL_EXPIRED' : 'DEAL_UNAVAILABLE',
+            );
         }
 
         // Branch check
         const normalizedBranchId = branchId?.toString();
+        const branch = await BranchModel.findById(normalizedBranchId).select('restaurantId');
+        if (!branch || branch.restaurantId.toString() !== deal.restaurantId.toString()) {
+            throw new AppError('This deal is not available in the selected branch', 409, 'DEAL_UNAVAILABLE');
+        }
         const hasBranch = (deal.branchIds || []).some((b: any) => {
             const storedBranchId = b?.toString?.() || String(b);
             return storedBranchId === normalizedBranchId;
         });
         if (!hasBranch) {
-            throw new AppError('This deal is not available in the selected branch', 400);
+            throw new AppError('This deal is not available in the selected branch', 409, 'DEAL_UNAVAILABLE');
         }
 
         const now = new Date();
 
         // Date range check
         if (deal.startDate && now < deal.startDate) {
-            throw new AppError('This deal has not started yet', 400);
+            throw new AppError('This deal has not started yet', 409, 'DEAL_NOT_STARTED');
         }
-        if (deal.endDate && now > deal.endDate) {
+        if (deal.endDate && now >= deal.endDate) {
             // Automatically mark as expired in DB
             deal.status = 'EXPIRED';
             await deal.save();
-            throw new AppError('This deal has expired', 400);
+            throw new AppError('This deal has expired', 409, 'DEAL_EXPIRED');
         }
 
         // Days of week check (0 = Sunday, 1 = Monday, etc.)
         if (deal.daysOfWeek && deal.daysOfWeek.length > 0) {
             const currentDay = now.getDay();
             if (!deal.daysOfWeek.includes(currentDay)) {
-                throw new AppError('This deal is not active on this day of the week', 400);
+                throw new AppError('This deal is not active on this day of the week', 409, 'DEAL_UNAVAILABLE');
             }
         }
 
@@ -61,8 +71,8 @@ export class DealPricingService {
             const startTimeMinutes = startH * 60 + startM;
             const endTimeMinutes = endH * 60 + endM;
 
-            if (currentTimeMinutes < startTimeMinutes || currentTimeMinutes > endTimeMinutes) {
-                throw new AppError(`This deal is only valid between ${deal.startTime} and ${deal.endTime}`, 400);
+            if (currentTimeMinutes < startTimeMinutes || currentTimeMinutes >= endTimeMinutes) {
+                throw new AppError(`This deal is only valid between ${deal.startTime} and ${deal.endTime}`, 409, 'DEAL_UNAVAILABLE');
             }
         }
 
@@ -71,12 +81,20 @@ export class DealPricingService {
             const productIds = deal.items.map(item => item.productId);
             const products = await MenuItemModel.find({
                 _id: { $in: productIds },
+                restaurantId: deal.restaurantId,
                 branchId: new Types.ObjectId(branchId),
-                isAvailable: true
+                isAvailable: true,
+                maxAvailable: { $gt: 0 },
             });
 
-            if (products.length !== productIds.length) {
-                throw new AppError('One or more items in this deal are currently out of stock or unavailable', 400);
+            if (products.length !== new Set(productIds.map((id) => id.toString())).size) {
+                throw new AppError('One or more items in this deal are currently out of stock or unavailable', 409, 'OUT_OF_STOCK');
+            }
+            const productMap = new Map(products.map((product) => [product._id.toString(), product]));
+            if (deal.items.some((dealItem) =>
+                (productMap.get(dealItem.productId.toString())?.maxAvailable ?? 0) < dealItem.quantity
+            )) {
+                throw new AppError('There is not enough stock to fulfill this deal.', 409, 'OUT_OF_STOCK');
             }
         }
 

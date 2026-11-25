@@ -4,6 +4,7 @@ export type TableType = 'couple' | 'friends' | 'family' | 'business';
 
 export interface IPublicBranch {
   _id: string;
+  restaurantId?: string;
   name: string;
   description?: string;
   image?: {

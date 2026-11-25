@@ -15,14 +15,15 @@ export const PopularCard: React.FC<PopularCardProps> = ({ item }) => {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   // const [isFavorited, setIsFavorited] = useState(false);
 
-  const handleAddToCart = useCallback((e: React.MouseEvent) => {
+  const handleAddToCart = useCallback(async (e: React.MouseEvent) => {
     e.stopPropagation();
-    addItem({
+    await addItem({
       id: item._id,
       name: item.name,
       price: item.dealPrice || item.price,
       image: item.image?.url,
       maxAvailable: item.maxAvailable,
+      ...(item.dealId ? { isDeal: true, dealId: item.dealId, productId: item.dealId } : {}),
     });
   }, [item, addItem]);
 
@@ -106,9 +107,10 @@ export const PopularCard: React.FC<PopularCardProps> = ({ item }) => {
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
             onClick={handleAddToCart}
+            disabled={!item.isAvailable || (item.maxAvailable !== undefined && item.maxAvailable <= 0)}
             className="mt-auto bg-amber-500 text-white font-semibold py-2 rounded-lg hover:bg-amber-600 transition-colors w-full"
           >
-            Add to Cart
+            {item.isAvailable && (item.maxAvailable === undefined || item.maxAvailable > 0) ? 'Add to Cart' : 'Unavailable'}
           </motion.button>
         </div>
       </motion.div>

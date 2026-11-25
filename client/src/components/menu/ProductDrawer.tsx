@@ -23,24 +23,27 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
   const [quantity, setQuantity] = useState(cartItem?.quantity || 1);
   const [specialInstructions, setSpecialInstructions] = useState('');
 
-  const handleAddToCart = useCallback(() => {
+  const handleAddToCart = useCallback(async () => {
     if (cartItem) {
       // Update quantity if already in cart
       const quantityDiff = quantity - cartItem.quantity;
       if (quantityDiff > 0) {
-        updateQuantity(item._id, quantityDiff);
+        const updated = await updateQuantity(item._id, quantityDiff);
+        if (!updated) return;
       } else if (quantityDiff < 0) {
-        updateQuantity(item._id, quantityDiff);
+        await updateQuantity(item._id, quantityDiff);
       }
     } else {
       // Add new item to cart
-      addItem({
+      const added = await addItem({
         id: item._id,
         name: item.name,
         price: item.dealPrice || item.price,
         image: item.image?.url,
         maxAvailable: item.maxAvailable,
+        ...(item.dealId ? { isDeal: true, dealId: item.dealId, productId: item.dealId } : {}),
       });
+      if (!added) return;
       // Set to 1 since addItem adds 1
       setQuantity(1);
     }
@@ -55,15 +58,15 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
   }, [item._id, cartItem, removeItem, onClose]);
 
   const handleIncreaseQuantity = useCallback(() => {
-    if (item.maxAvailable && quantity >= item.maxAvailable) return;
+    if (item.maxAvailable !== undefined && quantity >= item.maxAvailable) return;
     setQuantity(q => q + 1);
-  }, [item.maxAvailable]);
+  }, [item.maxAvailable, quantity]);
 
   const handleDecreaseQuantity = useCallback(() => {
     if (quantity > 1) {
       setQuantity(q => q - 1);
     }
-  }, []);
+  }, [quantity]);
 
   const totalPrice = (item.dealPrice || item.price) * quantity;
   const discountPercent = item.dealPrice && item.price > item.dealPrice
@@ -248,7 +251,8 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
                     onClick={handleAddToCart}
-                    className="w-full bg-amber-500 text-white font-bold py-3 rounded-lg hover:bg-amber-600 transition-colors"
+                    disabled={!item.isAvailable || (item.maxAvailable !== undefined && item.maxAvailable <= 0)}
+                    className="w-full bg-amber-500 text-white font-bold py-3 rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Update Cart
                   </motion.button>
@@ -266,9 +270,10 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={handleAddToCart}
-                  className="w-full bg-amber-500 text-white font-bold py-3 rounded-lg hover:bg-amber-600 transition-colors"
+                  disabled={!item.isAvailable || (item.maxAvailable !== undefined && item.maxAvailable <= 0)}
+                  className="w-full bg-amber-500 text-white font-bold py-3 rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Add to Cart - ₨{totalPrice.toFixed(0)}
+                  {!item.isAvailable || (item.maxAvailable !== undefined && item.maxAvailable <= 0) ? 'Unavailable' : `Add to Cart - ₨${totalPrice.toFixed(0)}`}
                 </motion.button>
               )}
             </div>

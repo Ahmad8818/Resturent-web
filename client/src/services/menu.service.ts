@@ -17,6 +17,12 @@ export interface MenuItemResponse {
   data: IMenuItem;
 }
 
+export interface CartItemAvailabilityResponse {
+  success: boolean;
+  message: string;
+  data: { available: boolean };
+}
+
 export interface CategoryListResponse {
   success: boolean;
   message: string;
@@ -39,6 +45,18 @@ const withBranch = (branchId?: string, restaurantId?: string) => ({
 });
 
 class MenuService {
+  async validateCartItem(
+    cart: { items: Array<{ menuItemId: string; quantity: number; isDeal?: boolean; dealId?: string }> },
+    branchId: string,
+  ): Promise<CartItemAvailabilityResponse> {
+    const response = await apiClient.post<CartItemAvailabilityResponse>(
+      '/public/cart/validate',
+      cart,
+      withBranch(branchId),
+    );
+    return response.data;
+  }
+
   /**
    * Get all menu items — PUBLIC endpoint, no auth required.
    * Optionally scoped to a branch via x-branch-id header.

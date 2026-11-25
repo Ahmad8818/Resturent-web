@@ -8,6 +8,7 @@ import { ArrowLeft, ShoppingCart, Star, StarHalf } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import toast from 'react-hot-toast';
 import { ProductReviews } from '@/components/sections/ProductReviews';
+import { isAxiosError } from 'axios';
 
 export const ProductDetailPage: React.FC = () => {
     const { id } = useParams<{ id: string }>();
@@ -18,7 +19,7 @@ export const ProductDetailPage: React.FC = () => {
     const { addItem, setIsCartOpen } = useCartStore();
 
     // Fetch the detailed item via React Query
-    const { data: menuData, isLoading, isError } = useMenuItem(id || '');
+    const { data: menuData, isLoading, isError, error } = useMenuItem(id || '');
     const product = menuData?.data;
 
     useEffect(() => {
@@ -31,19 +32,20 @@ export const ProductDetailPage: React.FC = () => {
         }
     }, [id]);
 
-    const handleAddToCart = () => {
+    const handleAddToCart = async () => {
         if (!product) return;
         if (!product.isAvailable) {
             toast.error(`${product.name} is currently out of stock.`);
             return;
         }
-        addItem({
+        const added = await addItem({
             id: String(product._id),  // Ensure ID is always a string
             name: product.name,
             price: product.price,
             image: product.image?.url || '',
             maxAvailable: product.maxAvailable,
         });
+        if (!added) return;
         toast.success(`${product.name} added to cart!`);
         setIsCartOpen(false);
     };
@@ -101,7 +103,19 @@ export const ProductDetailPage: React.FC = () => {
         );
     }
 
+    const isOutOfStock = isAxiosError<{ code?: string }>(error)
+        && error.response?.data?.code === 'OUT_OF_STOCK';
+
     if (isError || !product) {
+        if (isOutOfStock) {
+            return (
+                <div className="pt-32 pb-20 min-h-screen container mx-auto px-6 text-center">
+                    <h1 className="text-3xl font-heading text-secondary">Product unavailable</h1>
+                    <p className="mt-3 text-gray-600">This product is currently out of stock at your selected branch.</p>
+                    <Link to="/menu" className="mt-6 inline-flex text-primary font-bold">Back to Menu</Link>
+                </div>
+            );
+        }
         return <Navigate to="/" replace />;
     }
 
@@ -243,12 +257,12 @@ export const ProductDetailPage: React.FC = () => {
                         >
                             <Button
                                 onClick={handleAddToCart}
-                                disabled={!product.isAvailable}
+                                disabled={!product.isAvailable || (product.maxAvailable !== undefined && product.maxAvailable <= 0)}
                                 className="w-full py-8 text-xl rounded-2xl flex items-center justify-center gap-4 group overflow-hidden relative bg-gradient-to-r from-amber-200 to-amber-400 hover:from-amber-300 hover:to-amber-100 shadow-lg hover:shadow-xl transition-all duration-300"
                             >
                                 <div className="absolute inset-0 bg-amber-300 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-500 skew-x-[-20deg]" />
                                 <ShoppingCart size={24} />
-                                Add to Cart
+                                {product.isAvailable && product.maxAvailable !== 0 ? 'Add to Cart' : 'Unavailable'}
                             </Button>
                         </motion.div>
                     </motion.div>

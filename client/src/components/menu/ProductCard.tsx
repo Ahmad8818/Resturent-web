@@ -23,14 +23,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({ item, cartItems = [] }
     [cartItems, item._id]
   );
 
-  const handleAddToCart = useCallback((e: React.MouseEvent) => {
+  const handleAddToCart = useCallback(async (e: React.MouseEvent) => {
     e.stopPropagation();
-    addItem({
+    await addItem({
       id: item._id,
       name: item.name,
       price: item.dealPrice || item.price,
       image: item.image?.url,
       maxAvailable: item.maxAvailable,
+      ...(item.dealId ? { isDeal: true, dealId: item.dealId, productId: item.dealId } : {}),
     });
   }, [item, addItem]);
 
@@ -169,7 +170,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ item, cartItems = [] }
               <motion.button
                 whileTap={{ scale: 0.9 }}
                 onClick={handleIncreaseQuantity}
-                className="flex-1 bg-amber-500 text-white font-bold text-sm py-1.5 rounded-md hover:bg-amber-600 transition-colors"
+                disabled={!item.isAvailable || (item.maxAvailable !== undefined && cartItem.quantity >= item.maxAvailable)}
+                className="flex-1 bg-amber-500 text-white font-bold text-sm py-1.5 rounded-md hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 +
               </motion.button>
@@ -180,9 +182,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ item, cartItems = [] }
               whileTap={{ scale: 0.98 }}
               onClick={handleAddToCart}
               className="w-full bg-amber-500 text-white font-semibold py-2.5 rounded-lg hover:bg-amber-600 transition-colors"
-              disabled={!item.isAvailable}
+              disabled={!item.isAvailable || (item.maxAvailable !== undefined && item.maxAvailable <= 0)}
             >
-              {item.isAvailable ? 'Add to Cart' : 'Unavailable'}
+              {item.isAvailable && (item.maxAvailable === undefined || item.maxAvailable > 0) ? 'Add to Cart' : 'Unavailable'}
             </motion.button>
           )}
         </div>

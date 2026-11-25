@@ -40,6 +40,7 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
                 message: 'Order already processed (idempotency hit).',
                 data: existing.responsePayload,
             });
+
         }
     }
 //note:test code 
@@ -213,6 +214,21 @@ if (currentReservation) {
         data: paymentResponse,
     });
 });
+
+export const validateCartItems = asyncHandler(async (req: Request, res: Response) => {
+    const branchId = req.headers['x-branch-id'] as string | undefined;
+    if (!branchId || !mongoose.Types.ObjectId.isValid(branchId)) {
+        throw new AppError('A valid selected branch is required.', 400);
+    }
+
+    await OrderService.validateCartItems(req.body.items, branchId);
+    res.status(200).json({
+        success: true,
+        message: 'Cart items are available.',
+        data: { available: true },
+    });
+});
+
 // Alias — supports frontend's specific Stripe endpoint path
 export const stripeCheckout = asyncHandler(async (req: Request, res: Response) => {
     const {

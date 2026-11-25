@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { useCartStore } from '@/stores/useCartStore';
 import { IMenuItem } from '@/types/menu';
 import AnimatedContent from './animated-content';
+import { isDealCurrentlyAvailable } from '@/utils/dealAvailability';
 
 interface MenuCardProps {
     item: IMenuItem;
@@ -18,8 +19,8 @@ export function MenuCard({ item, index = 0 }: MenuCardProps) {
         e.preventDefault();
         e.stopPropagation();
         
-        if (!item.isAvailable) {
-            toast.error(`${item.name} is currently out of stock.`);
+        if (!item.isAvailable || (item.maxAvailable !== undefined && item.maxAvailable <= 0) || (item.dealId && !isDealCurrentlyAvailable(item))) {
+            toast.error(`${item.name} is currently unavailable.`);
             return;
         }
 
@@ -30,11 +31,14 @@ export function MenuCard({ item, index = 0 }: MenuCardProps) {
             quantity: 1,
             image: item.image?.url || '',
             maxAvailable: item.maxAvailable,
+            ...(item.dealId ? { isDeal: true, dealId: item.dealId, productId: item.dealId } : {}),
         };
         
-        addItem(cartItem);
-        toast.success(`${item.name} added to cart!`);
-        setIsCartOpen(false);
+        void addItem(cartItem).then((added) => {
+            if (!added) return;
+            toast.success(`${item.name} added to cart!`);
+            setIsCartOpen(false);
+        });
     };
 
     const displayPrice = item.isDeal && item.dealPrice ? item.dealPrice : item.price;
@@ -135,7 +139,7 @@ export function MenuCard({ item, index = 0 }: MenuCardProps) {
                             whileHover={item.isAvailable ? { scale: 1.05 } : {}}
                             whileTap={item.isAvailable ? { scale: 0.95 } : {}}
                             onClick={handleAddToCart}
-                            disabled={!item.isAvailable}
+                            disabled={!item.isAvailable || (item.maxAvailable !== undefined && item.maxAvailable <= 0) || (!!item.dealId && !isDealCurrentlyAvailable(item))}
                             className={`inline-flex h-10 w-10 items-center justify-center rounded-xl transition-all duration-200 ${
                                 item.isAvailable 
                                     ? 'bg-gray-900 text-white hover:bg-primary shadow-sm hover:shadow-md hover:shadow-primary/20' 

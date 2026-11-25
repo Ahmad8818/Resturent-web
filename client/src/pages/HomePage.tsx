@@ -3,7 +3,6 @@ import useHomeData from '@/hooks/useHomeData';
 import CategoriesSection from '../components/home/CategoriesSection';
 // import FeaturesSection from '../components/home/FeaturesSection';
 import PromotionBanner from '../components/home/PromotionBanner';
-import WhyChooseUs from '../components/home/WhyChooseUs';
 import TestimonialsSection from '../components/home/TestimonialsSection';
 import BranchesSection from '../components/home/BranchesSection';
 import { ReviewPromptModal } from '../components/home/ReviewPromptModal';
@@ -84,10 +83,6 @@ const HomePage: React.FC = () => {
 
         <section className="mt-12">
           <PromotionBanner />
-        </section>
-
-        <section className="mt-12">
-          <WhyChooseUs />
         </section>
 
         <section className="mt-12">

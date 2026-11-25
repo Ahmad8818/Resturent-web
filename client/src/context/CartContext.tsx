@@ -4,9 +4,9 @@ import { CartItem, PricingBreakdown } from '@/types/order';
 
 interface CartContextType {
   items: CartItem[];
-  addItem: (item: Omit<CartItem, 'quantity'>) => void;
+  addItem: (item: Omit<CartItem, 'quantity'>) => Promise<boolean>;
   removeItem: (id: string) => void;
-  updateQuantity: (id: string, delta: number) => void;
+  updateQuantity: (id: string, delta: number) => Promise<boolean>;
   clearCart: () => void;
   calculatePricing: () => PricingBreakdown;
   isCartOpen: boolean;

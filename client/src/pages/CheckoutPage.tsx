@@ -14,9 +14,12 @@ import {
   ChevronLeft, Trash2, Plus, Minus, Lock, CheckCircle2
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { orderService } from '@/services/order.service';
+import { orderService, OrderPayload } from '@/services/order.service';
 import { v4 as uuidv4 } from 'uuid';
 import { ReceiptModal, ReceiptData } from '@/components/common/ReceiptModal';
+import { menuService } from '@/services/menu.service';
+import { isAxiosError } from 'axios';
+import { toCartAvailabilityItems } from '@/utils/cartAvailability';
 
 const STEPS = [
   { label: 'Branch' },
@@ -31,6 +34,7 @@ export function CheckoutPage() {
   const navigate = useNavigate();
   const { items, updateQuantity, removeItem, clearCart, calculatePricing } = useCart();
   const { selectedBranch } = useBranch();
+  const selectedBranchId = selectedBranch?._id;
   const { orderType } = useOrderTypeStore();
   const { identity, isAuthenticated, selectedAddress, setAuthDrawerOpen } = useCustomer();
   const { updateProfile } = useAuth();
@@ -47,6 +51,35 @@ export function CheckoutPage() {
   const [showReceipt, setShowReceipt] = useState(false);
   const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
   const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
+  const [unavailableItems, setUnavailableItems] = useState<Array<{ id: string; name: string; message: string }>>([]);
+  const [isCheckingCart, setIsCheckingCart] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    if (!selectedBranchId || items.length === 0) {
+      setUnavailableItems([]);
+      setIsCheckingCart(false);
+      return () => { active = false; };
+    }
+
+    setIsCheckingCart(true);
+    menuService.validateCartItem({ items: toCartAvailabilityItems(items) }, selectedBranchId)
+      .then(() => {
+        if (active) setUnavailableItems([]);
+      })
+      .catch((error: unknown) => {
+        const message = isAxiosError<{ message?: string }>(error)
+          ? error.response?.data?.message || 'Availability could not be verified. Please retry.'
+          : 'Availability could not be verified. Please retry.';
+        if (active) setUnavailableItems(items.map((item) => ({ id: item.id, name: item.name, message })));
+      })
+      .finally(() => {
+        if (active) setIsCheckingCart(false);
+    });
+
+    return () => { active = false; };
+  }, [items, selectedBranchId]);
 
   // Sync step changes or check requirements
   useEffect(() => {
@@ -124,6 +157,15 @@ export function CheckoutPage() {
   };
 
   const handlePlaceOrder = async () => {
+    if (isCheckingCart) {
+      toast.error('Please wait while we check your cart availability.');
+      return;
+    }
+    if (unavailableItems.length > 0) {
+      toast.error('Remove unavailable items or update their quantities before checkout.');
+      return;
+    }
+
     setIsSubmitting(true);
     const orderId = `ORD-${uuidv4().substring(0, 8).toUpperCase()}`;
 
@@ -146,11 +188,17 @@ export function CheckoutPage() {
 
     const pricing = calculatePricing();
 
-    const orderPayload: any = {
+    if (!selectedBranch) {
+      toast.error('Please select a branch to place this order.');
+      setIsSubmitting(false);
+      return;
+    }
+
+    const orderPayload: OrderPayload = {
       orderCode: orderId,
       items: orderItems,
       orderType: orderType === 'online' ? 'online' : (orderType === 'takeaway' ? 'takeaway' : 'dinein'),
-      branchId: selectedBranch?._id || '69deb0e9daf0e34859961806',
+      branchId: selectedBranch._id,
       paymentMethod: paymentMethod === 'cod' ? 'COD' : (paymentMethod === 'stripe' ? 'STRIPE' : 'BANK'),
     };
 
@@ -216,9 +264,15 @@ export function CheckoutPage() {
       setPendingOrderId(generatedOrderCode);
       setStep(6); // Success screen
       setShowReceipt(true);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      toast.error(err?.response?.data?.message || 'Failed to place order', { id: 'place_order_toast' });
+      const message = isAxiosError<{ message?: string; code?: string }>(err)
+        ? err.response?.data?.message || 'Failed to place order'
+        : 'Failed to place order';
+      if (isAxiosError<{ message?: string; code?: string }>(err) && err.response?.status === 409) {
+        setUnavailableItems(items.map((item) => ({ id: item.id, name: item.name, message })));
+      }
+      toast.error(message, { id: 'place_order_toast' });
     } finally {
       setIsSubmitting(false);
     }
@@ -244,6 +298,20 @@ export function CheckoutPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mt-8">
           {/* Main Form Area */}
           <div className="lg:col-span-2 space-y-6">
+            {unavailableItems.length > 0 && (
+              <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+                <p className="font-bold">Some cart items are no longer available.</p>
+                <ul className="mt-2 list-disc pl-5">
+                  {unavailableItems.map((item) => (
+                    <li key={`${item.id}-${item.message}`}>
+                      <span className="font-semibold">{item.name}:</span> {item.message}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2">Remove the affected item or adjust its quantity before placing your order.</p>
+              </div>
+            )}
+
 
             {/* Step 1: Branch Review */}
             {step === 1 && (
@@ -384,8 +452,11 @@ export function CheckoutPage() {
                                     await updateProfile({ phone: guestPhone.trim() });
                                     toast.success('Phone number saved to your profile!');
                                     setGuestPhone('');
-                                  } catch (err: any) {
-                                    toast.error(err?.response?.data?.message || 'Failed to save phone number.');
+                                  } catch (err: unknown) {
+                                    const message = isAxiosError<{ message?: string }>(err)
+                                      ? err.response?.data?.message || 'Failed to save phone number.'
+                                      : 'Failed to save phone number.';
+                                    toast.error(message);
                                   } finally {
                                     setIsSavingPhone(false);
                                   }
@@ -503,10 +574,10 @@ export function CheckoutPage() {
                 {step === 5 ? (
                   <button
                     onClick={handlePlaceOrder}
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || isCheckingCart || unavailableItems.length > 0}
                     className="flex items-center gap-1.5 py-3 px-8 bg-primary text-secondary font-black rounded-2xl hover:bg-primary/95 transition-all shadow-md"
                   >
-                    <span>{isSubmitting ? 'Placing Order...' : 'Place Order'}</span>
+                    <span>{isSubmitting ? 'Placing Order...' : isCheckingCart ? 'Checking Cart...' : 'Place Order'}</span>
                     <ChevronRight size={16} />
                   </button>
                 ) : (

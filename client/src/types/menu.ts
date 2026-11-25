@@ -19,6 +19,11 @@ export interface IMenuItem {
   maxAvailable?: number;
   featured: boolean;
   isDeal: boolean;
+  dealId?: string;
+  dealMeta?: {
+    startDate?: string;
+    endDate?: string;
+  };
   dealPrice?: number;
   preparationTime?: number;
   tags: string[];

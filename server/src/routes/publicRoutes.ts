@@ -45,7 +45,7 @@ import {
 } from '../controllers/bookingController';
 
 // Orders
-import { createOrder, getOrderStatus } from '../modules/order/order.controller';
+import { createOrder, getOrderStatus, validateCartItems } from '../modules/order/order.controller';
 
 import extractUser from '../middleware/extractUser';
 import attachBranch from '../middleware/attachBranch';
@@ -61,7 +61,7 @@ import {
     paginationQuerySchema,
 } from '../schemas/additionalSchemas';
 
-import { createOrderSchema } from '../schemas/order.schema';
+import { cartValidationSchema, createOrderSchema } from '../schemas/order.schema';
 
 const router = Router();
 
@@ -213,6 +213,16 @@ router.post(
 );
 
 // ─── ORDERS ──────────────────────────────────────────────────────────────────
+/**
+ * POST /api/public/cart/validate
+ * Validates customer cart additions against the selected branch's current stock/deals.
+ */
+router.post(
+    '/cart/validate',
+    validateReq(cartValidationSchema),
+    asyncHandler(validateCartItems),
+);
+
 /**
  * POST /api/public/orders
  * Places a new order. Supports guest checkout (no account required).

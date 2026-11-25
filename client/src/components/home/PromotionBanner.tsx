@@ -148,6 +148,8 @@ import { useCart } from '@/hooks/useCart';
 import { useBranch } from '@/hooks/useBranch';
 import type { IMenuItem } from '@/types/menu';
 import { ArrowRight, Sparkles, ShoppingBag } from 'lucide-react';
+import { isDealCurrentlyAvailable } from '@/utils/dealAvailability';
+import { useDealClock } from '@/hooks/useDealClock';
 
 const getDealType = (item: IMenuItem) => {
   if (item.tags?.includes('combo')) return 'combo';
@@ -164,10 +166,11 @@ const PromotionBanner: React.FC = () => {
   const { data: dealsData } = useDealsMenu();
   const { selectedBranch } = useBranch();
   const { addItem } = useCart();
+  const now = useDealClock();
 
   const availableDeals = useMemo(
-    () => (dealsData?.data?.items ?? []).filter((item) => item.isDeal && item.isAvailable),
-    [dealsData]
+    () => (dealsData?.data?.items ?? []).filter((item) => isDealCurrentlyAvailable(item, now)),
+    [dealsData, now]
   );
 
   const selectedDeal = useMemo(() => {
@@ -181,14 +184,19 @@ const PromotionBanner: React.FC = () => {
     return getDealDisplay(selectedDeal);
   }, [selectedDeal]);
 
-  const handleClaimDeal = () => {
+  const handleClaimDeal = async () => {
     if (!selectedDeal) return;
     if (!selectedBranch) {
       toast.error('Please select a branch before claiming this deal.');
       return;
     }
 
-    addItem({
+    if (!isDealCurrentlyAvailable(selectedDeal)) {
+      toast.error('This deal is no longer available.');
+      return;
+    }
+
+    const added = await addItem({
       id: selectedDeal._id,
       productId: selectedDeal._id,
       name: selectedDeal.name,
@@ -210,7 +218,7 @@ const PromotionBanner: React.FC = () => {
       },
     });
 
-    toast.success(`${selectedDeal.name} added to cart!`);
+    if (added) toast.success(`${selectedDeal.name} added to cart!`);
   };
 
   if (!selectedDeal) {
@@ -276,8 +284,9 @@ const PromotionBanner: React.FC = () => {
           {/* Action Row */}
           <div className="flex flex-wrap items-center gap-4 pt-2">
             <button
-              onClick={handleClaimDeal}
-              className="inline-flex items-center gap-2 px-6 py-3 bg-white text-orange-600 rounded-xl font-bold shadow-md hover:shadow-lg transition-all duration-200 transform active:scale-95 hover:bg-orange-50"
+              onClick={() => { void handleClaimDeal(); }}
+              disabled={!isDealCurrentlyAvailable(selectedDeal, now)}
+              className="inline-flex items-center gap-2 px-6 py-3 bg-white text-orange-600 rounded-xl font-bold shadow-md hover:shadow-lg transition-all duration-200 transform active:scale-95 hover:bg-orange-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ShoppingBag className="w-4 h-4" />
               Claim This Deal

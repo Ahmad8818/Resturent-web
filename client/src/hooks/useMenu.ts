@@ -1,4 +1,4 @@
-import { useQuery, useInfiniteQuery, keepPreviousData } from '@tanstack/react-query';
+import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
 import { menuService } from '../services/menu.service';
 import type { MenuFilters } from '../types/menu';
 import { useBranch } from './useBranch';
@@ -12,13 +12,13 @@ type MenuListResponse = Awaited<ReturnType<typeof menuService.getAllItems>>;
 export const useMenu = (filters: MenuFilters) => {
   const { selectedBranch } = useBranch();
   const branchId = selectedBranch?._id;
-  const restaurantId = (selectedBranch as any)?.restaurantId;
+  const restaurantId = selectedBranch?.restaurantId;
 
   return useQuery({
     queryKey: ['menu', filters, branchId, restaurantId],
     queryFn: () => menuService.getAllItems(filters, branchId, restaurantId),
-    placeholderData: keepPreviousData,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 30 * 1000,
+    refetchInterval: 30 * 1000,
   });
 };
 
@@ -29,7 +29,7 @@ export const useMenu = (filters: MenuFilters) => {
 export const useMenuInfinite = (filters: Omit<MenuFilters, 'page'>) => {
   const { selectedBranch } = useBranch();
   const branchId = selectedBranch?._id;
-  const restaurantId = (selectedBranch as any)?.restaurantId;
+  const restaurantId = selectedBranch?.restaurantId;
 
   return useInfiniteQuery<MenuListResponse, Error>({
     queryKey: ['menu', 'infinite', filters, branchId, restaurantId],
@@ -42,7 +42,8 @@ export const useMenuInfinite = (filters: Omit<MenuFilters, 'page'>) => {
       return pages.length + 1;
     },
     initialPageParam: 1,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 30 * 1000,
+    refetchInterval: 30 * 1000,
   });
 };
 
@@ -52,12 +53,13 @@ export const useMenuInfinite = (filters: Omit<MenuFilters, 'page'>) => {
 export const useMenuItem = (id: string, enabled = true) => {
   const { selectedBranch } = useBranch();
   const branchId = selectedBranch?._id;
-  const restaurantId = (selectedBranch as any)?.restaurantId;
+  const restaurantId = selectedBranch?.restaurantId;
 
   return useQuery({
     queryKey: ['menuItem', id, branchId, restaurantId],
     queryFn: () => menuService.getItemById(id, branchId, restaurantId),
-    staleTime: 5 * 60 * 1000,
+    staleTime: 30 * 1000,
+    refetchInterval: 30 * 1000,
     enabled: !!id && enabled,
   });
 };
@@ -68,12 +70,13 @@ export const useMenuItem = (id: string, enabled = true) => {
 export const useFeaturedMenu = () => {
   const { selectedBranch } = useBranch();
   const branchId = selectedBranch?._id;
-  const restaurantId = (selectedBranch as any)?.restaurantId;
+  const restaurantId = selectedBranch?.restaurantId;
 
   return useQuery({
     queryKey: ['menu', 'featured', branchId, restaurantId],
     queryFn: () => menuService.getFeaturedItems(branchId, restaurantId),
-    staleTime: 10 * 60 * 1000,
+    staleTime: 30 * 1000,
+    refetchInterval: 30 * 1000,
   });
 };
 
@@ -83,12 +86,13 @@ export const useFeaturedMenu = () => {
 export const useDealsMenu = () => {
   const { selectedBranch } = useBranch();
   const branchId = selectedBranch?._id;
-  const restaurantId = (selectedBranch as any)?.restaurantId;
+  const restaurantId = selectedBranch?.restaurantId;
 
   return useQuery({
     queryKey: ['menu', 'deals', branchId, restaurantId],
     queryFn: () => menuService.getDealsItems(branchId, restaurantId),
-    staleTime: 10 * 60 * 1000,
+    staleTime: 30 * 1000,
+    refetchInterval: 30 * 1000,
   });
 };
 

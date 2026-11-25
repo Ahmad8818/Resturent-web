@@ -1,19 +1,27 @@
 import { Swiper, SwiperSlide } from 'swiper/react';
+import type { SwiperRef } from 'swiper/react';
 import { Autoplay, Pagination } from 'swiper/modules';
 import 'swiper/css';
 import 'swiper/css/pagination';
 import { motion } from 'framer-motion';
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 
 import { useDealsMenu } from '@/hooks/useMenu';
 import { MenuCard } from '@/components/common/MenuCard';
 import AnimatedContent from '@/components/common/animated-content';
+import { isDealCurrentlyAvailable } from '@/utils/dealAvailability';
+import { useDealClock } from '@/hooks/useDealClock';
 
 export function DealsMenu() {
     const { data: dealsData, isLoading, isError } = useDealsMenu();
-    const swiperRef = useRef<any>(null);
+    const swiperRef = useRef<SwiperRef | null>(null);
+    const now = useDealClock();
+    const activeDeals = useMemo(
+        () => (dealsData?.data?.items ?? []).filter((item) => isDealCurrentlyAvailable(item, now)),
+        [dealsData, now],
+    );
 
-    if (isLoading || isError || !dealsData?.data?.items?.length) return null;
+    if (isLoading || isError || activeDeals.length === 0) return null;
 
     const handleMouseEnter = () => {
         if (swiperRef.current && swiperRef.current.swiper) {
@@ -87,7 +95,7 @@ export function DealsMenu() {
                         }}
                         className="pb-16"
                     >
-                        {dealsData.data.items.map((item, index) => (
+                        {activeDeals.map((item, index) => (
                             <SwiperSlide key={item._id} className="h-auto">
                                 <MenuCard item={item} index={index} />
                             </SwiperSlide>

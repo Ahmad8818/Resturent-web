@@ -10,12 +10,32 @@ import DealModel from '../deal/deal.model';
 
 export class StockService {
 
+    static async validateStockAvailability(
+        items: Array<{ menuItem: Types.ObjectId | string; quantity: number; isDeal?: boolean; dealId?: Types.ObjectId | string }>,
+        branchId: string | Types.ObjectId
+    ): Promise<void> {
+        const requirements = await this.getIngredientRequirements(items, branchId);
+        if (requirements.size === 0) return;
+
+        const inventoryItems = await InventoryItemModel.find({
+            _id: { $in: Array.from(requirements.keys()).map((id) => new Types.ObjectId(id)) },
+            branchId: new Types.ObjectId(branchId),
+        }).select('_id availableQuantity');
+        const availableById = new Map(inventoryItems.map((item) => [item._id.toString(), item.availableQuantity]));
+
+        for (const [inventoryItemId, requiredQuantity] of requirements) {
+            if ((availableById.get(inventoryItemId) ?? 0) < requiredQuantity) {
+                throw new AppError('This item is out of stock at the selected branch.', 409, 'OUT_OF_STOCK');
+            }
+        }
+    }
+
     /**
      * Helper to calculate raw material requirements for order items.
      * Fetches all recipes in a single query and aggregates ingredients.
      */
     static async getIngredientRequirements(
-        items: Array<{ menuItem: Types.ObjectId | string; quantity: number; isDeal?: boolean; dealId?: string }>,
+        items: Array<{ menuItem: Types.ObjectId | string; quantity: number; isDeal?: boolean; dealId?: Types.ObjectId | string }>,
         branchId: string | Types.ObjectId,
         session?: ClientSession
     ): Promise<Map<string, number>> {
@@ -146,7 +166,7 @@ export class StockService {
             if (!result) {
                 // COMPENSATION: reverse all previously reserved ingredients
                 await this.compensateReservations(reservedItems, branchId);
-                throw new AppError('Insufficient ingredients in inventory to reserve for this order.', 409);
+                throw new AppError('This item is out of stock at the selected branch.', 409, 'OUT_OF_STOCK');
             }
 
             reservedItems.push({

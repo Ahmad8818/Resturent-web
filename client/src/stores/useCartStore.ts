@@ -3,6 +3,9 @@ import { persist } from 'zustand/middleware';
 import { CartItem, PricingBreakdown } from '@/types/order';
 import { useOrderTypeStore } from './useOrderTypeStore';
 import toast from 'react-hot-toast';
+import { isAxiosError } from 'axios';
+import { menuService } from '@/services/menu.service';
+import { toCartAvailabilityItem } from '@/utils/cartAvailability';
 
 const getCartItemId = (item: Omit<CartItem, 'quantity'>) => {
     const baseId = String(item.productId || item.id || '').trim();
@@ -35,9 +38,9 @@ interface CartStore {
     currentBranchId: string | null;
     cartByBranch: Record<string, CartItem[]>;
     switchBranch: (branchId: string | null) => void;
-    addItem: (item: Omit<CartItem, 'quantity'>) => void;
+    addItem: (item: Omit<CartItem, 'quantity'>) => Promise<boolean>;
     removeItem: (id: string) => void;
-    updateQuantity: (id: string, delta: number) => void;
+    updateQuantity: (id: string, delta: number) => Promise<boolean>;
     clearCart: () => void;
     calculatePricing: () => PricingBreakdown;
     isCartOpen: boolean;
@@ -66,61 +69,67 @@ export const useCartStore = create<CartStore>()(
                 });
             },
 
-            addItem: (item) => {
-                set((state) => {
-                    if (!state.currentBranchId) {
-                        toast.error('Please select a branch before adding items to cart.');
-                        return { items: state.items, cartByBranch: state.cartByBranch };
-                    }
+            addItem: async (item) => {
+                const state = get();
+                if (!state.currentBranchId) {
+                    toast.error('Please select a branch before adding items to cart.');
+                    return false;
+                }
 
-                    const normalizedId = getCartItemId(item);
-                    const existing = resolveCartItem(state.items, normalizedId);
-                    
-                    console.log('[CartStore] Adding Item:', { 
-                        name: item.name, 
-                        id: item.id,
-                        normalizedId,
-                        existingItem: existing ? `Yes (qty: ${existing.quantity})` : 'No'
-                    });
+                const branchId = state.currentBranchId;
+                const normalizedId = getCartItemId(item);
+                const existing = resolveCartItem(state.items, normalizedId);
+                const quantity = (existing?.quantity ?? 0) + 1;
+                const cartLine: CartItem = { ...item, id: normalizedId, quantity };
+                const validationItems = state.items.map((cartItem) =>
+                    resolveCartItem([cartItem], normalizedId)
+                        ? toCartAvailabilityItem(cartLine)
+                        : toCartAvailabilityItem(cartItem)
+                );
+                if (!existing) validationItems.push(toCartAvailabilityItem(cartLine));
 
-                    if (existing) {
-                        const max = item.maxAvailable ?? existing.maxAvailable;
-                        if (max !== undefined && existing.quantity >= max) {
-                            toast.error(`Only ${max} units of ${item.name} are available.`);
-                            return { items: state.items, cartByBranch: state.cartByBranch };
-                        }
-                        const updated = state.items.map((i) => {
-                            if (resolveCartItem([i], normalizedId)) {
-                                return {
-                                    ...i,
-                                    quantity: i.quantity + 1,
-                                    ...(item.isDeal ? {
-                                        isDeal: true,
-                                        dealId: item.dealId || i.dealId,
-                                        dealType: item.dealType || i.dealType,
-                                        dealName: item.dealName || i.dealName,
-                                        originalPrice: item.originalPrice ?? i.originalPrice,
-                                        discountedPrice: item.discountedPrice ?? i.discountedPrice,
-                                        appliedDiscount: item.appliedDiscount ?? i.appliedDiscount,
-                                        savings: item.savings ?? i.savings,
-                                        metadata: item.metadata || i.metadata,
-                                    } : {}),
-                                };
-                            }
-                            return i;
+                try {
+                    await menuService.validateCartItem({ items: validationItems }, branchId);
+                } catch (error) {
+                    const message = isAxiosError<{ message?: string }>(error)
+                        ? error.response?.data?.message || 'Unable to verify availability. Please try again.'
+                        : 'Unable to verify availability. Please try again.';
+                    toast.error(message);
+                    return false;
+                }
+
+                if (get().currentBranchId !== branchId) {
+                    toast.error('Your selected branch changed. Please add the item again.');
+                    return false;
+                }
+
+                set((current) => {
+                    const currentItem = resolveCartItem(current.items, normalizedId);
+                    if (currentItem) {
+                        const updated = current.items.map((cartItem) => {
+                            if (!resolveCartItem([cartItem], normalizedId)) return cartItem;
+                            return {
+                                ...cartItem,
+                                quantity: cartItem.quantity + 1,
+                                ...(item.isDeal ? {
+                                    isDeal: true,
+                                    dealId: item.dealId || cartItem.dealId,
+                                    dealType: item.dealType || cartItem.dealType,
+                                    dealName: item.dealName || cartItem.dealName,
+                                    originalPrice: item.originalPrice ?? cartItem.originalPrice,
+                                    discountedPrice: item.discountedPrice ?? cartItem.discountedPrice,
+                                    appliedDiscount: item.appliedDiscount ?? cartItem.appliedDiscount,
+                                    savings: item.savings ?? cartItem.savings,
+                                    metadata: item.metadata || cartItem.metadata,
+                                } : {}),
+                            };
                         });
-                        console.log('[CartStore] Updated existing item quantity to:', existing.quantity + 1);
-                        return { items: updated, cartByBranch: saveBranchItems(state, updated) };
+                        return { items: updated, cartByBranch: saveBranchItems(current, updated) };
                     }
-                    const max = item.maxAvailable;
-                    if (max !== undefined && max <= 0) {
-                        toast.error(`${item.name} is currently out of stock.`);
-                        return { items: state.items, cartByBranch: state.cartByBranch };
-                    }
-                    const newState = [...state.items, { ...item, id: normalizedId, quantity: 1 }];
-                    console.log('[CartStore] Added new item with quantity 1');
-                    return { items: newState, cartByBranch: saveBranchItems(state, newState) };
+                    const updated = [...current.items, { ...item, id: normalizedId, quantity: 1 }];
+                    return { items: updated, cartByBranch: saveBranchItems(current, updated) };
                 });
+                return true;
             },
 
             removeItem: (id) => {
@@ -135,21 +144,44 @@ export const useCartStore = create<CartStore>()(
                 });
             },
 
-            updateQuantity: (id, delta) => {
-                set((state) => {
-                    const normalizedId = String(id).trim();
-                    const item = resolveCartItem(state.items, normalizedId);
-                    if (!item) return { items: state.items, cartByBranch: state.cartByBranch };
+            updateQuantity: async (id, delta) => {
+                const state = get();
+                const normalizedId = String(id).trim();
+                const item = resolveCartItem(state.items, normalizedId);
+                if (!item) return false;
 
-                    const newQty = item.quantity + delta;
-                    if (newQty < 1) return { items: state.items, cartByBranch: state.cartByBranch };
+                const newQty = item.quantity + delta;
+                if (newQty < 1) return false;
 
-                    if (delta > 0 && item.maxAvailable !== undefined && newQty > item.maxAvailable) {
-                        toast.error(`Only ${item.maxAvailable} units of ${item.name} are available.`);
-                        return { items: state.items, cartByBranch: state.cartByBranch };
+                if (delta > 0) {
+                    if (!state.currentBranchId) {
+                        toast.error('Please select a branch before changing item quantity.');
+                        return false;
                     }
 
-                    const updated = state.items.map((i) => {
+                    const branchId = state.currentBranchId;
+                    const validationItems = state.items.map((cartItem) =>
+                        resolveCartItem([cartItem], normalizedId)
+                            ? toCartAvailabilityItem(cartItem, newQty)
+                            : toCartAvailabilityItem(cartItem)
+                    );
+                    try {
+                        await menuService.validateCartItem({ items: validationItems }, branchId);
+                    } catch (error) {
+                        const message = isAxiosError<{ message?: string }>(error)
+                            ? error.response?.data?.message || 'Unable to verify availability. Please try again.'
+                            : 'Unable to verify availability. Please try again.';
+                        toast.error(message);
+                        return false;
+                    }
+                    if (get().currentBranchId !== branchId) {
+                        toast.error('Your selected branch changed. Please try again.');
+                        return false;
+                    }
+                }
+
+                set((current) => {
+                    const updated = current.items.map((i) => {
                         if (resolveCartItem([i], normalizedId)) {
                             console.log('[CartStore] Updated quantity:', { 
                                 itemName: i.name,
@@ -161,8 +193,9 @@ export const useCartStore = create<CartStore>()(
                         }
                         return i;
                     });
-                    return { items: updated, cartByBranch: saveBranchItems(state, updated) };
+                    return { items: updated, cartByBranch: saveBranchItems(current, updated) };
                 });
+                return true;
             },
 
             clearCart: () => set((state) => {

@@ -12,6 +12,8 @@ import { useBranches } from '@/hooks/useBooking';
 import type { IMenuItem } from '@/types/menu';
 import type { IPublicBranch } from '@/types/booking';
 import { FloatingCart } from '@/components/menu';
+import { isDealCurrentlyAvailable } from '@/utils/dealAvailability';
+import { useDealClock } from '@/hooks/useDealClock';
 
 const DEAL_CATEGORIES = [
   { id: 'all', label: 'All Deals', icon: Tag },
@@ -224,11 +226,12 @@ export default function DealsPage() {
   const { data: dealsData, isLoading, isError } = useDealsMenu();
   const { data: branches = [] } = useBranches();
   const {items:cartitems} = useCart();
+  const now = useDealClock();
 
   const availableDeals = useMemo(() => {
     const items = dealsData?.data?.items ?? [];
-    return items.filter((item) => item.isDeal && item.isAvailable);
-  }, [dealsData]);
+    return items.filter((item) => isDealCurrentlyAvailable(item, now));
+  }, [dealsData, now]);
 
   const filteredDeals = useMemo(() => {
     if (activeCategory === 'all') return availableDeals;
@@ -236,19 +239,19 @@ export default function DealsPage() {
     return availableDeals.filter((item) => getDealType(item) === activeCategory);
   }, [activeCategory, availableDeals]);
 
-  const handleClaimDeal = (deal: IMenuItem) => {
+  const handleClaimDeal = async (deal: IMenuItem) => {
     if (!selectedBranch) {
       toast.error('Please select a branch before claiming a deal.');
       return;
     }
 
-    if (!deal.isAvailable) {
-      toast.error('This deal is currently unavailable.');
+    if (!isDealCurrentlyAvailable(deal)) {
+      toast.error('This deal is no longer available.');
       return;
     }
 
     const display = getDealDisplay(deal);
-    addItem({
+    const added = await addItem({
       id: deal._id,
       productId: deal._id,
       name: deal.name,
@@ -270,7 +273,7 @@ export default function DealsPage() {
       },
     });
 
-    toast.success(`${deal.name} added to your cart.`, { id: `deal-${deal._id}` });
+    if (added) toast.success(`${deal.name} added to your cart.`, { id: `deal-${deal._id}` });
   };
 
   return (
@@ -406,7 +409,11 @@ export default function DealsPage() {
                 <button onClick={() => setSelectedDeal(null)} className="rounded-2xl border border-zinc-200 px-4 py-2.5 text-sm font-semibold text-zinc-700 hover:bg-zinc-100">
                   Close
                 </button>
-                <button onClick={() => { handleClaimDeal(selectedDeal); setSelectedDeal(null); }} className="rounded-2xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-amber-600">
+                <button
+                  onClick={() => { void handleClaimDeal(selectedDeal); setSelectedDeal(null); }}
+                  disabled={!isDealCurrentlyAvailable(selectedDeal, now)}
+                  className="rounded-2xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
+                >
                   Claim deal
                 </button>
               </div>

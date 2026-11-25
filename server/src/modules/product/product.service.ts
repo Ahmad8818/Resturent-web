@@ -8,6 +8,7 @@ import RecipeModel from '../recipe/recipe.model';
 import InventoryItemModel from '../inventory/inventory.model';
 import { Types } from 'mongoose';
 import DealModel from '../deal/deal.model';
+import BranchModel from '../../models/Branch';
 
 export class ProductService {
 
@@ -26,10 +27,16 @@ static async getAllMenuItems(
         );
     }
 
+    const branch = await BranchModel.findById(branchId).select('restaurantId').lean();
+    if (!branch) {
+        throw new AppError('Selected branch not found.', 404);
+    }
 
     const filter:any = {
+        restaurantId: branch.restaurantId,
         branchId: new Types.ObjectId(branchId),
-        isAvailable:true
+        isAvailable: true,
+        maxAvailable: { $gt: 0 },
     };
 
 
@@ -66,41 +73,80 @@ static async getAllMenuItems(
 }
 
     static async getFeaturedItems(user: any, branchId?: string, restaurantId?: string) {
-        const filter = enforceBranchScope({}, user, branchId, restaurantId);
+        if (!branchId || !Types.ObjectId.isValid(branchId)) {
+            return { items: [], results: 0 };
+        }
+        const branch = await BranchModel.findById(branchId).select('restaurantId').lean();
+        if (!branch || (restaurantId && branch.restaurantId.toString() !== restaurantId)) {
+            return { items: [], results: 0 };
+        }
+        const filter = enforceBranchScope({}, user, branchId, branch.restaurantId.toString());
         const items = await MenuRepository.findFeatured(filter);
         return { items, results: items.length };
     }
 
     static async getDealsItems(user: any, branchId?: string, restaurantId?: string) {
-        const restaurantIdValue = restaurantId || (user?.restaurantId ? user.restaurantId.toString() : undefined);
         const branchIdValue = branchId || (user?.branchId ? user.branchId.toString() : undefined);
+        if (!branchIdValue || !Types.ObjectId.isValid(branchIdValue)) {
+            return { items: [], results: 0 };
+        }
 
+        const branch = await BranchModel.findById(branchIdValue).select('restaurantId').lean();
+        const restaurantIdValue = restaurantId || user?.restaurantId?.toString() || branch?.restaurantId?.toString();
+        if (!branch || !restaurantIdValue || branch.restaurantId.toString() !== restaurantIdValue) {
+            return { items: [], results: 0 };
+        }
+
+        const now = new Date();
         const query: any = {
             isDeleted: false,
-            status: 'ACTIVE'
+            status: 'ACTIVE',
+            $and: [
+                { $or: [{ startDate: { $exists: false } }, { startDate: null }, { startDate: { $lte: now } }] },
+                { $or: [{ endDate: { $exists: false } }, { endDate: null }, { endDate: { $gt: now } }] },
+            ],
         };
 
-        if (restaurantIdValue) {
-            query.restaurantId = new Types.ObjectId(restaurantIdValue);
-        }
-
-        if (branchIdValue) {
-            query.branchIds = new Types.ObjectId(branchIdValue);
-        }
+        query.restaurantId = new Types.ObjectId(restaurantIdValue);
+        query.branchIds = new Types.ObjectId(branchIdValue);
 
         const deals = await DealModel.find(query)
             .populate('items.productId')
             .sort({ createdAt: -1 })
             .lean();
 
-        const items = deals.map((deal: any) => {
+        const activeDeals = deals.filter((deal: any) => {
+            if (deal.daysOfWeek?.length && !deal.daysOfWeek.includes(now.getDay())) return false;
+            if (deal.startTime && deal.endTime) {
+                const currentMinutes = now.getHours() * 60 + now.getMinutes();
+                const [startHour, startMinute] = deal.startTime.split(':').map(Number);
+                const [endHour, endMinute] = deal.endTime.split(':').map(Number);
+                if (currentMinutes < startHour * 60 + startMinute || currentMinutes >= endHour * 60 + endMinute) return false;
+            }
+
+            return (deal.items || []).every((dealItem: any) => {
+                const product = dealItem.productId;
+                return product
+                    && product.branchId?.toString() === branchIdValue
+                    && product.restaurantId?.toString() === restaurantIdValue
+                    && product.isAvailable
+                    && Number(product.maxAvailable) >= Number(dealItem.quantity || 1);
+            });
+        });
+
+        const items = activeDeals.map((deal: any) => {
             const originalPrice = deal.items?.reduce((sum: number, item: any) => {
                 const productPrice = Number(item.productId?.price ?? 0);
                 return sum + productPrice * Number(item.quantity ?? 1);
             }, 0);
+            const maxAvailable = deal.items?.length
+                ? Math.min(...deal.items.map((item: any) =>
+                    Math.floor(Number(item.productId?.maxAvailable ?? 0) / Number(item.quantity || 1))))
+                : 9999;
 
             return {
                 _id: deal._id,
+                dealId: deal._id,
                 name: deal.name,
                 description: deal.description,
                 price: originalPrice || deal.sellingPrice,
@@ -110,8 +156,8 @@ static async getAllMenuItems(
                 isVegetarian: false,
                 averageRating: Number(deal.averageRating ?? 0),
                 ratingsQuantity: Number(deal.ratingsQuantity ?? 0),
-                isAvailable: true,
-                maxAvailable: 999,
+                isAvailable: maxAvailable > 0,
+                maxAvailable,
                 featured: true,
                 isDeal: true,
                 dealPrice: deal.sellingPrice,
@@ -143,9 +189,17 @@ static async getAllMenuItems(
     }
 
     static async getMenuItem(id: string, user: any, branchId?: string) {
-        const filter = enforceBranchScope({ _id: id }, user, branchId);
+        if (!branchId || !Types.ObjectId.isValid(branchId)) {
+            throw new AppError('A selected branch is required to view this product.', 400);
+        }
+        const branch = await BranchModel.findById(branchId).select('restaurantId').lean();
+        if (!branch) throw new AppError('Selected branch not found.', 404);
+        const filter = enforceBranchScope({ _id: id }, user, branchId, branch.restaurantId.toString());
         const item = await MenuRepository.findOne(filter);
-        if (!item || !item.isAvailable) throw new AppError('Menu item not found.', 404);
+        if (!item) throw new AppError('Menu item not found.', 404);
+        if (!item.isAvailable || Number(item.maxAvailable ?? 0) <= 0) {
+            throw new AppError('This product is currently out of stock at the selected branch.', 409, 'OUT_OF_STOCK');
+        }
         return item;
     }
 

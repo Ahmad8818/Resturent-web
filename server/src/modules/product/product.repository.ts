@@ -16,12 +16,15 @@ export class MenuRepository {
     static async findAvailableByIdsAndBranch(
         ids:      string[],
         branchId: string,
+        restaurantId?: Types.ObjectId,
         session?: ClientSession,
     ): Promise<IMenuItem[]> {
         const q = MenuItemModel.find({
             _id:         { $in: ids },
             branchId:    new Types.ObjectId(branchId),
+            ...(restaurantId ? { restaurantId } : {}),
             isAvailable: true,
+            maxAvailable: { $gt: 0 },
         });
         if (session) q.session(session);
         return q.exec();
@@ -58,7 +61,7 @@ export class MenuRepository {
     /** Featured available items. */
     static async findFeatured(filter: Record<string, unknown> = {}): Promise<IMenuItem[]> {
         return MenuItemModel
-            .find({ isAvailable: true, featured: true, ...filter })
+            .find({ isAvailable: true, maxAvailable: { $gt: 0 }, featured: true, ...filter })
             .populate('category', 'name')
             .sort({ averageRating: -1 })
             .limit(10)

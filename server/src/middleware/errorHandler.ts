@@ -34,6 +34,7 @@ const sendErrorDev = (err: AppError, res: Response): void => {
     res.status(err.statusCode).json({
         success: false,
         message: err.message,
+        ...(err.errorCode ? { code: err.errorCode } : {}),
         data: {
             status: err.status,
             statusCode: err.statusCode,
@@ -49,6 +50,7 @@ const sendErrorProd = (err: AppError, res: Response): void => {
         res.status(err.statusCode).json({
             success: false,
             message: err.message,
+            ...(err.errorCode ? { code: err.errorCode } : {}),
             data: null,
         });
     } else {

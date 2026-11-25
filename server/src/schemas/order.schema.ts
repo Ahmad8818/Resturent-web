@@ -36,6 +36,15 @@ export const orderItemSchema = z.object({
     dealId: z.string().optional(),
 });
 
+export const cartValidationSchema = z.object({
+    items: z.array(z.object({
+        menuItemId: mongoId,
+        quantity: z.number().int().min(1).max(100),
+        isDeal: z.boolean().optional().default(false),
+        dealId: mongoId.optional(),
+    })).min(1).max(100),
+});
+
 export const createOrderSchema = z.object({
     items: z
         .array(orderItemSchema)
