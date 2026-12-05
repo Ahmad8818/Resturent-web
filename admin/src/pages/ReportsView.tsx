@@ -18,6 +18,7 @@ import { PaymentSalesAnalysis } from './Reports/PaymentSalesAnalysis';
 import { InventoryWasteReport } from './Reports/InventoryWasteReport';
 import { MultiBranchReport } from './Reports/MultiBranchReport';
 import { EmployeePerformanceReport } from './Reports/EmployeePerformanceReport';
+import { ReportCsvButton } from './Reports/ReportCsvButton';
 
 export const ReportsView: React.FC = () => {
   const { user } = useAuth();
@@ -375,6 +376,7 @@ const uniqueActions = Array.from(
               <div className="text-center py-12 text-slate-400">Querying transaction log databases...</div>
             ) : salesQuery.data ? (
               <>
+                <div className="flex justify-end"><ReportCsvButton report="sales" filters={reportFilters} /></div>
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8 gap-4">
                   <div className="p-4 rounded-xl bg-white/5 border border-white/5">
                     <span className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold block">Total Revenue</span>

@@ -224,6 +224,7 @@ export default class OrderService {
     }
 
     static async createBulletproofOrder(input: CreateOrderInput) {
+        if (input.paymentMethod === 'BANK') throw new AppError('Bank transfer is unavailable for new orders. Choose cash or card.', 400);
         const scope = { restaurantId: input.restaurantId, branchId: input.branchId };
         const userId = input.userObject?._id.toString() ?? input.userId;
         const key = 'checkout:v2:' + digest(JSON.stringify([scope.restaurantId, scope.branchId, userId ?? input.guestTokenHash, input.requestKey ?? randomUUID()]));

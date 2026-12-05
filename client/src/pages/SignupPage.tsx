@@ -278,13 +278,13 @@ const SignupPage: React.FC = () => {
                 />
                 <span className="text-zinc-400 group-hover:text-zinc-300 transition-colors text-xs leading-relaxed font-medium">
                   I agree to the{' '}
-                  <a href="#" className="text-zinc-300 hover:text-amber-500 font-semibold transition-colors focus:outline-none">
+                  <Link to="/terms" target="_blank" rel="noopener noreferrer" className="text-zinc-300 hover:text-amber-500 font-semibold transition-colors">
                     Terms of Service
-                  </a>{' '}
+                  </Link>{' '}
                   and{' '}
-                  <a href="#" className="text-zinc-300 hover:text-amber-500 font-semibold transition-colors focus:outline-none">
+                  <Link to="/privacy" target="_blank" rel="noopener noreferrer" className="text-zinc-300 hover:text-amber-500 font-semibold transition-colors">
                     Privacy Policy
-                  </a>
+                  </Link>
                 </span>
               </label>
             </div>

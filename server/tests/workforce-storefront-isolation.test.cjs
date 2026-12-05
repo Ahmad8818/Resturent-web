@@ -113,6 +113,7 @@ test('analytics scope applies to paid orders, product costs, deal-only rows and 
         assert.equal(res.json.data.overview.totalRevenue,revenue);
         assert.equal(res.json.data.overview.totalCost,cost);
         assert.equal(res.json.data.chartData.reduce((sum,day)=>sum+day.cost,0),cost);
+        assert.equal(res.json.data.chartData.reduce((sum,day)=>sum+day.orders,0),1);
         assert.equal(res.json.data.breakdown[0].totalRevenue,revenue);
         const top = await request(actor,'GET','/api/analytics/top-products',{branch});
         assert.equal(top.status,200);

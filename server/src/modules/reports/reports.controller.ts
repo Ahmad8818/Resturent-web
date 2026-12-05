@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { requireRequestScope, workforceBranchFilter } from '../../utils/authorizationScope';
+import AppError from '../../utils/AppError';
 import { ReportsService, ReportFilters } from './reports.service';
 import ReportExportModel from './export.model';
 import { EmailReportService } from '../../services/emailReportService';
@@ -366,8 +367,55 @@ export const getInventoryBatchReport = async (req: Request, res: Response, next:
     }
 };
 
-export const queueReportExport = (_req: Request, res: Response): void => {
-    res.status(503).json({ success: false, message: 'Report file generation is currently unavailable.', data: null });
+function csvCell(value: unknown): string {
+    const text = String(value ?? '');
+    const safe = typeof value === 'string' && /^\s*[=+\-@\t\r\n]/u.test(text) ? "'" + text : text;
+    return '"' + safe.replace(/"/g, '""') + '"';
+}
+
+export const downloadReportExport = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+        const scope = requireRequestScope(req);
+        const branchId = scope.selectedBranchId;
+        if (scope.mode !== 'branch' || !branchId) throw new AppError('Select a branch to export a report.', 400);
+        const reportType = req.body?.reportType;
+        if (!['sales', 'employee-financial', 'void-refund'].includes(reportType)) {
+            throw new AppError('Select a supported CSV report.', 400);
+        }
+        if (reportType === 'void-refund' && scope.role !== 'admin') throw new AppError('Access denied.', 403);
+
+        const filters = parseReportFilters(req);
+        const end = filters.toDate ?? new Date();
+        const start = filters.fromDate ?? new Date(end);
+        if (!filters.fromDate) {
+            start.setUTCDate(start.getUTCDate() - 29);
+            start.setUTCHours(0, 0, 0, 0);
+        }
+        const span = end.getTime() - start.getTime();
+        if (!Number.isFinite(span) || span < 0 || span >= 93 * 86400000) {
+            throw new AppError('Select a valid export range of up to 93 days.', 400);
+        }
+        const range = { ...filters, fromDate: start, toDate: end };
+
+        let rows: unknown[][];
+        if (reportType === 'sales') {
+            const report = await ReportsService.getSalesReport(branchId, range);
+            rows = [['Date (UTC)', 'Revenue (PKR)', 'Orders'], ...report.trend.map(day => [day.date, day.revenue, day.orders])];
+        } else if (reportType === 'employee-financial') {
+            const report = await ReportsService.getEmployeeFinancialReport(branchId, range);
+            rows = [['Employee', 'Checks', 'Net sales (PKR)', 'Cash (PKR)', 'Card (PKR)'], ...report.map(row =>
+                [row.employee?.name, row.openedChecks, row.totalSales, row.tenders.cash, row.tenders.card])];
+        } else {
+            const report = await ReportsService.getVoidRefundAnalysis(branchId, range);
+            rows = [['Employee', 'Voids', 'Void loss (PKR)', 'Flagged'], ...report.employeeStats.map(row =>
+                [row.employee?.name, row.voidCount, row.voidAmount, row.isFlagged])];
+        }
+
+        res.attachment(`${reportType}.csv`).type('text/csv').set('Cache-Control', 'no-store')
+            .send(rows.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n');
+    } catch (error) {
+        next(error);
+    }
 };
 
 export const listReportExports = async (req: Request, res: Response, next: NextFunction): Promise<void> => {

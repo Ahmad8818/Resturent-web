@@ -9,6 +9,11 @@ export function validateProductionConfig(env: NodeJS.ProcessEnv) {
     }
     if (env.JWT_SECRET === env.JWT_REFRESH_SECRET) throw new Error('Use separate access and refresh signing keys.');
 
+    const webhookSecret = env.STRIPE_WEBHOOK_SECRET;
+    if (!webhookSecret || !webhookSecret.startsWith('whsec_') || webhookSecret.length < 22) {
+        throw new Error('Set STRIPE_WEBHOOK_SECRET to the signing secret for the configured Stripe endpoint.');
+    }
+
     for (const name of ['FRONTEND_URL', 'ADMIN_URL'] as const) {
         const url = URL.canParse(env[name] ?? '') ? new URL(env[name]!) : undefined;
         if (!url || url.protocol !== 'https:' || url.origin !== env[name]) {

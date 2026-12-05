@@ -32,6 +32,7 @@ import ForgotPasswordPage from '@/pages/ForgotPasswordPage';
 import ResetPasswordPage from '@/pages/ResetPasswordPage';
 import OrderStatusPage from '@/pages/OrderStatusPage';
 import PaymentCancelPage from '@/pages/PaymentCancelPage';
+import { StorefrontPolicyPage } from '@/pages/StorefrontPolicyPage';
 import { BranchProvider } from '@/context/BranchProvider';
 import { CustomerProvider } from '@/context/CustomerProvider';
 import { CartProvider } from '@/context/CartProvider';
@@ -62,6 +63,8 @@ function StorefrontViews() {
             <Route path="/verify-email" element={<VerifyEmailPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/terms" element={<StorefrontPolicyPage policy="terms" />} />
+            <Route path="/privacy" element={<StorefrontPolicyPage policy="privacy" />} />
 
             {/* Main App Routes */}
             <Route

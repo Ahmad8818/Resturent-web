@@ -14,7 +14,7 @@ f.seed(async()=>{
         ({inventoryItem,reportedBy,branchId:f.a1,reason:'EXPIRED',costLoss:6,quantity:2,timestamp:new Date()})));
     await Order.collection.insertMany([[f.a,f.a1,f.identities.worker,20],[f.a,f.a1,f.identities.foreign,8],
         [f.b,f.a1,f.identities.worker,300],[f.b,f.b1,f.identities.foreign,100]].map(([restaurantId,branchId,createdBy,totalAmount])=>
-        ({restaurantId,branchId,createdBy,totalAmount,orderCode:String(id()),items:[],orderStatus:'COMPLETED',paymentStatus:'paid',paymentMethod:'COD'})));
+        ({restaurantId,branchId,createdBy,totalAmount,orderCode:String(id()),items:[],createdAt:new Date(),orderStatus:'COMPLETED',paymentStatus:'paid',paymentMethod:'COD'})));
     await Export.collection.insertMany([[exp,f.a,f.a2],[corrupt,f.a,f.b1],[id(),f.b,f.b1]].map(([_id,restaurantId,branchId])=>
         ({_id,restaurantId,branchId,status:'pending',reportType:'sales'})));
 });
@@ -32,11 +32,18 @@ test('employee, waste and par reports use the actual references and quantities',
     assert.ok(waste.some(r=>r.reportedBy?.name==='worker' && r.inventoryItem?._id===String(low)));
     assert.ok(waste.some(r=>r.reportedBy===null && r.inventoryItem===null));
 });
-test('export requests cannot create phantom jobs and history enforces both levels of ownership',async()=>{
+test('CSV exports enforce branch and role scope, and preserve earlier export history',async()=>{
     const before=await Export.countDocuments();
-    for(const [actor,branch] of [['owner',f.a1],['foreignOwner',f.b1]]) {
-        assert.equal((await f.request(actor,'POST','/api/v1/reports/export',{branch,body:{reportType:'sales'}})).status,503);
+    const path='/api/v1/reports/export';
+    const body={reportType:'sales'};
+    for(const [actor,branch,total] of [['owner',f.a1,28],['foreignOwner',f.b1,100]]) {
+        const result=await f.request(actor,'POST',path,{branch,body});
+        assert.equal(result.status,200);
+        assert.match(result.headers.get('content-disposition'),/sales\.csv/);
+        assert.ok(result.text.includes(`,"${total}",`));
     }
+    assert.equal((await f.request('manager','POST',path,{branch:f.a1,body:{reportType:'void-refund'}})).status,403);
+    assert.equal((await f.request('manager','POST',path+'?fromDate=invalid',{branch:f.a1,body})).status,400);
     assert.equal(await Export.countDocuments(),before);
     assert.equal((await f.request('manager','GET','/api/reports/export/'+exp)).status,404);
     assert.equal((await f.request('owner','GET','/api/reports/export/'+corrupt)).status,404);

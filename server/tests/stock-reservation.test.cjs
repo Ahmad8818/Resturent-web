@@ -18,7 +18,7 @@ const base={orderType:'takeaway',items:[{menuItem:product,name:'Dish',image:'fix
     paymentMethod:'BANK',subTotal:50,totalAmount:50,tax:0,deliveryFee:0};
 seed(async()=>{
     process.env.DEFAULT_BRANCH_ID=String(b1);
-    await Product.collection.insertOne({_id:product,restaurantId:a,branchId:a1,name:'Dish',price:50,isAvailable:true});
+    await Product.collection.insertOne({_id:product,restaurantId:a,branchId:a1,name:'Dish',price:50,isAvailable:true,maxAvailable:10});
     await Inventory.create(ingredients.map((_id,i)=>({_id,restaurantId:a,branchId:a1,name:'Ingredient'+i,
         sku:'ITEM'+i,unit:'piece',quantity:10,costPerUnit:2,isActive:true})));
     await Recipe.create({restaurantId:a,branchId:a1,productId:product,
@@ -65,4 +65,25 @@ test('HTTP maintenance cancels only eligible orders inside the verified selectio
     assert.equal((await run(undefined)).json.data.cancelledCount,0);
     assert.equal((await Order.findById(orders[2]._id)).orderStatus,'CREATED');
     assert.equal((await Order.findById(order._id)).paymentStatus,'paid');
+});
+
+test('cash order completes through the staff workflow and consumes the recipe once', async () => {
+    const before = await Inventory.find({ _id: { $in: ingredients } }).sort('_id').lean();
+    const created = await request('customer', 'POST', '/api/orders', { branch: a1, body: {
+        items: [{ menuItemId: String(product), quantity: 1 }], orderType: 'takeaway', paymentMethod: 'COD',
+    } });
+    assert.equal(created.status, 201, JSON.stringify(created.json));
+    const { orderCode } = created.json.data;
+    const saved = await Order.findOne({ orderCode });
+    const statuses = ['CONFIRMED', 'PREPARING', 'READY', 'PICKED_UP', 'COMPLETED'];
+    for (const orderStatus of statuses) {
+        const result = await request('owner', 'PATCH', `/api/orders/${orderCode}/status`, { branch: a1, body: { orderStatus } });
+        assert.equal(result.status, 200, JSON.stringify(result.json));
+    }
+    const receipt = await request('customer', 'GET', `/api/orders/${orderCode}`, { branch: a1 });
+    assert.equal(receipt.json.data.orderStatus, 'COMPLETED');
+    assert.equal(receipt.json.data.paymentStatus, 'paid');
+    const after = await Inventory.find({ _id: { $in: ingredients } }).sort('_id').lean();
+    assert.deepEqual(after.map((item, index) => before[index].quantity - item.quantity), [3, 2]);
+    assert.equal(await Ledger.countDocuments({ referenceId: saved._id, type: 'CONSUME' }), 2);
 });

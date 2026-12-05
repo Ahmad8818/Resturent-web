@@ -73,7 +73,7 @@ import {
     getMultiBranchComparison,
     getEmployeePerformanceReport,
     getInventoryBatchReport,
-    queueReportExport,
+    downloadReportExport,
     listReportExports,
     getReportExportStatus
 } from './reports.controller';
@@ -100,8 +100,8 @@ router.get('/par-levels', restrictTo('admin', 'manager'), getParLevelAlerts);
 router.get('/employee-performance', restrictTo('admin', 'manager'), getEmployeePerformanceReport);
 router.get('/inventory-batch', restrictTo('admin', 'manager'), getInventoryBatchReport);
 
-// Asynchronous Queued Exports
-router.post('/export', restrictTo('admin', 'manager'), queueReportExport);
+// Direct CSV downloads and scoped history for earlier export records.
+router.post('/export', restrictTo('admin', 'manager'), downloadReportExport);
 router.get('/export', restrictTo('admin', 'manager'), listReportExports);
 router.get('/export/:id', restrictTo('admin', 'manager'), getReportExportStatus);
 

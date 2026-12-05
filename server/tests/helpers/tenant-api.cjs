@@ -61,6 +61,9 @@ function tenantApi(routers, createApp, { fourBranches = false } = {}) {
         if (tenant) headers['x-restaurant-id'] = String(tenant);
         if (body) headers['Content-Type'] = 'application/json';
         const response = await fetch(base + path, { method, headers, body: body && JSON.stringify(body) });
+        if (response.headers.get('content-type')?.startsWith('text/csv')) {
+            return { status: response.status, headers: response.headers, text: await response.text() };
+        }
         return { status: response.status, headers: response.headers, json: await response.json() };
     }
     return { a, b, a1, a2, b1, b2, identities, request, seed: insert => seeds.push(insert) };

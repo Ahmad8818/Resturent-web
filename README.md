@@ -68,7 +68,7 @@ flowchart LR
 | JWT | API authentication for staff and admin accounts |
 | Firebase Authentication | Google sign-in for customers |
 | Cloudinary | Image storage — files live in Cloudinary, only their URLs are stored in the database |
-| Stripe | Card payments, alongside cash on delivery and bank transfer |
+| Stripe | Card payments, alongside cash on delivery |
 
 ## Also included
 
@@ -76,7 +76,7 @@ flowchart LR
 |---|---|
 | Branches | Each branch runs its own operations — inventory, staff, orders — while the owner sees the whole group in one place |
 | Orders & billing | The daily counter work of a branch, recorded in the system instead of on paper |
-| Payments | Card payments via Stripe, cash on delivery and bank transfer |
+| Payments | Card payments via Stripe and cash on delivery |
 | Reports | Branch-level and group-level reporting for the owner |
 
 ## Repository map

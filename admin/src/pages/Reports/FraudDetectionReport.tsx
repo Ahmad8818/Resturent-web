@@ -1,5 +1,6 @@
 import React from 'react';
-import { ShieldAlert, Download, AlertTriangle } from 'lucide-react';
+import { ShieldAlert, AlertTriangle } from 'lucide-react';
+import { ReportCsvButton } from './ReportCsvButton';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../config/api';
@@ -50,9 +51,7 @@ export const FraudDetectionReport = ({ filters }: { filters: any }) => {
         <div className="bg-[#1A1F2C] border border-white/5 p-6 rounded-xl overflow-hidden">
           <h3 className="text-white font-semibold mb-6 flex justify-between items-center">
             Suspicious Activity Log
-            <button className="flex items-center gap-2 text-sm bg-white/10 px-3 py-1 rounded hover:bg-white/20 transition text-white">
-              <Download size={14} /> Export CSV
-            </button>
+            <ReportCsvButton report="void-refund" filters={filters} />
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm text-gray-300">

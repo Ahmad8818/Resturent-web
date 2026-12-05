@@ -22,6 +22,8 @@ The archive contains the compiled storefront, admin dashboard and Node API. The 
 
 Provision the authorized first owner through the operator's private onboarding process. Public registration creates customer accounts. Verify that the owner can sign in and create their restaurant, branch and menu. Set the storefront's restaurant slug in `storefront/site-config.js`, or open a storefront link with `?restaurantSlug=your-slug`. Select the approved checkout currency, exchange terms and delivery fee in admin settings.
 
+The first public checkout supports cash and Stripe. Review the storefront Terms of Service and Privacy Policy with the restaurant owner before publishing. For Admin report downloads, select a branch and use a date range of up to 93 days.
+
 Both sites support email login. To enable Google login, add the site's Firebase **web app** settings to its `site-config.js`, authorize both hostnames in Firebase, and configure the matching server identity. The file is public and can be updated without rebuilding the web assets.
 
 ```javascript
@@ -38,6 +40,6 @@ window.DINORA_SITE = {
 
 ## Accept the release
 
-On the intended staging domains, check storefront branch selection, email verification, owner login, a signed sandbox checkout and refund, private cross-tenant denial, live kitchen updates after reconnect, and deep links after refresh. Register the Stripe webhook at the storefront's `/api/orders/stripe-webhook` endpoint. Verify service restart, backup restoration, monitoring and alerts under the planned load. Keep the previous application build for rollback and review database compatibility before switching releases. Only accept customer traffic after these checks. The local release build does not provision DNS, accounts, payments or hosting.
+On the intended staging domains, check storefront branch selection, email verification, owner login, a cash order through fulfilment and inventory consumption, and a Stripe test-mode checkout through signed webhook, receipt and refund. Register the Stripe webhook at the storefront's `/api/orders/stripe-webhook` endpoint and put that endpoint's signing secret in the staging secret store. Test branch isolation, kitchen updates after reconnect and deep links after refresh. Set up monitoring for `/api/ready`, Stripe failed webhook deliveries and recurring application job errors. Test alert delivery, restart recovery and backup restoration under the planned load. Keep the previous application build for rollback and review database compatibility before switching releases. Only accept customer traffic after these checks.
 
 To rebuild from the repository, install the locked dependencies in `server`, `admin` and `client`, then run `powershell -File deploy/build-release.ps1 -OutputFile PATH_TO_NEW_ZIP`. The release builder compiles only runtime server entries, packages production web builds with same-origin API URLs, and excludes local environment files.

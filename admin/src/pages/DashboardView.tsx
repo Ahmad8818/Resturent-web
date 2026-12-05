@@ -158,8 +158,6 @@ const stats = [
     value: `₨${(safeAnalytics.totalRevenue || 0).toLocaleString(undefined, { 
       maximumFractionDigits: 0 
     })}`,
-    trend: '+12.5%',
-    isUp: true,
     icon: DollarSign,
     color: 'from-emerald-400 to-teal-500',
     tooltip: 'Only paid and completed orders'
@@ -169,8 +167,6 @@ const stats = [
     value: `₨${(safeAnalytics.totalCost || 0).toLocaleString(undefined, { 
       maximumFractionDigits: 0 
     })}`,
-    trend: '+8.2%',
-    isUp: true,
     icon: ArrowDownRight,
     color: 'from-pink-400 to-rose-500',
     tooltip: 'Cost of ingredients based on recipes'
@@ -180,8 +176,7 @@ const stats = [
     value: `₨${(safeAnalytics.totalProfit || 0).toLocaleString(undefined, { 
       maximumFractionDigits: 0 
     })}`,
-    trend: `${safeAnalytics.profitMargin?.toFixed(0) || '0'}% Margin`,
-    isUp: true,
+    margin: safeAnalytics.profitMargin,
     icon: ArrowUpRight,
     color: 'from-indigo-400 to-purple-500',
     tooltip: 'Revenue minus Cost'
@@ -189,8 +184,6 @@ const stats = [
   {
     label: 'Completed Orders',
     value: Math.trunc(safeAnalytics.totalOrders || 0).toLocaleString(),
-    trend: '+4.1%',
-    isUp: true,
     icon: ShoppingBag,
     color: 'from-amber-400 to-orange-500',
     tooltip: 'Completed and paid orders only'
@@ -323,13 +316,7 @@ const stats = [
                 <stat.icon className="w-5 h-5 text-white" />
               </div>
             </div>
-            <div className="flex items-center text-xs">
-              <span className={`flex items-center ${stat.isUp ? 'text-emerald-400' : 'text-rose-400'} font-bold`}>
-                {stat.isUp ? <ArrowUpRight className="w-3.5 h-3.5 mr-1" /> : <ArrowDownRight className="w-3.5 h-3.5 mr-1" />}
-                {stat.trend}
-              </span>
-              <span className="text-gray-500 ml-2 font-medium">vs last period</span>
-            </div>
+            {stat.margin !== undefined && <p className="text-xs font-medium text-gray-400">{stat.margin.toFixed(0)}% margin</p>}
           </GlassCard>
         ))}
       </div>

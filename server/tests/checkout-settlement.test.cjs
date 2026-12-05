@@ -26,6 +26,17 @@ seed(async () => {
     await Product.collection.insertOne({ _id: product, name: 'Fixture', restaurantId: a, branchId: a1,
         price: 50, image: {url:'fixture.png'}, isAvailable: true, maxAvailable: 100 });
 });
+
+test('new bank orders are rejected across checkout routes before saving an order or reserving stock', async () => {
+    const payload = { ...body, paymentMethod: 'BANK' };
+    for (const path of ['/api/public/orders', '/api/orders', '/api/v1/public/orders']) {
+        const result = await request(null, 'POST', path, { body: payload, headers: { 'x-guest-token': guest } });
+        assert.equal(result.status, 400);
+        assert.match(result.json.message, /bank transfer is unavailable/i);
+    }
+    assert.equal(await Order.countDocuments({ paymentMethod: 'BANK' }), 0);
+    assert.equal(await Hold.countDocuments(), 0);
+});
 test('saved checkout survives retries and both signed webhook mounts settle the same quote once', async t => {
     let metadata, identity;
     const provider = t.mock.method(stripe.checkout.sessions, 'create', async (payload, options) => {

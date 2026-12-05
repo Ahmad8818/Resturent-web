@@ -96,18 +96,19 @@ export class AnalyticsService {
         const cost = await reportCosts(orders, scope);
 
         // Group by local date (not UTC!)
-        const chartMap = new Map<string, { revenue: number; cost: number }>();
+        const chartMap = new Map<string, { revenue: number; cost: number; orders: number }>();
 
         orders.forEach(order => {
             // Use local date string (format: YYYY-MM-DD)
             const dateStr = order.createdAt.toLocaleDateString('en-CA');
             
             if (!chartMap.has(dateStr)) {
-                chartMap.set(dateStr, { revenue: 0, cost: 0 });
+                chartMap.set(dateStr, { revenue: 0, cost: 0, orders: 0 });
             }
 
             const existing = chartMap.get(dateStr)!;
             existing.revenue += order.totalAmount;
+            existing.orders++;
 
             existing.cost += cost(order);
         });
@@ -116,8 +117,8 @@ export class AnalyticsService {
         const chartData = [];
         for (const day = new Date(startDate); day <= endDate; day.setDate(day.getDate() + 1)) {
             const date = day.toLocaleDateString('en-CA');
-            const { revenue, cost } = chartMap.get(date) ?? { revenue: 0, cost: 0 };
-            chartData.push({ name: dayNames[day.getDay()], date, revenue, cost, profit: revenue - cost });
+            const { revenue, cost, orders } = chartMap.get(date) ?? { revenue: 0, cost: 0, orders: 0 };
+            chartData.push({ name: dayNames[day.getDay()], date, revenue, cost, orders, profit: revenue - cost });
         }
         return chartData;
     }

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { Facebook, Twitter, Linkedin, Instagram, ArrowRight, MapPin, Phone, Mail } from 'lucide-react';
 // import { Button } from '../../components/ui/button';
 
@@ -100,8 +101,8 @@ export function Footer() {
                 <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-6">
                     <p>© {new Date().getFullYear()} DinOra Inc.</p>
                     <div className="flex space-x-4">
-                        <a href="#" className="hover:text-zinc-400 transition-colors">Privacy</a>
-                        <a href="#" className="hover:text-zinc-400 transition-colors">Terms</a>
+                        <Link to="/privacy" className="hover:text-zinc-400 transition-colors">Privacy</Link>
+                        <Link to="/terms" className="hover:text-zinc-400 transition-colors">Terms</Link>
                         <a href="#" className="hover:text-zinc-400 transition-colors">Sitemap</a>
                     </div>
                 </div>

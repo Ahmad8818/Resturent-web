@@ -1,5 +1,6 @@
 import React from 'react';
-import { Users, Download, Percent, Utensils } from 'lucide-react';
+import { Users, Percent, Utensils } from 'lucide-react';
+import { ReportCsvButton } from './ReportCsvButton';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../config/api';
@@ -77,9 +78,7 @@ export const PaymentSalesAnalysis = ({ filters }: { filters: any }) => {
         <div className="bg-[#1A1F2C] border border-white/5 p-6 rounded-xl overflow-hidden">
           <h3 className="text-white font-semibold mb-6 flex justify-between items-center">
             <span className="flex items-center gap-2"><Users size={18} className="text-pink-400" /> Employee Reconciliation</span>
-            <button className="flex items-center gap-2 text-sm bg-white/10 px-3 py-1 rounded hover:bg-white/20 transition text-white">
-              <Download size={14} /> Export
-            </button>
+            <ReportCsvButton report="employee-financial" filters={filters} />
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm text-gray-300">

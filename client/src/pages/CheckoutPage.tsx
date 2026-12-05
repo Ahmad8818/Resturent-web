@@ -1,6 +1,6 @@
 import { formatOrderMoney } from '@/utils/formatOrderMoney';
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '@/hooks/useCart';
 import { useBranch } from '@/hooks/useBranch';
 import { useCustomer } from '@/hooks/useCustomer';
@@ -45,7 +45,7 @@ export function CheckoutPage() {
   const [guestName] = useState('');
   const [guestPhone, setGuestPhone] = useState('');
   const [guestEmail] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'cod' | 'stripe' | 'bank_transfer'>('cod');
+  const [paymentMethod, setPaymentMethod] = useState<'cod' | 'stripe'>('cod');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSavingPhone, setIsSavingPhone] = useState(false);
 
@@ -195,7 +195,7 @@ export function CheckoutPage() {
       items: orderItems,
       orderType: orderType === 'online' ? 'online' : (orderType === 'takeaway' ? 'takeaway' : 'dinein'),
       branchId: selectedBranch._id,
-      paymentMethod: paymentMethod === 'cod' ? 'COD' : (paymentMethod === 'stripe' ? 'STRIPE' : 'BANK'),
+      paymentMethod: paymentMethod === 'cod' ? 'COD' : 'STRIPE',
     };
 
     // Address Mapping
@@ -497,41 +497,33 @@ export function CheckoutPage() {
             {step === 5 && (
               <div className="bg-white p-6 md:p-8 rounded-[28px] border border-gray-150 shadow-sm space-y-6">
                 <h3 className="text-xl font-heading text-secondary">Select Payment Mode</h3>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {(['cod', 'stripe', 'bank_transfer'] as const).map((method) => {
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {(['cod', 'stripe'] as const).map((method) => {
                     const active = paymentMethod === method;
-                    const isUnavailable = method === 'bank_transfer';
                     return (
                       <button
                         key={method}
                         type="button"
-                        onClick={() => {
-                          if (isUnavailable) return;
-                          setPaymentMethod(method);
-                        }}
-                        disabled={isUnavailable}
-                        className={`w-full p-5 rounded-2xl border-2 transition-all flex flex-col items-center gap-3 text-center ${active ? 'border-primary bg-primary/5' : 'border-gray-150 hover:border-gray-300'} ${isUnavailable ? 'cursor-not-allowed opacity-60 bg-gray-50 border-gray-200' : 'cursor-pointer'} focus:outline-none focus:ring-2 focus:ring-primary`}
+                        onClick={() => setPaymentMethod(method)}
+                        aria-pressed={active}
+                        className={`w-full p-5 rounded-2xl border-2 transition-all flex flex-col items-center gap-3 text-center ${active ? 'border-primary bg-primary/5' : 'border-gray-150 hover:border-gray-300'} cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary`}
                       >
                         <div className={`w-8 h-8 rounded-full border-2 flex items-center justify-center ${active ? 'border-primary' : 'border-gray-200'}`}>
-                          {active && !isUnavailable && <div className="w-4 h-4 bg-primary rounded-full" />}
+                          {active && <div className="w-4 h-4 bg-primary rounded-full" />}
                         </div>
                         <div>
                           <h4 className="font-bold text-secondary text-sm uppercase">
-                            {method === 'cod' ? 'Cash' : method === 'stripe' ? 'Card' : 'Transfer'}
+                            {method === 'cod' ? 'Cash' : 'Card'}
                           </h4>
                           <p className="text-gray-400 text-[10px] mt-0.5 uppercase tracking-wide">
-                            {method === 'cod' ? 'On delivery' : method === 'stripe' ? 'via Stripe' : 'Bank Direct'}
+                            {method === 'cod' ? 'On delivery or pickup' : 'via Stripe'}
                           </p>
-                          {isUnavailable && (
-                            <span className="mt-1 block text-[10px] font-semibold uppercase text-red-500">
-                              Unavailable
-                            </span>
-                          )}
                         </div>
                       </button>
                     );
                   })}
                 </div>
+                <p className="text-sm text-gray-600">By placing an order, you agree to the <Link to="/terms" target="_blank" rel="noopener noreferrer" className="underline">Terms of Service</Link>.</p>
               </div>
             )}
 

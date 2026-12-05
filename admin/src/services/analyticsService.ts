@@ -230,6 +230,8 @@ date:string;
 
 revenue:number;
 
+orders:number;
+
 cost:number;
 
 profit:number;
