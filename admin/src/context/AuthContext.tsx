@@ -1,6 +1,7 @@
 import React, { createContext, useState, useCallback, useEffect } from 'react';
 import { authApiService } from '../services/authApi';
 import { UserData } from '../types';
+import { canOpenPanel, staffContact } from '../routes/staffAccess';
 
 export interface AuthContextType {
     user: UserData | null;
@@ -8,16 +9,21 @@ export interface AuthContextType {
     isLoading: boolean;
     error: string | null;
     login: (email: string, password: string) => Promise<UserData>;
+    verifyStaffLogin: (email: string, challenge: string, otp: string) => Promise<void>;
     signup: (name: string, email: string, password: string, phone?: string) => Promise<UserData>;
     verifyEmail: (email: string, otp: string) => Promise<void>;
     logout: () => Promise<void>;
     forgotPassword: (email: string) => Promise<void>;
     resetPassword: (email: string, otp: string, newPassword: string) => Promise<void>;
-    googleLogin: (idToken: string) => Promise<UserData>;
+    googleLogin: (idToken: string, otp?: string) => Promise<UserData>;
     updateProfile: (updates: Partial<UserData>) => Promise<UserData>;
     updateAvatar: (file: File) => Promise<any>;
     fetchProfile: () => Promise<void>;
     clearError: () => void;
+}
+
+function clearSelection() {
+    for (const key of ['selectedBranchId','lastSelectedBranchId','restaurantId']) localStorage.removeItem(key);
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -34,26 +40,27 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
     // Fetch user profile from storage or backend
     const fetchProfile = useCallback(async () => {
+        const issuedToken = localStorage.getItem('accessToken');
         try {
             setIsLoading(true);
-            const storedUser = localStorage.getItem('currentUser');
-            if (storedUser) {
-                const userData = JSON.parse(storedUser);
-                setUser(userData);
-                setIsAuthenticated(true);
-            } else if (localStorage.getItem('accessToken')) {
-                // Token exists but no stored user - fetch from backend
-                const response = await authApiService.getProfile();
-                if (response.data?.user) {
-                    setUser(response.data.user);
-                    localStorage.setItem('currentUser', JSON.stringify(response.data.user));
-                    setIsAuthenticated(true);
-                }
+            if (!issuedToken) {
+                localStorage.removeItem('currentUser');
+                setUser(null);
+                setIsAuthenticated(false);
+                return;
             }
-        } catch (err) {
+            const response = await authApiService.getProfile();
+            if (!canOpenPanel(response.data?.user)) throw new Error(staffContact);
+            setUser(response.data.user);
+            localStorage.setItem('currentUser', JSON.stringify(response.data.user));
+            setIsAuthenticated(true);
+        } catch {
+            if (issuedToken !== localStorage.getItem('accessToken')) return;
             localStorage.removeItem('accessToken');
             localStorage.removeItem('refreshToken');
             localStorage.removeItem('currentUser');
+            clearSelection();
+            setError(staffContact);
             setUser(null);
             setIsAuthenticated(false);
         } finally {
@@ -68,6 +75,19 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
     const clearError = useCallback(() => setError(null), []);
 
+    const acceptSession = useCallback((staff: UserData) => {
+        clearSelection();
+        setUser(staff);
+        localStorage.setItem('currentUser', JSON.stringify(staff));
+        setIsAuthenticated(true);
+        return staff;
+    }, []);
+
+    const verifyStaffLogin = useCallback(async (email: string, challenge: string, otp: string) => {
+        const response = await authApiService.verifyStaffLogin(email, challenge, otp);
+        acceptSession(response.data.user);
+    }, [acceptSession]);
+
     const login = useCallback(
         async (email: string, password: string): Promise<UserData> => {
             try {
@@ -76,21 +96,18 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                 const response = await authApiService.login({ email, password });
 
                 if (response.data?.user) {
-                    setUser(response.data.user);
-                    localStorage.setItem('currentUser', JSON.stringify(response.data.user));
-                    setIsAuthenticated(true);
-                    return response.data.user;
+                    return acceptSession(response.data.user);
                 }
                 throw new Error('No user data returned');
             } catch (err) {
-                const errorMsg = (err as Error & { response?: { data?: { message?: string } } })?.response?.data?.message || 'Login failed';
+                const errorMsg = (err as Error & { response?: { data?: { message?: string } } })?.response?.data?.message || (err instanceof Error ? err.message : 'Login failed');
                 setError(errorMsg);
                 throw err;
             } finally {
                 setIsLoading(false);
             }
         },
-        [],
+        [acceptSession],
     );
 
     const signup = useCallback(
@@ -101,9 +118,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                 const response = await authApiService.register({ name, email, password, phone });
 
                 if (response.data?.user) {
-                    setUser(response.data.user);
-                    localStorage.setItem('currentUser', JSON.stringify(response.data.user));
-                    setIsAuthenticated(true);
                     return response.data.user;
                 }
                 throw new Error('No user data returned');
@@ -136,7 +150,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     );
 
     const logout = useCallback(async (): Promise<void> => {
-
+        const account = localStorage.getItem('currentUser');
         try {
 
             setError(null);
@@ -149,13 +163,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
         } finally {
 
-            localStorage.removeItem('accessToken');
-            localStorage.removeItem('refreshToken');
-            localStorage.removeItem('currentUser');
-            localStorage.removeItem('lastSelectedBranchId');
-
-            setUser(null);
-            setIsAuthenticated(false);
+            if (account === localStorage.getItem('currentUser')) {
+                localStorage.removeItem('accessToken');
+                localStorage.removeItem('refreshToken');
+                localStorage.removeItem('currentUser');
+                clearSelection();
+                setUser(null);
+                setIsAuthenticated(false);
+            }
 
         }
 
@@ -196,28 +211,25 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     );
 
     const googleLogin = useCallback(
-        async (idToken: string): Promise<UserData> => {
+        async (idToken: string, otp?: string): Promise<UserData> => {
             try {
                 setError(null);
                 setIsLoading(true);
-                const response = await authApiService.googleAuth(idToken);
+                const response = await authApiService.googleAuth(idToken, otp);
 
                 if (response.data?.user) {
-                    setUser(response.data.user);
-                    localStorage.setItem('currentUser', JSON.stringify(response.data.user));
-                    setIsAuthenticated(true);
-                    return response.data.user;
+                    return acceptSession(response.data.user);
                 }
                 throw new Error('No user data returned');
             } catch (err) {
-                const errorMsg = (err as Error & { response?: { data?: { message?: string } } })?.response?.data?.message || 'Google login failed';
+                const errorMsg = (err as Error & { response?: { data?: { message?: string } } })?.response?.data?.message || (err instanceof Error ? err.message : 'Google login failed');
                 setError(errorMsg);
                 throw err;
             } finally {
                 setIsLoading(false);
             }
         },
-        [],
+        [acceptSession],
     );
 
     const updateProfile = useCallback(
@@ -276,6 +288,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         isLoading,
         error,
         login,
+        verifyStaffLogin,
         signup,
         verifyEmail,
         logout,

@@ -1,8 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
-import UserModel from '../models/User';
 import AppError from '../utils/AppError';
-import { verifyToken } from '../utils/generateToken';
-import { resolveBranchId } from '../utils/resolveBranchId';
+import {
+    attachAuthorizationScope,
+    buildAuthorizationScope,
+    extractAuthenticatedUser,
+} from '../utils/authorizationScope';
 
 /**
  * protect – JWT authentication middleware.
@@ -11,41 +13,11 @@ import { resolveBranchId } from '../utils/resolveBranchId';
  */
 const protect = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        // 1. Get token
-        let token: string | undefined;
-
-        if (req.cookies?.accessToken) {
-            token = req.cookies.accessToken;
-        } else if (
-            req.headers.authorization &&
-            req.headers.authorization.startsWith('Bearer ')
-        ) {
-            token = req.headers.authorization.split(' ')[1];
-        }
-
-        if (!token) {
-            return next(new AppError('You are not logged in. Please log in to get access.', 401));
-        }
-
-        // 2. Verify token
-        const decoded = verifyToken(token);
-
-        // 3. Check if user still exists
-        const currentUser = await UserModel.findById(decoded.id).select('+password');
-        if (!currentUser) {
-            return next(new AppError('The user belonging to this token no longer exists.', 401));
-        }
-
-        // 4. Check if user account is active
-        if (currentUser.status !== 'Active') {
-            return next(new AppError('Your account has been suspended. Contact support.', 401));
-        }
-
-        // 5. Attach user to request
-        req.user = currentUser;
-
-        // 6. Refresh branch context (priority might shift to user's restaurant)
-        req.branchId = resolveBranchId(req);
+        const { user, tokenPayload } = await extractAuthenticatedUser(req);
+        const scope = await buildAuthorizationScope(req, user);
+        req.user = user;
+        req.tokenPayload = tokenPayload;
+        attachAuthorizationScope(req, scope);
 
         next();
     } catch (error: unknown) {

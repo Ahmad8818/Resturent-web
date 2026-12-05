@@ -1,6 +1,7 @@
 import { Request } from 'express';
 import { IUser } from '../models/User';
 import { TokenPayload } from '../utils/generateToken';
+import type { AuthorizationScope } from '../utils/authorizationScope';
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════════
@@ -35,13 +36,7 @@ export interface AuthenticatedRequest extends Request {
     branchId?: string;
 
     /** Convenience scope object for service layer */
-    scope: {
-        userId?: string;
-        restaurantId?: string;
-        branchId?: string;
-        role?: string;
-        permissions?: string[];
-    };
+    scope: AuthorizationScope;
 
     /** Original JWT token payload */
     tokenPayload?: TokenPayload;
@@ -62,10 +57,7 @@ export interface PartiallyAuthenticatedRequest extends Request {
     branchId?: string;
 
     /** Convenience scope object (if authenticated) */
-    scope?: {
-        restaurantId?: string;
-        branchId?: string;
-    };
+    scope?: AuthorizationScope;
 
     /** Original JWT token payload (if authenticated) */
     tokenPayload?: TokenPayload;

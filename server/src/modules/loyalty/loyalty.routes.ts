@@ -2,12 +2,11 @@ import { Router } from 'express';
 import * as loyaltyController from './loyalty.controller';
 import protect from '../../middleware/protect';
 import restrictTo from '../../middleware/restrictTo';
-import attachBranch from '../../middleware/attachBranch';
+import { attachPublicStorefront } from '../../middleware/publicStorefront';
 
 const router = Router();
 
-// Attach branch context
-router.use(attachBranch);
+const customerStorefront = [protect, restrictTo('user'), attachPublicStorefront];
 
 /**
  * ═══════════════════════════════════════════════════════════════
@@ -19,7 +18,7 @@ router.use(attachBranch);
  * GET /api/loyalty/my-account
  * Get user's loyalty account and points
  */
-router.get('/my-account', protect, loyaltyController.getMyLoyaltyAccount);
+router.get('/my-account', ...customerStorefront, loyaltyController.getMyLoyaltyAccount);
 
 /**
  * POST /api/loyalty/check-redemption
@@ -28,7 +27,7 @@ router.get('/my-account', protect, loyaltyController.getMyLoyaltyAccount);
  */
 router.post(
     '/check-redemption',
-    protect,
+    ...customerStorefront,
     loyaltyController.checkRedemption
 );
 
@@ -39,7 +38,7 @@ router.post(
  */
 router.post(
     '/redeem',
-    protect,
+    ...customerStorefront,
     loyaltyController.redeemPoints
 );
 
@@ -52,10 +51,10 @@ router.get('/benefits/:tier', loyaltyController.getTierBenefits);
 
 /**
  * GET /api/loyalty/leaderboard
- * Get top spenders leaderboard
+ * Get the staff dashboard leaderboard
  * Query: ?limit=10
  */
-router.get('/leaderboard', loyaltyController.getLeaderboard);
+router.get('/leaderboard', protect, restrictTo('admin', 'manager'), loyaltyController.getLeaderboard);
 
 /**
  * ═══════════════════════════════════════════════════════════════

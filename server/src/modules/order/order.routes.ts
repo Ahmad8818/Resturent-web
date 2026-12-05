@@ -15,7 +15,7 @@ import restrictTo from '../../middleware/restrictTo';
 import upload from '../../middleware/multer';
 import validateReq, { ValidationSource } from '../../middleware/validateReq';
 import extractUser from '../../middleware/extractUser';
-import attachBranch from '../../middleware/attachBranch';
+import { attachPublicStorefront } from '../../middleware/publicStorefront';
 
 // Domain-scoped Zod schemas
 import {
@@ -35,8 +35,8 @@ const createOrderRouter = () => {
     router.post(
         '/',
         extractUser,                                 // Optional auth
-        attachBranch,                                // Resolve branch context
-        upload.single('receipt'),                   // Bank Transfer proof upload
+        upload.single('receipt'),
+        attachPublicStorefront,
         validateReq(createOrderSchema),              // Body validation
         createOrder,
     );
@@ -45,7 +45,7 @@ const createOrderRouter = () => {
     router.post(
         '/stripe-checkout',
         extractUser,
-        attachBranch,
+        attachPublicStorefront,
         validateReq(createOrderSchema),
         stripeCheckout,
     );
@@ -65,7 +65,7 @@ const createOrderRouter = () => {
     );
 
     // ── Public status polling (no auth — used by order-tracking page) ─────────
-    router.get('/:id/status', getOrderStatus);
+    router.get('/:id/status', extractUser, getOrderStatus);
 
     // ── Single order detail ───────────────────────────────────────────────────
     router.get(

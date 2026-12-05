@@ -145,7 +145,8 @@ const checkIsOpen = (hoursStr: string): { isOpen: boolean; text: string } => {
 
     const parseTime = (tStr: string) => {
       const [time, modifier] = tStr.trim().split(' ');
-      let [hours, minutes] = time.split(':').map(Number);
+      const [hour, minutes] = time.split(':').map(Number);
+      let hours = hour;
       if (modifier === 'PM' && hours < 12) hours += 12;
       if (modifier === 'AM' && hours === 12) hours = 0;
       const d = new Date();
@@ -288,7 +289,9 @@ function AboutHero({ data, branchStatus, showToast }: {
     if (navigator.share) {
       try {
         await navigator.share({ title: data.name, text: data.description, url: window.location.href });
-      } catch {}
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === 'AbortError')) showToast('Unable to share this branch.');
+      }
     } else {
       navigator.clipboard.writeText(window.location.href);
       showToast("Link copied to clipboard");

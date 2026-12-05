@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import {
-    createReview, getMenuItemReviews, getDealReviews,
+    createReview, getPublicReviews,
     updateReview, deleteReview, getAllReviews,
     getPendingReviewOrder, createOrderReview,
 } from '../controllers/reviewController';
 import protect from '../middleware/protect';
 import restrictTo from '../middleware/restrictTo';
+import { attachPublicStorefront } from '../middleware/publicStorefront';
 import upload from '../middleware/multer';
 
 import validate, { ValidationSource } from '../middleware/validate';
@@ -20,13 +21,14 @@ const menuIdParamSchema = z.object({
         .regex(/^[0-9a-fA-F]{24}$/, 'Invalid menu item ID'),
 });
 
+const dealIdParamSchema = z.object({ dealId: menuIdParamSchema.shape.menuId });
 const router = Router();
 
 // Public: read reviews for a specific menu item
-router.get('/menu-item/:menuId', validate(menuIdParamSchema, ValidationSource.PARAMS), getMenuItemReviews);
+router.get('/menu-item/:menuId', validate(menuIdParamSchema, ValidationSource.PARAMS), attachPublicStorefront, getPublicReviews);
 
 // Public: read reviews for a specific deal
-router.get('/deal/:dealId', validate(menuIdParamSchema, ValidationSource.PARAMS), getDealReviews);
+router.get('/deal/:dealId', validate(dealIdParamSchema, ValidationSource.PARAMS), attachPublicStorefront, getPublicReviews);
 
 // Admin: get all reviews for moderation
 router.get('/', protect, restrictTo('admin'), getAllReviews);
@@ -36,7 +38,7 @@ router.get('/pending', protect, getPendingReviewOrder);
 router.post('/order/:orderId', protect, upload.array('images', 5), createOrderReview);
 
 // Protected: create / update / delete
-router.post('/', protect, validate(createReviewSchema), createReview);
+router.post('/', protect, attachPublicStorefront, validate(createReviewSchema), createReview);
 router.patch('/:id', protect, restrictTo('admin'), validate(idParamSchema, ValidationSource.PARAMS), validate(updateReviewSchema), updateReview);
 router.delete('/:id', protect, restrictTo('admin'), validate(idParamSchema, ValidationSource.PARAMS), deleteReview);
 

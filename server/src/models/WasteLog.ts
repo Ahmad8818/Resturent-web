@@ -25,7 +25,7 @@ const WasteLogSchema = new Schema<IWasteLog>({
         required: true 
     },
     costLoss: { type: Number, required: true, min: 0 },
-    reportedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    reportedBy: { type: Schema.Types.ObjectId, ref: 'ResturentUser', required: true },
     notes: { type: String },
     timestamp: { type: Date, default: Date.now, index: true }
 }, { timestamps: true });

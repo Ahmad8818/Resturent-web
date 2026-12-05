@@ -2,6 +2,10 @@ import api from '../config/api';
 import { IBranch, CreateBranchInput, UpdateBranchInput, BranchResponse, BranchesResponse } from '../types/branch';
 
 export const branchService = {
+  getDirectory: async (signal: AbortSignal) => {
+    const { data } = await api.get<BranchesResponse & { scope: { restaurantId: string; canSelectAll: boolean; selectedBranchId?: string } }>('/branches', { signal });
+    return data;
+  },
 
 
 getAllBranches: async (): Promise<IBranch[]> => {

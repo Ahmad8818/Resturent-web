@@ -6,21 +6,17 @@ import CategoryModel from '../models/Category';
 import { uploadImage, deleteImage } from '../services/cloudinaryService';
 import { enforceBranchScope } from '../utils/security';
 
-// Removed local uploadToCloudinary helper
+function categoryScope(req: Request) {
+    const scope = req.scope;
+    if (!scope?.restaurantId) throw new AppError('A verified restaurant is required.', 403);
+    return { restaurantId: scope.restaurantId, isActive: true,
+        branchId: scope.selectedBranchId ?? { $in: [...scope.allowedBranchIds, null] } };
+}
 
 // ─── GET /api/categories ───────────────────────────────────────────────────────
 export const getAllCategories = asyncHandler(async (req: Request, res: Response) => {
-    // Filter by restaurant/branch for public requests
-    const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
-    const branchIdFromQuery = (req.query.branchId as string) || '';
-    const restaurantIdFromHeader = (req.headers['x-restaurant-id'] as string) || '';
-    const restaurantIdFromQuery = (req.query.restaurantId as string) || '';
-    const branchId = branchIdFromHeader || branchIdFromQuery;
-    const restaurantId = restaurantIdFromHeader || restaurantIdFromQuery;
-    const filter = enforceBranchScope({}, req.user, branchId, restaurantId);
-    filter.isActive = true;
-    
-    const categories = await CategoryModel.find(filter).sort({ name: 1 });
+    const categories = await CategoryModel.find(categoryScope(req))
+        .select(req.scope?.userId === 'public' ? 'name description image.url restaurantId branchId' : '-__v').sort({ name: 1 });
     res.status(200).json({
         success: true,
         message: 'Categories fetched successfully.',
@@ -33,15 +29,7 @@ export const getAllCategories = asyncHandler(async (req: Request, res: Response)
 
 // ─── GET /api/categories/:id ──────────────────────────────────────────────────
 export const getCategory = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    // Get category with restaurant filter
-    const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
-    const branchIdFromQuery = (req.query.branchId as string) || '';
-    const restaurantIdFromHeader = (req.headers['x-restaurant-id'] as string) || '';
-    const restaurantIdFromQuery = (req.query.restaurantId as string) || '';
-    const branchId = branchIdFromHeader || branchIdFromQuery;
-    const restaurantId = restaurantIdFromHeader || restaurantIdFromQuery;
-    const filter = enforceBranchScope({ _id: req.params.id }, req.user, branchId, restaurantId);
-    const category = await CategoryModel.findOne(filter);
+    const category = await CategoryModel.findOne({ ...categoryScope(req), _id: req.params.id });
     
     if (!category || !category.isActive) {
         return next(new AppError('Category not found.', 404));
@@ -58,21 +46,10 @@ export const createCategory = asyncHandler(async (req: Request, res: Response, n
     const { name } = req.body;
     if (!name) return next(new AppError('Category name is required.', 400));
 
-    // Get restaurantId from user context or header
-    let restaurantId = req.user?.restaurantId;
-    if (!restaurantId) {
-        const restaurantIdFromHeader = (req.headers['x-restaurant-id'] as string) || '';
-        if (restaurantIdFromHeader) {
-            restaurantId = new Types.ObjectId(restaurantIdFromHeader);
-        } else {
-            return next(new AppError('Restaurant context is required.', 400));
-        }
-    }
-
-    // Get branchId from header
-    const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
-    if (!branchIdFromHeader) {
-        return next(new AppError('Branch context is required (x-branch-id header missing).', 400));
+    const restaurantId = req.scope?.restaurantId;
+    const branchId = req.scope?.selectedBranchId;
+    if (!restaurantId || !branchId) {
+        return next(new AppError('Verified restaurant and branch scope are required.', 400));
     }
 
     if (req.file) {
@@ -80,8 +57,8 @@ export const createCategory = asyncHandler(async (req: Request, res: Response, n
     }
 
     // Add restaurantId and branchId to the request body
-    req.body.restaurantId = restaurantId;
-    req.body.branchId = new Types.ObjectId(branchIdFromHeader);
+    req.body.restaurantId = new Types.ObjectId(restaurantId);
+    req.body.branchId = new Types.ObjectId(branchId);
 
     const category = await CategoryModel.create(req.body);
     res.status(201).json({
@@ -93,8 +70,17 @@ export const createCategory = asyncHandler(async (req: Request, res: Response, n
 
 // ─── PATCH /api/categories/:id ────────────────────────────────────────────────
 export const updateCategory = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
-    const filter = enforceBranchScope({ _id: req.params.id }, req.user, branchIdFromHeader);
+    const scope = req.scope;
+    if (!scope?.restaurantId || !scope.selectedBranchId) {
+        return next(new AppError('Verified restaurant and branch scope are required.', 400));
+    }
+    const filter = enforceBranchScope(
+        { _id: req.params.id },
+        req.user,
+        scope.selectedBranchId,
+        scope.restaurantId,
+        scope,
+    );
     const category = await CategoryModel.findOne(filter);
     if (!category) return next(new AppError('Category not found.', 404));
 
@@ -110,7 +96,11 @@ export const updateCategory = asyncHandler(async (req: Request, res: Response, n
         req.body.image = await uploadImage(req.file.buffer, 'restaurant/categories');
     }
 
-    const updated = await CategoryModel.findByIdAndUpdate(req.params.id, req.body, {
+    const updated = await CategoryModel.findOneAndUpdate({
+        _id: req.params.id,
+        restaurantId: scope.restaurantId,
+        branchId: scope.selectedBranchId,
+    }, req.body, {
         new: true,
         runValidators: true,
     });
@@ -123,7 +113,17 @@ export const updateCategory = asyncHandler(async (req: Request, res: Response, n
 
 // ─── DELETE /api/categories/:id (hard delete) ────────────────────────────────
 export const deleteCategory = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const filter = enforceBranchScope({ _id: req.params.id }, req.user);
+    const scope = req.scope;
+    if (!scope?.restaurantId || !scope.selectedBranchId) {
+        return next(new AppError('Verified restaurant and branch scope are required.', 400));
+    }
+    const filter = enforceBranchScope(
+        { _id: req.params.id },
+        req.user,
+        scope.selectedBranchId,
+        scope.restaurantId,
+        scope,
+    );
     const category = await CategoryModel.findOne(filter);
     if (!category) return next(new AppError('Category not found.', 404));
 
@@ -134,7 +134,11 @@ export const deleteCategory = asyncHandler(async (req: Request, res: Response, n
         }
 
         // 2. Permanently delete from database
-        await CategoryModel.findByIdAndDelete(req.params.id);
+        await CategoryModel.findOneAndDelete({
+            _id: req.params.id,
+            restaurantId: scope.restaurantId,
+            branchId: scope.selectedBranchId,
+        });
 
         res.status(200).json({
             success: true,

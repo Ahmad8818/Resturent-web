@@ -1,10 +1,12 @@
 import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { canOpenPanel } from './staffAccess';
+import type { UserData } from '../types';
 
 interface ProtectedRouteProps {
     children: React.ReactNode;
-    allowedRoles?: ('admin' | 'user' | 'manager' | 'kitchen' | 'delivery' | 'waiter')[];
+    allowedRoles?: UserData['role'][];
 }
 
 /**
@@ -30,11 +32,8 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowe
         return <Navigate to="/login" replace />;
     }
 
-    if (allowedRoles && allowedRoles.length > 0) {
-        if (user && !allowedRoles.includes(user.role as any)) {
-            return <Navigate to="/unauthorized" replace />;
-        }
-    }
+    if (!canOpenPanel(user) || (allowedRoles?.length && !allowedRoles.includes(user.role)))
+        return <Navigate to="/unauthorized" replace />;
 
     return <>{children}</>;
 };

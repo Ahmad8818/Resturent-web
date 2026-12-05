@@ -17,5 +17,5 @@ export interface PaginatedResponse<T> extends ApiResponse<T> {
 export interface ApiError {
   status: string;
   message: string;
-  error?: any;
+  error?: unknown;
 }

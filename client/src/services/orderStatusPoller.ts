@@ -1,15 +1,5 @@
 import api from '@/config/api';
-import { OrderStatus } from '@/types/order';
-
-interface OrderStatusResponse {
-    success: boolean;
-    data?: {
-        orderId: string;
-        orderStatus: OrderStatus;
-        updatedAt: string;
-    };
-    message?: string;
-}
+import type { OrderStatus, OrderStatusResponse } from '@/types/order';
 
 /**
  * OrderStatusPoller - REST API polling for order status updates
@@ -56,12 +46,14 @@ class OrderStatusPoller {
     private async poll() {
         if (!this.currentOrderId) return;
 
+        const callback = this.onStatusChange;
         try {
             this.pollCount++;
             const response = await api.get<OrderStatusResponse>(
                 `/api/orders/${this.currentOrderId}/status`
             );
 
+            if (callback !== this.onStatusChange) return;
             if (response.data.success && response.data.data) {
                 const { orderStatus } = response.data.data;
 

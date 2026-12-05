@@ -1,6 +1,7 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
 
 export interface IStockReservationItem {
+    menuItemId?: Types.ObjectId;
     inventoryItemId: Types.ObjectId;
     quantity: number;
 }
@@ -31,6 +32,7 @@ const stockReservationSchema = new Schema<IStockReservation>(
         },
         items: [
             {
+                menuItemId: { type: Schema.Types.ObjectId },
                 inventoryItemId: {
                     type: Schema.Types.ObjectId,
                     ref: 'InventoryItem',
@@ -62,7 +64,6 @@ const stockReservationSchema = new Schema<IStockReservation>(
 );
 
 // Indexes
-stockReservationSchema.index({ orderId: 1 });
 stockReservationSchema.index({ status: 1, expiresAt: 1 });
 // Standard index for querying expired reservations safely via the cron job.
 // We DO NOT use MongoDB TTL (expireAfterSeconds) because we must run compensation logic to release stock.

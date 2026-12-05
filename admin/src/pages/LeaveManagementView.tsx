@@ -2010,7 +2010,8 @@ export const LeaveManagementView = () => {
 
   const handleCreateLeave = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const fd = new FormData(form);
 
     const payload = {
       staffProfileId: String(fd.get('staffProfileId') || '') || undefined,
@@ -2028,7 +2029,7 @@ export const LeaveManagementView = () => {
 
     await createLeave.mutateAsync(payload);
     setShowCreateModal(false);
-    e.currentTarget.reset();
+    form.reset();
   };
 
   const handleApprove = async (id: string) => {

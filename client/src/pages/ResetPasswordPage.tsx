@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import React, { useState, ChangeEvent, FormEvent } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import api from '../config/api';
@@ -78,10 +79,9 @@ const ResetPasswordPage: React.FC = () => {
       setTimeout(() => {
         navigate('/login');
       }, 2000);
-    } catch (err: any) {
+    } catch (err) {
       setError(
-        err.response?.data?.message ||
-        'Failed to reset password. Please try again.'
+        apiErrorMessage(err, 'Failed to reset password. Please try again.')
       );
     } finally {
       setIsLoading(false);

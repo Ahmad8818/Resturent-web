@@ -126,7 +126,6 @@ const inventoryItemSchema = new Schema<IInventoryItem>(
 // Indexes
 inventoryItemSchema.index({ restaurantId: 1, branchId: 1, name: 1 });
 inventoryItemSchema.index({ restaurantId: 1, branchId: 1 });
-inventoryItemSchema.index({ sku: 1 }, { unique: true });
 inventoryItemSchema.index({ 'stockBatches.createdAt': 1 });
 inventoryItemSchema.index({ 'stockBatches.remainingQty': 1 });
 inventoryItemSchema.index({ 'stockBatches.status': 1 });

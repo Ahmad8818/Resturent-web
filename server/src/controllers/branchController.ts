@@ -150,167 +150,35 @@ import { BranchService } from '../services/branchService';
 import { ApiResponse } from '../utils/ApiResponse';
 import AppError from '../utils/AppError';
 import { uploadImage } from '../services/cloudinaryService';
+import { requireRequestScope } from '../utils/authorizationScope';
 
 
 // ===============================
 // Get Restaurant Context
 // ===============================
 
-const getRestaurantId = (req: Request): string => {
-
-    if (req.restaurantId) {
-        return req.restaurantId;
-    }
-
-    if (req.scope?.restaurantId) {
-        return req.scope.restaurantId;
-    }
-
-
-    const restaurantIdFromHeader =
-        req.headers['x-restaurant-id'] as string;
-
-
-    if (restaurantIdFromHeader) {
-        return restaurantIdFromHeader;
-    }
-
-
-    throw new AppError(
-        'Restaurant context missing',
-        400
-    );
+const getRestaurantId = (req: Request) => {
+    const tenant = requireRequestScope(req).restaurantId;
+    if (!tenant) throw new AppError('Restaurant context required.', 400);
+    return tenant;
 };
 
-
-// ===============================
-// GET ALL BRANCHES
-//
-// admin -> all branches
-// manager -> own branch
-// waiter -> own branch
-// ===============================
-
-
-export const getAllBranches = asyncHandler(
-async (req: Request, res: Response) => {
-
-
-    const restaurantId = getRestaurantId(req);
-
-
-    let branches;
-
-
-
-    const role = req.user?.role;
-
-
-
-    // manager + waiter locked branch
-
-    if(
-        (role === 'manager' || role === 'waiter')
-        &&
-        req.user?.branchId
-    ){
-
-
-        const branch =
-            await BranchService.getBranchById(
-                req.user.branchId.toString(),
-                restaurantId
-            );
-
-
-        branches = [branch];
-
-
-    }else{
-
-
-        // admin
-
-        branches =
-            await BranchService.getAllBranches(
-                restaurantId
-            );
-
-    }
-
-
-
-    res.status(200).json(
-
-        new ApiResponse(
-            'Branches fetched successfully.',
-            branches
-        )
-
-    );
-
+export const getAllBranches = asyncHandler(async (req: Request, res: Response) => {
+    const scope = requireRequestScope(req);
+    const branches = await BranchService.getAllBranches(getRestaurantId(req), scope.allowedBranchIds);
+    res.json({ ...new ApiResponse('Branches fetched successfully.', branches), scope: {
+        restaurantId: scope.restaurantId, canSelectAll: scope.role === 'admin' || scope.managerScope === 'restaurant',
+        selectedBranchId: scope.selectedBranchId,
+    } });
 });
 
-
-// ===============================
-// GET SINGLE BRANCH
-// ===============================
-
-
-export const getBranchById = asyncHandler(
-async (req: Request, res: Response)=>{
-
-
-    const restaurantId =
-        getRestaurantId(req);
-
-
-    let branchId =
-        req.params.id as string;
-
-
-
-    const role = req.user?.role;
-
-
-
-    // manager/waiter cannot change branch
-
-    if(
-        (role === 'manager' || role === 'waiter')
-        &&
-        req.user?.branchId
-    ){
-
-        branchId =
-            req.user.branchId.toString();
-
-    }
-
-
-
-    const branch =
-        await BranchService.getBranchById(
-            branchId,
-            restaurantId
-        );
-
-
-
-    res.status(200).json(
-
-        new ApiResponse(
-            'Branch fetched successfully.',
-            branch
-        )
-
-    );
-
-
+export const getBranchById = asyncHandler(async (req: Request, res: Response) => {
+    const scope = requireRequestScope(req);
+    const branchId = String(req.params.id);
+    if (!scope.allowedBranchIds.includes(branchId)) throw new AppError('Branch not found.', 404);
+    res.json(new ApiResponse('Branch fetched successfully.', await BranchService.getBranchById(branchId, getRestaurantId(req))));
 });
 
-
-// ===============================
 // CREATE BRANCH
 // ADMIN ONLY
 // ===============================
@@ -338,13 +206,7 @@ async(req:Request,res:Response)=>{
     }
 
     const branch =
-        await BranchService.createBranch({
-
-            ...req.body,
-
-            restaurantId
-
-        });
+        await BranchService.createBranch(req.body, restaurantId, requireRequestScope(req).userId);
 
 
 
@@ -466,37 +328,13 @@ export const getBranchTables = asyncHandler(
 async(req:Request,res:Response)=>{
 
 
-    let branchId =
-        req.params.id as string;
-
-
-
-    const role =
-        req.user?.role;
-
-
-
-    if(
-        (role === 'manager' || role === 'waiter')
-        &&
-        req.user?.branchId
-    ){
-
-        branchId =
-            req.user.branchId.toString();
-
+    const scope = requireRequestScope(req);
+    const branchId = String(req.params.id);
+    if (!scope.restaurantId || !scope.allowedBranchIds.includes(branchId)
+        || (scope.selectedBranchId && scope.selectedBranchId !== branchId)) {
+        throw new AppError('Branch not found.', 404);
     }
-
-
-
-
-    const tables =
-        await BranchService.getBranchTables(
-            branchId
-        );
-
-
-
+    const tables = await BranchService.getBranchTables(branchId, scope.restaurantId);
 
     res.status(200).json(
 

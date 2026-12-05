@@ -47,7 +47,7 @@ export const bookingService = {
   editBooking: async (
     { id, ...updates }: { id: string } & Partial<ITableBooking>,
   ): Promise<ApiResponse<ITableBooking>> => {
-    const response = await api.put<ApiResponse<ITableBooking>>(`${BOOKING_API}/${id}`, updates);
+    const response = await api.patch<ApiResponse<ITableBooking>>(`${BOOKING_API}/${id}`, updates);
     return response.data;
   },
 };

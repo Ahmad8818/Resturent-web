@@ -70,14 +70,14 @@ const DealAnalyticsPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
               label="Total Deals"
-              value={analytics.totalDeals ?? 0}
+              value={analytics.overall.totalDeals ?? 0}
               icon={Tag}
               gradient="from-indigo-500 to-indigo-700"
               glow="bg-indigo-500"
             />
             <StatCard
               label="Total Revenue"
-              value={`${(analytics.totalRevenue ?? 0).toLocaleString()}`}
+              value={`${(analytics.overall.totalRevenue ?? 0).toLocaleString()}`}
               sub="PKR"
               icon={DollarSign}
               gradient="from-emerald-500 to-teal-600"
@@ -85,14 +85,14 @@ const DealAnalyticsPage: React.FC = () => {
             />
             <StatCard
               label="Total Orders"
-              value={(analytics.totalOrders ?? 0).toLocaleString()}
+              value={(analytics.overall.totalOrders ?? 0).toLocaleString()}
               icon={ShoppingBag}
               gradient="from-purple-500 to-pink-600"
               glow="bg-purple-500"
             />
             <StatCard
               label="Total Profit"
-              value={`${(analytics.totalProfit ?? 0).toLocaleString()}`}
+              value={`${analytics.overall.totalProfit?.toLocaleString() ?? 'Unavailable'}`}
               sub="PKR"
               icon={TrendingUp}
               gradient="from-amber-500 to-orange-600"
@@ -150,7 +150,7 @@ const DealAnalyticsPage: React.FC = () => {
           )}
 
           {/* Top Performing Deals */}
-          {analytics.topDeals && analytics.topDeals.length > 0 && (
+          {analytics.topSellingDeals && analytics.topSellingDeals.length > 0 && (
             <div className="bg-white/5 border border-white/10 rounded-2xl p-6">
               <div className="flex items-center gap-3 mb-5">
                 <div className="w-7 h-7 rounded-lg bg-amber-500/20 flex items-center justify-center">
@@ -159,7 +159,7 @@ const DealAnalyticsPage: React.FC = () => {
                 <h2 className="text-white font-bold text-base">Top Performing Deals</h2>
               </div>
               <div className="space-y-3">
-                {analytics.topDeals.slice(0, 10).map((deal: any, idx: number) => (
+                {analytics.topSellingDeals.slice(0, 10).map((deal: any, idx: number) => (
                   <div
                     key={deal._id}
                     className="flex items-center gap-4 p-3 bg-white/5 rounded-xl hover:bg-white/10 cursor-pointer transition-colors"

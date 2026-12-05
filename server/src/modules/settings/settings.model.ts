@@ -1,9 +1,11 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
+import type { CurrencyRate } from './settings.schema';
 
 export interface IRestaurantSettings extends Document {
     _id: Types.ObjectId;
     restaurantId: Types.ObjectId;
     currency: string;
+    checkoutRates?: (CurrencyRate & { effectiveAt: Date })[];
     timezone: string;
     taxRate: number;
     lateCheckInGraceMinutes: number;
@@ -27,9 +29,16 @@ const restaurantSettingsSchema = new Schema<IRestaurantSettings>(
         },
         currency: {
             type: String,
-            default: 'USD',
+            default: 'PKR',
             trim: true,
         },
+        checkoutRates: { type: [new Schema({
+            currency: { type: String, required: true, enum: ['PKR', 'USD', 'EUR'] },
+            pkrPerUnit: { type: Number, required: true, min: 0.000001 },
+            deliveryFee: { type: Number, required: true, min: 0 },
+            rounding: { type: String, required: true, enum: ['nearest', 'up', 'down'] },
+            effectiveAt: { type: Date, required: true },
+        }, { _id: false })], default: undefined },
         timezone: {
             type: String,
             default: 'UTC',

@@ -1,6 +1,5 @@
-import React, { createContext, useContext } from 'react';
-import { useCartStore } from '@/stores/useCartStore';
-import { CartItem, PricingBreakdown } from '@/types/order';
+import { createContext, useContext } from 'react';
+import type { CartItem, PricingBreakdown } from '@/types/order';
 
 interface CartContextType {
   items: CartItem[];
@@ -14,17 +13,7 @@ interface CartContextType {
   toggleCart: () => void;
 }
 
-const CartContext = createContext<CartContextType | undefined>(undefined);
-
-export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const store = useCartStore();
-
-  return (
-    <CartContext.Provider value={store}>
-      {children}
-    </CartContext.Provider>
-  );
-};
+export const CartContext = createContext<CartContextType | undefined>(undefined);
 
 export const useCartContext = () => {
   const context = useContext(CartContext);

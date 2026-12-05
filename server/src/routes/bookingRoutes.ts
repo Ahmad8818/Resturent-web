@@ -10,12 +10,15 @@ import {
     getAvailableBookings,
     getTimeSlots,
 } from '../controllers/bookingController';
+import { attachPublicStorefront } from '../middleware/publicStorefront';
+import extractUser from '../middleware/extractUser';
 import protect from '../middleware/protect';
 import restrictTo from '../middleware/restrictTo';
 
 import validate, { ValidationSource } from '../middleware/validate';
 import { 
-    createBookingSchema, 
+    createBookingSchema,
+    editBookingSchema,
     updateBookingStatusSchema, 
     idParamSchema,
     getAvailableSlotsSchema,
@@ -25,16 +28,16 @@ import {
 const router = Router();
 
 // Public: anyone can check availability and time slots
-router.get('/available', validate(getAvailableSlotsSchema, ValidationSource.QUERY), getAvailableBookings);
-router.get('/time-slots', validate(getTimeSlotsSchema, ValidationSource.QUERY), getTimeSlots);
+router.get('/available', attachPublicStorefront, validate(getAvailableSlotsSchema, ValidationSource.QUERY), getAvailableBookings);
+router.get('/time-slots', attachPublicStorefront, validate(getTimeSlotsSchema, ValidationSource.QUERY), getTimeSlots);
 
 // Public: anyone (logged-in or guest) can create a booking
-router.post('/', validate(createBookingSchema), createBooking);
+router.post('/', attachPublicStorefront, extractUser, validate(createBookingSchema), createBooking);
 
 // Protected user routes
 router.get('/my-bookings', protect, getMyBookings);
 router.get('/:id', protect, validate(idParamSchema, ValidationSource.PARAMS), getBookingById);
-router.patch('/:id', protect, validate(idParamSchema, ValidationSource.PARAMS), editBooking);
+router.patch('/:id', protect, validate(idParamSchema, ValidationSource.PARAMS), validate(editBookingSchema), editBooking);
 
 // Admin-only routes
 router.get('/', protect, restrictTo('admin', 'manager'), getAllBookings);

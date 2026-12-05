@@ -1,6 +1,6 @@
 import React from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { CheckCircle2, Clock, MapPin, Package, ArrowRight, RefreshCw, ShoppingBag } from 'lucide-react';
+import { CheckCircle2, Clock, MapPin, Package, ArrowRight, RefreshCw, ShoppingBag, CreditCard } from 'lucide-react';
 import { useOrderStatus } from '@/hooks/useOrderStatus';
 import AnimatedContent from '@/components/common/animated-content';
 import { Button } from '@/components/ui/button';
@@ -27,7 +27,7 @@ useEffect(() => {
         clearCart();
         resetLocation();
     }
-}, [isPaid]);
+}, [isPaid, clearCart, resetLocation]);
 
     if (!orderCode) {
         return (
@@ -57,7 +57,7 @@ useEffect(() => {
                             <div className="w-20 h-20 bg-white/20 backdrop-blur-xl rounded-full flex items-center justify-center mx-auto mb-6 shadow-xl border border-white/30 animate-bounce">
                                 <CheckCircle2 size={40} className="text-white" />
                             </div>
-                            <h1 className="text-4xl font-black mb-2 tracking-tight">Payment Successful!</h1>
+                            <h1 className="text-4xl font-black mb-2 tracking-tight">{isPaid ? 'Payment confirmed' : 'Awaiting payment confirmation'}</h1>
                             <p className="text-indigo-100 font-medium">Order ID: <span className="text-white">#{orderCode}</span></p>
                         </div>
                     </div>
@@ -130,7 +130,7 @@ useEffect(() => {
                     {/* Footer Info */}
                     <div className="bg-gray-50/50 p-6 text-center border-t border-gray-100">
                         <p className="text-gray-400 text-xs">
-                            A confirmation email has been sent to your registered address.
+                            Keep your order reference for support.
                             <br /> Need help? <span className="text-indigo-600 font-medium cursor-pointer">Contact Support</span>
                         </p>
                     </div>
@@ -139,13 +139,4 @@ useEffect(() => {
         </div>
     );
 };
-
-// Mock icon for step mapping
-const CreditCard = ({ size, className }: any) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-        <rect width="20" height="14" x="2" y="5" rx="2" />
-        <line x1="2" x2="22" y1="10" y2="10" />
-    </svg>
-);
-
 export default OrderSuccessPage;

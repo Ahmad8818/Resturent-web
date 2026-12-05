@@ -59,6 +59,7 @@ export type RegisterInput = z.infer<typeof registerSchema>;
  * to provide better UX for incorrect password attempts
  */
 export const loginSchema = z.object({
+    portal: z.literal('staff').optional(),
     email: emailSchema,
     password: z
         .string()
@@ -80,6 +81,15 @@ export const verifyEmailSchema = z.object({
 });
 
 export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
+
+export const googleLoginSchema = z.object({
+    portal: z.literal('staff').optional(),
+    idToken: z.string().min(1).max(16384),
+    otp: verifyEmailSchema.shape.otp.optional(),
+});
+
+export const staffChallengeSchema = z.object({ email: emailSchema, challenge: z.string().regex(/^[0-9a-f]{64}$/) });
+export const staffVerificationSchema = staffChallengeSchema.extend({ otp: verifyEmailSchema.shape.otp });
 
 // ─── Forgot Password Schema ───────────────────────────────────────────────────
 /**

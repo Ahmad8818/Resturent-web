@@ -30,9 +30,9 @@ export interface IDeal {
   buyQty?: number;
   getQty?: number;
   sellingPrice: number;
-  costPrice: number;
-  profitAmount: number;
-  profitPercentage: number;
+  costPrice?: number;
+  profitAmount?: number;
+  profitPercentage?: number;
   image?: {
     url: string;
     public_id: string;
@@ -46,8 +46,8 @@ export interface IDeal {
   totalUsed: number;
   totalOrders: number;
   totalRevenue: number;
-  totalCost: number;
-  totalProfit: number;
+  totalCost?: number | null;
+  totalProfit?: number | null;
   createdBy: string;
   updatedBy?: string;
   createdAt: string;

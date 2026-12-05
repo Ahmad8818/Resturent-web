@@ -98,3 +98,28 @@ export interface PricingBreakdown {
     discount: number;
     total: number;
 }
+
+
+export interface CustomerReceipt {
+    currency?: string;
+    _id: string;
+    orderCode: string;
+    branchId: string;
+    orderStatus: OrderStatus;
+    orderType: 'dinein' | 'online' | 'takeaway';
+    isPaid: boolean;
+    paymentStatus: string;
+    createdAt: string;
+    updatedAt: string;
+    subTotal: number;
+    tax: number;
+    deliveryFee: number;
+    totalAmount: number;
+    tableNumber?: string;
+    items: Array<{ menuItem?: string; dealId?: string; name: string; price: number; quantity: number }>;
+}
+
+export interface OrderStatusResponse {
+    success: boolean;
+    data: { orderId: string; orderStatus: OrderStatus; isPaid: boolean; paymentStatus: string; updatedAt: string };
+}

@@ -1,4 +1,8 @@
+import { ClientSession, Types } from 'mongoose';
 import LoyaltyModel, { ILoyaltyProgram, LoyaltyTier } from './loyalty.model';
+import User from '../../models/User';
+import Order, { IOrder } from '../order/order.model';
+import { runTransactionWithRetry } from '../../utils/transaction';
 import AppError from '../../utils/AppError';
 
 /**
@@ -14,6 +18,8 @@ import AppError from '../../utils/AppError';
  * - 100 points = PKR 500 discount
  * - Min redemption: 100 points (PKR 500)
  */
+
+export interface LoyaltyMemberScope { restaurantId: string; branchId: string; userId: string }
 
 export class LoyaltyService {
     // Configuration
@@ -32,137 +38,99 @@ export class LoyaltyService {
     /**
      * Get or create loyalty account for user
      */
-    static async getOrCreateLoyaltyAccount(
-        userId: string,
-        branchId: string
-    ): Promise<ILoyaltyProgram> {
-        let account = await LoyaltyModel.findOne({ userId });
-
-        if (!account) {
-            account = await LoyaltyModel.create({
-                userId,
-                branchId,
-                points: 0,
-                tier: 'BRONZE',
-                tierMultiplier: 1.0,
-            });
-        }
-
+    static async getOrCreateLoyaltyAccount(scope: LoyaltyMemberScope, session?: ClientSession) {
+        const account = await LoyaltyModel.findOneAndUpdate(scope, { $setOnInsert: scope },
+            { upsert: true, new: true, setDefaultsOnInsert: true, session });
+        if (!account.isActive) throw new AppError('Loyalty account is inactive.', 403);
         return account;
     }
 
-    /**
-     * Add points from order (only for PAID orders)
-     */
-    static async addPointsFromOrder(
-        userId: string,
-        amount: number,
-        orderAmount: number,
-        orderId: string,
-        branchId: string,
-        callback?: (status: string, points: number, message: string) => void
-    ): Promise<number> {
-        try {
-            const account = await this.getOrCreateLoyaltyAccount(userId, branchId);
-
-            // Calculate base points (1 point per 10 PKR)
-            const basePoints = Math.floor(amount / this.POINTS_PER_PKR);
-
-            // Apply tier multiplier
-            const earnedPoints = Math.floor(basePoints * account.tierMultiplier);
-
-            // Update loyalty account
-            account.points += earnedPoints;
-            account.totalPointsEarned += earnedPoints;
-            account.totalSpent += amount;
-            account.orderCount += 1;
-            account.lastPointEarned = new Date();
-
-            // Check if tier should be upgraded
-            this.upgradeTierIfNeeded(account);
-
-            await account.save();
-
-            if (callback) {
-                callback('points_added', earnedPoints, `Earned ${earnedPoints} points`);
-            }
-
-            return earnedPoints;
-        } catch (error) {
-            console.error('Failed to add loyalty points:', error);
-            if (callback) {
-                callback('error', 0, error instanceof Error ? error.message : 'Unknown error');
-            }
-            return 0;
-        }
+    static async addPointsFromOrder(scope: LoyaltyMemberScope, orderId: string, session: ClientSession) {
+        const orderScope = { _id: orderId, restaurantId: scope.restaurantId, branchId: scope.branchId,
+            user: scope.userId, paymentStatus: 'paid', orderStatus: 'COMPLETED' };
+        const order = await Order.findOne(orderScope).select('totalAmount loyaltyPointsEarned').session(session);
+        if (!order) throw new AppError('Completed paid order not found.', 404);
+        if (order.loyaltyPointsEarned !== undefined) return 0;
+        const account = await LoyaltyModel.findOne({ ...scope, isActive: true }).session(session);
+        if (!account) return 0;
+        const earned = Math.floor(Math.floor(order.totalAmount / this.POINTS_PER_PKR) * account.tierMultiplier);
+        const claimed = await Order.updateOne({ ...orderScope, loyaltyPointsEarned: null },
+            { $set: { loyaltyPointsEarned: earned } }, { session });
+        if (!claimed.modifiedCount) return 0;
+        account.totalSpent += order.totalAmount;
+        account.orderCount++;
+        account.points += earned;
+        account.totalPointsEarned += earned;
+        account.lastPointEarned = new Date();
+        this.upgradeTierIfNeeded(account);
+        await account.save({ session });
+        return earned;
     }
 
-    /**
-     * Redeem points for discount
-     */
-    static async redeemPoints(
-        userId: string,
-        pointsToRedeem: number,
-        orderId: string,
-        callback?: (valid: boolean, discount?: number, error?: string) => void
-    ): Promise<{ valid: boolean; discount?: number; error?: string }> {
-        try {
-            const account = await LoyaltyModel.findOne({ userId });
+    private static discount(points: number) {
+        if (!Number.isSafeInteger(points) || points < this.REDEMPTION_RATE ||
+            !Number.isSafeInteger(points * this.DISCOUNT_PER_POINTS)) throw new AppError('Enter at least 100 whole points.', 400);
+        return points * (this.DISCOUNT_PER_POINTS / this.REDEMPTION_RATE);
+    }
 
-            if (!account) {
-                const error = 'Loyalty account not found';
-                if (callback) callback(false, undefined, error);
-                return { valid: false, error };
+    static async checkRedemption(scope: LoyaltyMemberScope, pointsToRedeem: number) {
+        const discountAmount = this.discount(pointsToRedeem);
+        const account = await LoyaltyModel.findOne({ ...scope, isActive: true }).select('points').lean();
+        if (!account || account.points < pointsToRedeem) throw new AppError('Insufficient loyalty points.', 400);
+        return { pointsAvailable: account.points, pointsToRedeem, discountAmount, remainingPoints: account.points - pointsToRedeem };
+    }
+
+    static async redeemPoints(scope: LoyaltyMemberScope, points: number, orderId: string) {
+        const discountAmount = this.discount(points);
+        if (typeof orderId !== 'string' || !/^[a-f0-9]{24}$/i.test(orderId)) throw new AppError('Invalid order ID.', 400);
+        return runTransactionWithRetry(async session => {
+            const order = await Order.findOne({ _id: orderId, restaurantId: scope.restaurantId, branchId: scope.branchId,
+                user: scope.userId }).select('totalAmount paymentStatus orderStatus paymentMethod currency customerPricing loyaltyPointsRedeemed').session(session);
+            if (!order) throw new AppError('Order not found.', 404);
+            const account = await LoyaltyModel.findOne({ ...scope, isActive: true }).session(session);
+            if (!account) throw new AppError('Loyalty account not found.', 400);
+            const previous = account.redeemHistory.find(row => row.orderId.equals(order._id));
+            if (previous) {
+                if (previous.reversedAt || order.loyaltyPointsRedeemed !== previous.pointsUsed)
+                    throw new AppError('Order has no active matched redemption.', 409);
+                if (previous.pointsUsed !== points) throw new AppError('Order already has a different redemption.', 409);
+                return { pointsRedeemed: points, discountAmount: previous.discountAmount };
             }
-
-            if (pointsToRedeem < this.REDEMPTION_RATE) {
-                const error = `Minimum ${this.REDEMPTION_RATE} points required (${pointsToRedeem} entered)`;
-                if (callback) callback(false, undefined, error);
-                return { valid: false, error };
-            }
-
-            if (account.points < pointsToRedeem) {
-                const error = `Insufficient points. You have ${account.points}, need ${pointsToRedeem}`;
-                if (callback) callback(false, undefined, error);
-                return { valid: false, error };
-            }
-
-            // Calculate discount
-            const discountAmount =
-                (pointsToRedeem / this.REDEMPTION_RATE) * this.DISCOUNT_PER_POINTS;
-
-            // Deduct points
-            account.points -= pointsToRedeem;
-            account.pointsRedeemed += pointsToRedeem;
+            // Post-order redemption is possible while the cash amount is still open. Provider amounts and FX quotes are locked.
+            if (order.orderStatus !== 'CREATED' || order.paymentStatus !== 'pending' || order.paymentMethod !== 'COD' ||
+                order.customerPricing || (order.currency ?? 'PKR') !== 'PKR' || order.loyaltyPointsRedeemed)
+                throw new AppError('This order no longer has an adjustable PKR cash total.', 409);
+            if (discountAmount > order.totalAmount) throw new AppError('Discount exceeds the order total.', 400);
+            if (account.points < points) throw new AppError('Insufficient loyalty points.', 400);
+            const applied = await Order.updateOne({ _id: order._id, restaurantId: scope.restaurantId, branchId: scope.branchId,
+                user: scope.userId, orderStatus: 'CREATED', paymentStatus: 'pending', paymentMethod: 'COD',
+                totalAmount: order.totalAmount, loyaltyPointsRedeemed: null },
+                { $set: { loyaltyPointsRedeemed: points, loyaltyDiscountAmount: discountAmount }, $inc: { discountAmount, totalAmount: -discountAmount } }, { session });
+            if (!applied.modifiedCount) throw new AppError('Order changed during redemption.', 409);
+            account.points -= points;
+            account.pointsRedeemed += points;
             account.lastRedeemDate = new Date();
-
-            // Add to redemption history
-            account.redeemHistory.push({
-                orderId: require('mongoose').Types.ObjectId(orderId),
-                pointsUsed: pointsToRedeem,
-                discountAmount,
-                date: new Date(),
-            });
-
-            await account.save();
-
-            if (callback) {
-                callback(true, discountAmount, `Redeemed ${pointsToRedeem} points for PKR ${discountAmount}`);
-            }
-
-            return { valid: true, discount: discountAmount };
-        } catch (error) {
-            const errorMsg = error instanceof Error ? error.message : 'Unknown error';
-            if (callback) callback(false, undefined, errorMsg);
-            return { valid: false, error: errorMsg };
-        }
+            account.redeemHistory.push({ orderId: order._id, pointsUsed: points, discountAmount, date: account.lastRedeemDate });
+            await account.save({ session });
+            return { pointsRedeemed: points, discountAmount };
+        });
     }
 
-    /**
-     * Get loyalty account info
-     */
-    static async getLoyaltyAccount(userId: string): Promise<ILoyaltyProgram | null> {
-        return LoyaltyModel.findOne({ userId });
+    static async reverseCancelledRedemption(order: IOrder, session: ClientSession) {
+        if (!order.loyaltyPointsRedeemed) return;
+        const account = await LoyaltyModel.findOne({ restaurantId: order.restaurantId, branchId: order.branchId,
+            userId: order.user, 'redeemHistory.orderId': order._id }).session(session);
+        const entry = account?.redeemHistory.find(row => row.orderId.equals(order._id));
+        if (!account || !entry || entry.reversedAt || entry.pointsUsed !== order.loyaltyPointsRedeemed)
+            throw new AppError('Loyalty redemption needs reconciliation.', 409);
+        entry.reversedAt = new Date();
+        account.points += entry.pointsUsed;
+        account.pointsRedeemed -= entry.pointsUsed;
+        order.totalAmount += entry.discountAmount;
+        order.discountAmount = (order.discountAmount ?? 0) - entry.discountAmount;
+        order.loyaltyPointsRedeemed = undefined;
+        order.loyaltyDiscountAmount = undefined;
+        await account.save({ session });
     }
 
     /**
@@ -239,32 +207,29 @@ export class LoyaltyService {
     /**
      * Get leaderboard (top spenders)
      */
-    static async getLeaderboard(
-        branchId: string,
-        limit: number = 10
-    ): Promise<any[]> {
-        return LoyaltyModel.find({ branchId, isActive: true })
-            .select('userId totalSpent tier orderCount points')
-            .populate('userId', 'name avatar')
-            .sort({ totalSpent: -1 })
-            .limit(limit)
-            .lean();
+    private static dashboardMembers(restaurantId: string, branchIds: string[]) {
+        const tenant = new Types.ObjectId(restaurantId);
+        return [
+            { $match: { restaurantId: tenant, branchId: { $in: branchIds.map(id => new Types.ObjectId(id)) }, isActive: true } },
+            { $lookup: { from: User.collection.name, localField: 'userId', foreignField: '_id',
+                pipeline: [{ $match: { role: 'user', restaurantId: { $in: [tenant, null] } } },
+                    { $project: { name: 1, 'avatar.url': 1 } }], as: 'member' } },
+            { $unwind: '$member' },
+            { $sort: { totalSpent: -1 as const, _id: 1 as const } },
+            { $group: { _id: '$userId', userId: { $first: '$member' }, tier: { $first: '$tier' },
+                totalSpent: { $sum: '$totalSpent' }, orderCount: { $sum: '$orderCount' }, points: { $sum: '$points' },
+                totalPointsEarned: { $sum: '$totalPointsEarned' }, pointsRedeemed: { $sum: '$pointsRedeemed' } } },
+        ];
     }
 
-    /**
-     * Get loyalty statistics for dashboard
-     */
-    static async getLoyaltyStats(branchId: string): Promise<{
-        totalMembers: number;
-        bronzeMembers: number;
-        silverMembers: number;
-        goldMembers: number;
-        platinumMembers: number;
-        totalPointsIssued: number;
-        totalPointsRedeemed: number;
-    }> {
+    static async getLeaderboard(restaurantId: string, branchIds: string[], limit: number) {
+        return LoyaltyModel.aggregate([...this.dashboardMembers(restaurantId, branchIds),
+            { $sort: { totalSpent: -1, _id: 1 } }, { $limit: limit }, { $unset: ['totalPointsEarned', 'pointsRedeemed'] }]);
+    }
+
+    static async getLoyaltyStats(restaurantId: string, branchIds: string[]) {
         const stats = await LoyaltyModel.aggregate([
-            { $match: { branchId: require('mongoose').Types.ObjectId(branchId) } },
+            ...this.dashboardMembers(restaurantId, branchIds),
             {
                 $group: {
                     _id: null,

@@ -1,9 +1,10 @@
 
 
 import { Request, Response, NextFunction } from 'express';
-import BranchModel from '../models/Branch';
 import AppError from '../utils/AppError';
-import { resolveBranchId } from '../utils/resolveBranchId';
+import { buildAuthorizationScope, attachAuthorizationScope } from '../utils/authorizationScope';
+import BranchModel from '../models/Branch';
+import { Types } from 'mongoose';
 
 export const attachBranch = async (req: Request, _res: Response, next: NextFunction) => {
     try {
@@ -12,35 +13,42 @@ export const attachBranch = async (req: Request, _res: Response, next: NextFunct
             return next();
         }
 
-        const branchId = resolveBranchId(req);
-
-        // If no branch ID can be resolved, allow the request to continue
-        // Restaurant-level operations don't need branch context
-        if (!branchId) {
+        if (!req.user) {
+            const candidate = (
+                req.headers['x-branch-id'] ??
+                req.query.branchId ??
+                req.body?.branchId
+            ) as unknown;
+            const branchId = typeof candidate === 'string' ? candidate : undefined;
+            if (branchId && branchId !== 'all' && Types.ObjectId.isValid(branchId)) {
+                const branch = await BranchModel.findOne({
+                    _id: branchId,
+                    isActive: true,
+                }).select('_id restaurantId').lean();
+                if (!branch) {
+                    return next(new AppError('Invalid or inactive branch.', 400));
+                }
+                req.branchId = branch._id.toString();
+                req.restaurantId = branch.restaurantId.toString();
+                req.scope = {
+                    userId: 'public',
+                    restaurantId: branch.restaurantId.toString(),
+                    ownedRestaurantIds: [],
+                    allowedBranchIds: [branch._id.toString()],
+                    selectedBranchId: branch._id.toString(),
+                    role: 'user',
+                    permissions: [],
+                    mode: 'customer',
+                };
+            }
             return next();
         }
-
-        // Try to fetch the branch
-        const branch = await BranchModel.findById(branchId).select('restaurantId isActive');
-
-        // If branch doesn't exist or is inactive, just continue
-        // Let the route handler decide if branch context is actually required
-        if (!branch || !branch.isActive) {
-            return next();
-        }
-
-        // Attach valid branch context to request
-        (req as any).branchId = branch._id;
-        (req as any).scope = {
-            ...(req as any).scope,
-            branchId: branch._id.toString(),
-            restaurantId: branch.restaurantId,
-        };
+        const scope = await buildAuthorizationScope(req, req.user);
+        attachAuthorizationScope(req, scope);
 
         next();
     } catch (error) {
-        // On error, continue anyway - let route handlers manage branch requirements
-        next();
+        next(error);
     }
 };
 export default attachBranch;

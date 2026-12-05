@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { AlertCircle, RotateCcw } from 'lucide-react';
 
 interface ErrorStateProps {
-  error?: any;
+  error?: Error | null;
   onRetry?: () => void;
 }
 

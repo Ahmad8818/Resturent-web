@@ -1,5 +1,7 @@
 import { Response } from 'express';
 import { Types } from 'mongoose';
+import StaffProfile from '../staff/staff.model';
+import User from '../../models/User';
 import { attendanceService } from './attendance.service';
 import { ApiResponse } from '../../utils/ApiResponse';
 import AppError from '../../utils/AppError';
@@ -15,6 +17,25 @@ import {
   attendanceContextQuerySchema,
 } from './attendance.schema';
 
+function supervisor(req: AuthenticatedRequest) {
+  return req.user.role === 'admin' || req.user.role === 'manager';
+}
+
+async function attendanceOwner(req: AuthenticatedRequest, requestedProfile?: string) {
+  const profile = await StaffProfile.findOne({ restaurantId: req.restaurantId, branchId: req.branchId,
+    ...(requestedProfile && { _id: requestedProfile }), ...(!supervisor(req) && { userId: req.user._id }),
+  }).select('userId').lean();
+  if (!profile || !await User.exists({ _id: profile.userId, branchId: req.branchId,
+    restaurantId: { $in: [req.restaurantId, null] }, role: { $nin: ['user', 'admin'] } })) {
+    throw new AppError('Staff profile not found.', 404);
+  }
+  return { staffProfileId: profile._id, userId: profile.userId };
+}
+
+async function clockGuard(req: AuthenticatedRequest) {
+  return supervisor(req) ? {} : attendanceOwner(req);
+}
+
 export const createAttendance = asyncHandler<AuthenticatedRequest>(
   async (req: AuthenticatedRequest, res: Response) => {
     if (!req.branchId) {
@@ -23,11 +44,12 @@ export const createAttendance = asyncHandler<AuthenticatedRequest>(
 
     const validated = createAttendanceSchema.parse(req.body);
 
+    const owner = await attendanceOwner(req, validated.staffProfileId);
+    if (validated.userId && validated.userId !== String(owner.userId)) throw new AppError('Account does not match staff profile.', 400);
     const attendance = await attendanceService.createAttendance(
       {
         ...validated,
-        staffProfileId: new Types.ObjectId(validated.staffProfileId),
-        userId: validated.userId ? new Types.ObjectId(validated.userId) : req.user._id,
+        ...owner,
         shiftId: validated.shiftId ? new Types.ObjectId(validated.shiftId) : undefined,
       },
       req.restaurantId,
@@ -63,6 +85,7 @@ export const getAttendanceById = asyncHandler<AuthenticatedRequest>(
       id,
       req.restaurantId,
       req.branchId,
+      await clockGuard(req),
     );
 
     res.json(
@@ -83,11 +106,13 @@ export const getAttendanceContext = asyncHandler<AuthenticatedRequest>(
     const validated = attendanceContextQuerySchema.parse(req.query);
     const date = validated.date || new Date();
 
+    const owner = await attendanceOwner(req, validated.staffProfileId);
     const context = await attendanceService.getAttendanceContextForStaff(
       validated.staffProfileId,
       date,
       req.restaurantId,
       req.branchId,
+      owner,
     );
 
     res.json(new ApiResponse('Attendance context retrieved', context));
@@ -105,13 +130,14 @@ export const listAttendance = asyncHandler<AuthenticatedRequest>(
       branchId: req.branchId?.toString(),
     });
 
-    if (validated.staffProfileId) {
+    if (validated.staffProfileId || !supervisor(req)) {
+      const owner = await attendanceOwner(req, validated.staffProfileId);
       const startDate =
-        validated.startDate || new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-      const endDate = validated.endDate || new Date();
+        validated.startDate || validated.date || new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+      const endDate = validated.endDate || validated.date || new Date();
 
       const result = await attendanceService.getStaffAttendance(
-        validated.staffProfileId,
+        owner.staffProfileId,
         startDate,
         endDate,
         req.restaurantId,
@@ -122,6 +148,7 @@ export const listAttendance = asyncHandler<AuthenticatedRequest>(
           sortBy: validated.sortBy,
           sortOrder: validated.sortOrder,
         },
+        owner,
       );
 
       return res.json(new ApiResponse('Staff attendance retrieved', result));
@@ -159,6 +186,7 @@ export const markCheckIn = asyncHandler<AuthenticatedRequest>(
       req.restaurantId,
       req.branchId,
       validated.checkInTime,
+      await clockGuard(req),
     );
 
     await AuditLogModel.create({
@@ -191,6 +219,7 @@ export const markCheckOut = asyncHandler<AuthenticatedRequest>(
       req.restaurantId,
       req.branchId,
       validated.checkOutTime,
+      await clockGuard(req),
     );
 
     await AuditLogModel.create({
@@ -221,9 +250,11 @@ export const recordManualAttendance = asyncHandler<AuthenticatedRequest>(
 
     const validated = createAttendanceSchema.parse(req.body);
 
+    const owner = await attendanceOwner(req, validated.staffProfileId);
+    if (validated.userId && validated.userId !== String(owner.userId)) throw new AppError('Account does not match staff profile.', 400);
     const attendance = await attendanceService.recordManualAttendance(
       new Types.ObjectId(validated.staffProfileId),
-      validated.userId ? new Types.ObjectId(validated.userId) : req.user._id,
+      owner.userId,
       validated.date,
       validated.status || 'absent',
       req.restaurantId,
@@ -261,16 +292,10 @@ export const updateAttendance = asyncHandler<AuthenticatedRequest>(
     const { id } = attendanceIdParamSchema.parse(req.params);
     const updateData = createAttendanceSchema.partial().parse(req.body);
 
-    const convertedUpdateData: any = { ...updateData };
-    if (updateData.staffProfileId) {
-      convertedUpdateData.staffProfileId = new Types.ObjectId(updateData.staffProfileId);
+    if (updateData.staffProfileId || updateData.userId || updateData.shiftId) {
+      throw new AppError('Attendance identity and shift cannot be reassigned.', 400);
     }
-    if (updateData.userId) {
-      convertedUpdateData.userId = new Types.ObjectId(updateData.userId);
-    }
-    if (updateData.shiftId) {
-      convertedUpdateData.shiftId = new Types.ObjectId(updateData.shiftId);
-    }
+    const { staffProfileId, userId, shiftId, ...convertedUpdateData } = updateData;
 
     const attendance = await attendanceService.updateAttendance(
       id,

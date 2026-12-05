@@ -5,10 +5,10 @@ import { useQuery } from '@tanstack/react-query';
 import api from '../../config/api';
 
 export const InventoryWasteReport = ({ filters }: { filters: any }) => {
-  const { data: wasteData, isLoading: isLoadingWaste } = useQuery({
+  const { data: wasteRows = [], isLoading: isLoadingWaste } = useQuery({
     queryKey: ['reports', 'waste', filters],
     queryFn: async () => {
-      const res = await api.get('/reports/waste-report', { params: filters });
+      const res = await api.get<{ data: { timestamp: string; costLoss: number }[] }>('/reports/waste-report', { params: filters });
       return res.data.data;
     }
   });
@@ -23,7 +23,14 @@ export const InventoryWasteReport = ({ filters }: { filters: any }) => {
 
   if (isLoadingWaste || isLoadingPar) return <div className="p-8 text-white">Loading Inventory Intel...</div>;
 
-  const totalWasteLoss = wasteData?.reasonBreakdown?.reduce((sum: number, r: any) => sum + r.totalCostLoss, 0) || 0;
+  const losses = new Map<string, number>();
+  let totalWasteLoss = 0;
+  for (const row of wasteRows) {
+    const day = row.timestamp.slice(0, 10);
+    losses.set(day, (losses.get(day) ?? 0) + row.costLoss);
+    totalWasteLoss += row.costLoss;
+  }
+  const timeline = [...losses].sort(([a], [b]) => a.localeCompare(b)).map(([date, dailyLoss]) => ({ date, dailyLoss }));
 
   return (
     <div className="space-y-6">
@@ -50,7 +57,7 @@ export const InventoryWasteReport = ({ filters }: { filters: any }) => {
           <h3 className="text-white font-semibold mb-6">30-Day Waste Valuation</h3>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={wasteData?.timeline}>
+              <AreaChart data={timeline}>
                 <defs>
                   <linearGradient id="colorLoss" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#EF4444" stopOpacity={0.3}/>

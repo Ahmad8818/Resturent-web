@@ -1,73 +1,55 @@
-import mongoose from 'mongoose';
-import StockReservationModel from './stockReservation.model';
+import Order from '../order/order.model';
+import Reservation from './stockReservation.model';
+import Branch from '../../models/Branch';
+import { OrderOrchestrator } from '../order/order.orchestrator';
 import { runTransactionWithRetry } from '../../utils/transaction';
 
-export const runReservationCleanup = async (): Promise<void> => {
-    try {
-        // 1. Find all expired reservations that are still in 'RESERVED' status
-        const expiredReservations = await StockReservationModel.find({
-            status: 'RESERVED',
-            expiresAt: { $lt: new Date() }
+export async function cleanupBranch(restaurantId: string, branchId: string): Promise<number> {
+    if (!await Branch.exists({ _id: branchId, restaurantId })) return 0;
+    const scope = { restaurantId, branchId };
+    const now = new Date();
+    const expired = await Reservation.distinct('orderId', { branchId, status: 'RESERVED', expiresAt: { $lte: now } });
+    const pending = { ...scope, paymentStatus: 'pending', isPaid: { $ne: true },
+        orderStatus: { $in: ['CREATED','CONFIRMED','PREPARING','READY','OUT_FOR_DELIVERY'] } };
+    const candidates = await Order.find({ ...pending, $or: [
+        { _id: { $in: expired } }, { paymentMethod: { $in: ['BANK','STRIPE'] }, expiresAt: { $lte: now } },
+    ] }).select('_id').lean();
+    let count = 0;
+    for (const candidate of candidates) {
+        const cancelled = await runTransactionWithRetry(async session => {
+            const order = await Order.findOne({ ...pending, _id: candidate._id }).session(session);
+            if (!order) return false;
+            const reservation = await Reservation.findOne({ orderId: order._id, branchId }).session(session);
+            const expiredHold = reservation?.status === 'RESERVED' && reservation.expiresAt <= now;
+            const expiredPayment = order.paymentMethod !== 'COD' && order.expiresAt && order.expiresAt <= now;
+            if (!expiredHold && !expiredPayment) return false;
+            order.paymentStatus = 'failed';
+            await OrderOrchestrator.handleOrderCancelled(order, session);
+            return true;
         });
-
-        if (expiredReservations.length === 0) return;
-
-        console.log(`[ReservationCleanup] Found ${expiredReservations.length} expired reservations. Cleaning up...`);
-
-        // Dynamic imports to prevent circular dependencies at runtime
-        const OrderModel = (await import('../order/order.model')).default;
-        const OrderOrchestrator = (await import('../order/order.orchestrator')).OrderOrchestrator;
-        const StockService = (await import('./stock.service')).StockService;
-
-        for (const reservation of expiredReservations) {
-            const orderId = reservation.orderId;
-            const order = await OrderModel.findById(orderId);
-            
-            try {
-                await runTransactionWithRetry(async (session) => {
-                    if (order) {
-                        // Clean cancellation and stock release via OrderOrchestrator
-                        await OrderOrchestrator.handleOrderCancelled(order, session);
-                        console.log(`[ReservationCleanup] Auto-cancelled order ${order.orderCode} due to stock reservation timeout.`);
-                    } else {
-                        // Edge case: order deleted or doesn't exist, release reservation directly
-                        await StockService.releaseStockForOrderId(
-                            reservation.orderId,
-                            reservation.branchId.toString(),
-                            null,
-                            session
-                        );
-                        console.log(`[ReservationCleanup] Released orphan reservation: ${reservation._id}`);
-                    }
-                });
-            } catch (err: any) {
-                console.error(`[ReservationCleanup] Error processing expired reservation ${reservation._id}:`, err.message);
-            }
-        }
-    } catch (error: any) {
-        console.error('[ReservationCleanup] Critical error during reservation cleanup:', error.message);
+        if (cancelled) count++;
     }
-};
+    return count;
+}
 
-export const runSystemRecovery = async (): Promise<void> => {
-    try {
-        await runReservationCleanup();
-        console.log('[SystemRecovery] Stock reservation recovery check completed successfully.');
-    } catch (err: any) {
-        console.error('[SystemRecovery] Critical recovery error:', err.message);
+// Only the internal scheduler enumerates restaurants. HTTP callers supply verified branch membership.
+export async function runReservationCleanup() {
+    for await (const branch of Branch.find().select('restaurantId').lean().cursor()) {
+        try { await cleanupBranch(String(branch.restaurantId), String(branch._id)); }
+        catch { console.error('[ReservationCleanup] Branch cleanup deferred', String(branch._id)); }
     }
-};
-
+}
+export const runSystemRecovery = runReservationCleanup;
 export const startReservationCleanupJob = () => {
-    // Run recovery immediately
-    runSystemRecovery().catch(console.error);
-
-    // Schedule cleanup every 30 seconds
-    const intervalMs = parseInt(process.env.STOCK_CLEANUP_INTERVAL_MS || '30000', 10);
-    setInterval(async () => {
-        await runReservationCleanup();
-    }, intervalMs);
-
-    console.log(`[ReservationCleanup] TTL and cleanup job scheduled to run every ${intervalMs / 1000}s.`);
+    let active = false;
+    const run = async () => {
+        if (active) return;
+        active = true;
+        try { await runReservationCleanup(); }
+        catch { console.error('[ReservationCleanup] Cleanup scan failed'); }
+        finally { active = false; }
+    };
+    void run();
+    setInterval(run, Number(process.env.STOCK_CLEANUP_INTERVAL_MS) || 30000).unref();
 };
 export default startReservationCleanupJob;

@@ -9,7 +9,7 @@ export const TopNav = () => {
   const { setSidebarOpen } = useContext(AppContext);
   const navigate = useNavigate();
   const { user, logout, isLoading } = useAuth();
-  const { selectedBranchId, selectedBranchName, availableBranches, setSelectedBranch } = useBranch();
+  const { selectedBranchId, selectedBranchName, canSelectAll, availableBranches, setSelectedBranch } = useBranch();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showBranchMenu, setShowBranchMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -67,7 +67,7 @@ export const TopNav = () => {
 
       <div className="flex items-center space-x-4">
         {/* Branch Switcher (Only visible to admin/manager or multi-branch users) */}
-        {user && (user.role === 'admin' ) && (
+        {user && canSelectAll && (
           <div className="relative" ref={branchMenuRef}>
             <button
               onClick={() => setShowBranchMenu(!showBranchMenu)}
@@ -81,7 +81,7 @@ export const TopNav = () => {
             {showBranchMenu && (
               <div className="absolute right-0 mt-2 w-56 bg-[#1A1F2C] border border-white/10 rounded-lg shadow-xl overflow-hidden z-50 animate-fadeIn">
                 <div className="py-1">
-                  {/* {user.role === 'admin' && (
+                  {canSelectAll && (
                     <button
                       onClick={() => {
                         setSelectedBranch('all');
@@ -95,7 +95,7 @@ export const TopNav = () => {
                     >
                       All Branches
                     </button>
-                  )} */}
+                  )}
                   {availableBranches.map((branch) => (
                     <button
                       key={branch._id}

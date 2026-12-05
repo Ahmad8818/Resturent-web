@@ -35,18 +35,26 @@ const parseFilters = (req: Request): AnalyticsFilterOptions => {
 };
 
 export const getAnalyticsOverview = asyncHandler(async (req: Request, res: Response) => {
-    const branchId = req.branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID;
-
-    if (!branchId) {
-        throw new AppError('Branch context is required for analytics', 400);
+    const scope = req.scope;
+    if (!scope?.restaurantId) {
+        throw new AppError('Restaurant context is required for analytics', 400);
     }
+    if (scope.mode === 'restaurant-wide') {
+        throw new AppError('Tenant-wide analytics requires an explicit report implementation', 400);
+    }
+    const branchId = scope.selectedBranchId;
+    if (!branchId) throw new AppError('Branch context is required for analytics', 400);
 
     const filters = parseFilters(req);
 
+    if (filters.fromDate) {
+        const days = ((filters.toDate ?? new Date()).getTime() - filters.fromDate.getTime()) / 86400000;
+        if (days < 0 || days > 366) throw new AppError('Select an analytics range of up to one year.', 400);
+    }
     const [overview, chartData, breakdown] = await Promise.all([
-        AnalyticsService.getOverviewStats(branchId, filters),
-        AnalyticsService.getChartData(branchId, filters),
-        AnalyticsService.getOrderTypeBreakdown(branchId, filters)
+        AnalyticsService.getOverviewStats({ restaurantId: scope.restaurantId, branchId }, filters),
+        AnalyticsService.getChartData({ restaurantId: scope.restaurantId, branchId }, filters),
+        AnalyticsService.getOrderTypeBreakdown({ restaurantId: scope.restaurantId, branchId }, filters)
     ]);
 
     res.status(200).json(
@@ -63,16 +71,19 @@ export const getAnalyticsOverview = asyncHandler(async (req: Request, res: Respo
  * Query params: orderType, fromDate, toDate, limit
  */
 export const getTopSellingProducts = asyncHandler(async (req: Request, res: Response) => {
-    const branchId = req.branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID;
-
-    if (!branchId) {
-        throw new AppError('Branch context is required for analytics', 400);
+    const scope = req.scope;
+    if (!scope?.restaurantId) throw new AppError('Restaurant context is required for analytics', 400);
+    if (scope.mode === 'restaurant-wide') {
+        throw new AppError('Tenant-wide analytics requires an explicit report implementation', 400);
     }
+    const branchId = scope.selectedBranchId;
+    if (!branchId) throw new AppError('Branch context is required for analytics', 400);
 
     const filters = parseFilters(req);
-    const limit = Math.min(parseInt(req.query.limit as string) || 10, 50); // Cap at 50
+    const limit = Number(req.query.limit ?? 10);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new AppError('Limit must be between 1 and 50.', 400);
 
-    const topProducts = await AnalyticsService.getTopSellingProducts(branchId, filters, limit);
+    const topProducts = await AnalyticsService.getTopSellingProducts({ restaurantId: scope.restaurantId, branchId }, filters, limit);
 
     res.status(200).json(
         new ApiResponse('Top selling products retrieved successfully', topProducts)
@@ -84,14 +95,16 @@ export const getTopSellingProducts = asyncHandler(async (req: Request, res: Resp
  * Query params: fromDate, toDate
  */
 export const getOrderTypeBreakdown = asyncHandler(async (req: Request, res: Response) => {
-    const branchId = req.branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID;
-
-    if (!branchId) {
-        throw new AppError('Branch context is required for analytics', 400);
+    const scope = req.scope;
+    if (!scope?.restaurantId) throw new AppError('Restaurant context is required for analytics', 400);
+    if (scope.mode === 'restaurant-wide') {
+        throw new AppError('Tenant-wide analytics requires an explicit report implementation', 400);
     }
+    const branchId = scope.selectedBranchId;
+    if (!branchId) throw new AppError('Branch context is required for analytics', 400);
 
     const filters = parseFilters(req);
-    const breakdown = await AnalyticsService.getOrderTypeBreakdown(branchId, filters);
+    const breakdown = await AnalyticsService.getOrderTypeBreakdown({ restaurantId: scope.restaurantId, branchId }, filters);
 
     res.status(200).json(
         new ApiResponse('Order type breakdown retrieved successfully', breakdown)

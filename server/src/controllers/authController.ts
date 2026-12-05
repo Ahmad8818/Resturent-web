@@ -1,11 +1,13 @@
+import { createHmac, randomInt, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Request, Response, NextFunction } from 'express';
 import asyncHandler from '../utils/asyncHandler';
 import AppError from '../utils/AppError';
-import UserModel from '../models/User';
+import UserModel, { hashPassword, type IUser } from '../models/User';
+import { requireActiveEmployment, requireStaffPanelAccess, staffAccessDenied } from '../utils/authorizationScope';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../utils/generateToken';
 import { sendEmail, verifyEmailTemplate, forgotPasswordTemplate } from '../utils/email';
 import { uploadImage, deleteImage } from '../services/cloudinaryService';
-import admin from '../config/firebase';
+import { getAuth } from '../config/firebase';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const MAX_FAILED_ATTEMPTS = 5;
@@ -45,13 +47,14 @@ export const register = asyncHandler(async (req: Request, res: Response, next: N
     const existing = await UserModel.findOne({ email });
     if (existing) return next(new AppError('An account with this email already exists.', 409));
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = String(randomInt(100000, 1000000));
 
     const user = await UserModel.create({
         name,
         email,
         password,
         otp,
+        otpPurpose: 'verify',
         otpExpires: Date.now() + 10 * 60 * 1000, // 10 min
     });
 
@@ -60,19 +63,6 @@ export const register = asyncHandler(async (req: Request, res: Response, next: N
         subject: 'Verify your email – Restaurant App',
         html: verifyEmailTemplate(name, otp),
     });
-
-    const accessToken = generateAccessToken(
-        user._id.toString(),
-        user.role,
-        user.restaurantId,
-        user.branchId
-    );
-    const refreshToken = generateRefreshToken(user._id.toString());
-
-    await UserModel.findByIdAndUpdate(user._id, { refresh_token: refreshToken });
-
-    res.cookie('accessToken', accessToken, accessCookieOptions);
-    res.cookie('refreshToken', refreshToken, refreshCookieOptions);
 
     res.status(201).json({
         success: true,
@@ -84,7 +74,6 @@ export const register = asyncHandler(async (req: Request, res: Response, next: N
                 email: user.email,
                 role: user.role,
             },
-            accessToken,
         },
     });
 });
@@ -92,27 +81,25 @@ export const register = asyncHandler(async (req: Request, res: Response, next: N
 // ─── POST /api/auth/verify-email ──────────────────────────────────────────────
 export const verifyEmail = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const { email, otp } = req.body;
-    const user = await UserModel.findOne({ email });
-
-    // Generic message to prevent email enumeration
-    if (!user || user.otp !== otp) {
-        return next(new AppError('Invalid or expired OTP.', 400));
-    }
-
-    if (!user.otpExpires || user.otpExpires < new Date()) {
-        return next(new AppError('OTP has expired. Please request a new one.', 400));
-    }
-
-    user.verify_email = true;
-    user.otp = null;
-    user.otpExpires = null;
-    await user.save({ validateBeforeSave: false });
+    const verified = await UserModel.findOneAndUpdate({
+        email, verify_email: false, otp, otpPurpose: 'verify', otpExpires: { $gt: new Date() },
+    }, { $set: { verify_email: true, otp: null, otpExpires: null, refresh_token: '' }, $unset: { otpPurpose: 1 } });
+    if (!verified) return next(new AppError('Invalid or expired OTP.', 400));
 
     res.status(200).json({
         success: true,
         message: 'Email verified successfully.',
         data: null,
     });
+});
+
+export const resendVerification = asyncHandler(async (req, res) => {
+    const otp = String(randomInt(100000, 1000000));
+    const user = await UserModel.findOneAndUpdate({ email: req.body.email, verify_email: false, status: 'Active' },
+        { $set: { otp, otpPurpose: 'verify', otpExpires: new Date(Date.now() + 10 * 60_000) } });
+    if (user) await sendEmail({ to: user.email, subject: 'Verify your email – Restaurant App',
+        html: verifyEmailTemplate(user.name, otp) });
+    res.json({ success: true, message: 'If this account needs verification, a code has been sent.', data: null });
 });
 
 // ─── POST /api/auth/login ─────────────────────────────────────────────────────
@@ -126,9 +113,9 @@ export const login = asyncHandler(async (req: Request, res: Response, next: Next
     const user = await UserModel.findOne({ email }).select('+password');
     if (!user) return next(new AppError('Invalid email or password.', 401));
 
-    if (!user.verify_email) {
-        return next(new AppError('Please verify your email before logging in.', 401));
-    }
+    const staffPortal = req.body.portal === 'staff';
+    if (!staffPortal && user.status !== 'Active') return next(new AppError('Account unavailable.', 401));
+    if (!staffPortal && !user.verify_email) return next(new AppError('Please verify your email before logging in.', 401));
 
     // ─── Account lockout check ─────────────────────────────────────────────
     if (user.lockUntil && user.lockUntil > new Date()) {
@@ -146,7 +133,7 @@ export const login = asyncHandler(async (req: Request, res: Response, next: Next
     if (!isPasswordCorrect) {
         // ─── Track failed attempts ─────────────────────────────────────────
         const attempts = (user.failedLoginAttempts || 0) + 1;
-        const updateData: Record<string, any> = { failedLoginAttempts: attempts };
+        const updateData: { failedLoginAttempts: number; lockUntil?: Date } = { failedLoginAttempts: attempts };
 
         if (attempts >= MAX_FAILED_ATTEMPTS) {
             updateData.lockUntil = new Date(Date.now() + LOCK_DURATION_MS);
@@ -164,26 +151,80 @@ export const login = asyncHandler(async (req: Request, res: Response, next: Next
         return next(new AppError('Invalid email or password.', 401));
     }
 
-    // ─── Reset lockout on successful login ────────────────────────────────
-    const accessToken = generateAccessToken(
-        user._id.toString(),
-        user.role,
-        user.restaurantId,
-        user.branchId
-    );
+    if (staffPortal) {
+        await requireStaffPanelAccess(user);
+        if (!user.verify_email) return sendStaffLoginCode(user, res);
+    } else {
+        await requireActiveEmployment(user);
+    }
+    await finishPasswordLogin(user, res);
+});
+
+function credentialMatch(user: IUser) {
+    return { _id: user._id, email: user.email, password: user.password, role: user.role,
+        restaurantId: user.restaurantId ?? null, branchId: user.branchId ?? null, status: 'Active',
+        sessionVersion: user.sessionVersion || { $in: [null, 0] } };
+}
+
+function staffChallenge(user: IUser) {
+    const secret = process.env.JWT_SECRET;
+    if (!secret) throw new Error('JWT_SECRET is required for staff verification.');
+    return createHmac('sha256', secret).update(JSON.stringify(['staff-login', user._id, user.email,
+        user.password, user.sessionVersion ?? 0, user.otp, user.otpExpires])).digest('hex');
+}
+
+async function sendStaffLoginCode(user: IUser, res: Response, resend = false) {
+    const otp = String(randomInt(100000, 1000000));
+    const issued = await UserModel.findOneAndUpdate({
+        ...credentialMatch(user), verify_email: { $ne: true },
+        ...(resend && { otpPurpose: 'staff-login', otp: user.otp, otpExpires: user.otpExpires }),
+    }, { $set: { otpPurpose: 'staff-login', otp, otpExpires: new Date(Date.now() + 10 * 60_000) } },
+    { new: true }).select('+password');
+    if (!issued) throw new AppError('Account changed. Please sign in again.', 409);
+    await sendEmail({ to: issued.email, subject: 'Verify your staff sign-in', html: verifyEmailTemplate(issued.name, otp) });
+    res.status(resend ? 200 : 401).json({ success: resend, code: 'STAFF_EMAIL_VERIFICATION_REQUIRED',
+        message: 'Enter the verification code sent to your email.', data: { challenge: staffChallenge(issued) } });
+}
+
+async function pendingStaffLogin(email: string, challenge: string) {
+    const user = await UserModel.findOne({ email, otpPurpose: 'staff-login', verify_email: { $ne: true },
+        otpExpires: { $gt: new Date() } }).select('+password');
+    if (!user || !timingSafeEqual(Buffer.from(challenge, 'hex'), Buffer.from(staffChallenge(user), 'hex'))) {
+        throw new AppError('Verification expired or replaced. Please sign in again.', 400);
+    }
+    await requireStaffPanelAccess(user);
+    return user;
+}
+
+export const resendStaffLoginCode = asyncHandler(async (req, res) => {
+    const user = await pendingStaffLogin(req.body.email, req.body.challenge);
+    await sendStaffLoginCode(user, res, true);
+});
+
+export const verifyStaffLogin = asyncHandler(async (req, res) => {
+    const user = await pendingStaffLogin(req.body.email, req.body.challenge);
+    if (user.otp !== req.body.otp) throw new AppError('Invalid verification code.', 400);
+    await finishPasswordLogin(user, res, true);
+});
+
+async function finishPasswordLogin(user: IUser, res: Response, verifying = false) {
     const refreshToken = generateRefreshToken(user._id.toString());
 
     const kitchenRoles = ['kitchen', 'chef'];
-    const updateOnLogin: Record<string, any> = {
+    const updateOnLogin = {
         last_login_date: new Date(),
         refresh_token: refreshToken,
         failedLoginAttempts: 0,
         lockUntil: null,
+        ...(kitchenRoles.includes(user.role) && { onDuty: true }),
+        ...(verifying && { verify_email: true, otp: null, otpExpires: null }),
     };
-    if (kitchenRoles.includes(user.role)) {
-        updateOnLogin.onDuty = true;
-    }
-    await UserModel.findByIdAndUpdate(user._id, updateOnLogin);
+    const session = await UserModel.findOneAndUpdate({ ...credentialMatch(user),
+        ...(verifying ? { verify_email: { $ne: true }, otpPurpose: 'staff-login', otp: user.otp,
+            otpExpires: { $eq: user.otpExpires, $gt: new Date() } } : { verify_email: true }),
+    }, { $set: updateOnLogin, ...(verifying && { $unset: { otpPurpose: 1 }, $inc: { sessionVersion: 1 } }) }, { new: true });
+    if (!session) throw new AppError('Account changed. Please sign in again.', 401);
+    const accessToken = generateAccessToken(session._id, session.role, session.restaurantId, session.branchId, session.sessionVersion);
 
     res.cookie('accessToken', accessToken, accessCookieOptions);
     res.cookie('refreshToken', refreshToken, refreshCookieOptions);
@@ -197,13 +238,15 @@ export const login = asyncHandler(async (req: Request, res: Response, next: Next
                 name: user.name,
                 email: user.email,
                 role: user.role,
+                restaurantId: user.restaurantId, branchId: user.branchId, managerScope: user.managerScope,
+                status: session.status, verify_email: session.verify_email,
                 avatar: user.avatar,
                 onDuty: user.role === 'kitchen' || user.role === 'chef' ? true : user.onDuty,
             },
             accessToken,
         },
     });
-});
+}
 
 // ─── POST /api/auth/logout ────────────────────────────────────────────────────
 export const logout = asyncHandler(async (req: Request, res: Response) => {
@@ -214,7 +257,7 @@ export const logout = asyncHandler(async (req: Request, res: Response) => {
         if (req.user && kitchenRoles.includes(req.user.role)) {
             updateOnLogout.onDuty = false;
         }
-        await UserModel.findByIdAndUpdate(userId, updateOnLogout);
+        await UserModel.findByIdAndUpdate(userId, { $set: updateOnLogout, $inc: { sessionVersion: 1 } });
     }
 
     clearAuthCookies(res);
@@ -240,7 +283,8 @@ export const forgotPassword = asyncHandler(async (req: Request, res: Response, n
         });
     }
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = String(randomInt(100000, 1000000));
+    user.otpPurpose = 'reset';
     user.otp = otp;
     user.otpExpires = new Date(Date.now() + 10 * 60 * 1000);
     await user.save({ validateBeforeSave: false });
@@ -262,27 +306,17 @@ export const forgotPassword = asyncHandler(async (req: Request, res: Response, n
 export const resetPassword = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const { email, otp, newPassword } = req.body;
 
-    const user = await UserModel.findOne({ email }).select('+password');
+    const match = { email, status: 'Active', otpPurpose: 'reset', otp };
+    const candidate = await UserModel.exists({ ...match, otpExpires: { $gt: new Date() } });
+    if (!candidate) return next(new AppError('Invalid or expired OTP.', 400));
 
-    // Generic error to prevent email enumeration
-    if (!user || user.otp !== otp) {
-        return next(new AppError('Invalid or expired OTP.', 400));
-    }
-
-    if (!user.otpExpires || user.otpExpires < new Date()) {
-        return next(new AppError('OTP has expired. Please request a new one.', 400));
-    }
-
-    user.password = newPassword;
-    user.otp = null;
-    user.otpExpires = null;
-    // ─── Invalidate ALL existing sessions ─────────────────────────────────
-    // Forces every device to re-login after a password reset.
-    // Prevents a stolen refresh token from being used after the user secures their account.
-    user.refresh_token = '';
-    user.failedLoginAttempts = 0;
-    user.lockUntil = null;
-    await user.save();
+    const password = await hashPassword(newPassword);
+    const reset = await UserModel.updateOne({ ...match, _id: candidate._id, otpExpires: { $gt: new Date() } }, {
+        $set: { password, verify_email: true, otp: null, otpExpires: null, refresh_token: '', failedLoginAttempts: 0, lockUntil: null },
+        $unset: { otpPurpose: 1, googleLinkChallenge: 1 },
+        $inc: { sessionVersion: 1 },
+    });
+    if (!reset.matchedCount) return next(new AppError('Invalid or expired OTP.', 400));
 
     // Clear cookies on the current device too
     clearAuthCookies(res);
@@ -350,69 +384,106 @@ export const updateAvatar = asyncHandler(async (req: Request, res: Response, nex
 });
 
 // ─── POST /api/auth/google ─────────────────────────────────────────────────────
-export const googleAuth = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const { idToken } = req.body;
+function googleCodeDigest(email: string, subject: string, otp: string) {
+    const secret = process.env.JWT_SECRET;
+    if (!secret) throw new Error('JWT_SECRET is required for Google sign-in.');
+    return createHmac('sha256', secret).update(JSON.stringify(['google-link', email, subject, otp])).digest('hex');
+}
 
-    if (!idToken) {
-        return next(new AppError('Please provide a Google ID token.', 400));
-    }
+export const googleAuth = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const { idToken, otp } = req.body;
 
     let decodedToken;
     try {
-        decodedToken = await admin.auth().verifyIdToken(idToken);
+        decodedToken = await getAuth().verifyIdToken(idToken);
     } catch (error) {
         console.error('[GoogleAuth] Token verification failed:', error instanceof Error ? error.message : error);
         return next(new AppError('Invalid or expired Google token. Please try again.', 401));
     }
 
-    const { name, email, picture } = decodedToken;
-
-    if (!email) {
-        return next(new AppError('Google account does not have an associated email.', 400));
+    const { name, picture, firebase } = decodedToken;
+    const email = decodedToken.email?.trim().toLowerCase();
+    const subject: unknown = firebase?.identities?.['google.com']?.[0];
+    if (firebase?.sign_in_provider !== 'google.com' || typeof subject !== 'string' || !subject ||
+        decodedToken.email_verified !== true || !email) {
+        return next(new AppError('A verified Google sign-in is required.', 401));
     }
 
-    let user = await UserModel.findOne({ email });
+    const googleOwnsMailbox = email.endsWith('@gmail.com') || email.endsWith('@googlemail.com');
+    const findAccount = () => UserModel.findOne({ email }).select('+googleSubject +googleLinkChallenge');
+    let account = await findAccount();
+    if (req.body.portal === 'staff') {
+        if (!account) throw staffAccessDenied();
+        await requireStaffPanelAccess(account);
+    } else if (account) {
+        await requireActiveEmployment(account);
+    }
+    if (!account) {
+        const displayName = String(name || email.split('@')[0]).trim().slice(0, 60);
+        try {
+            account = await UserModel.create({
+                name: displayName.length >= 2 ? displayName : 'Google user', email,
+                password: randomBytes(32).toString('hex'),
+                avatar: { url: picture || '', public_id: '' },
+                verify_email: googleOwnsMailbox, signUpWithGoogle: googleOwnsMailbox,
+                ...(googleOwnsMailbox && { googleSubject: subject }),
+            });
+        } catch (error) {
+            // A registration or another Google sign-in may have won the unique email insert.
+            if (!(error instanceof Error && 'code' in error && error.code === 11000)) throw error;
+            account = await findAccount();
+        }
+    }
+    if (!account || account.status !== 'Active' || (account.googleSubject && account.googleSubject !== subject)) {
+        return next(new AppError('Account unavailable for this Google sign-in.', 401));
+    }
 
-    if (!user) {
-        // Create new user if they don't exist
-        user = await UserModel.create({
-            name: name || email.split('@')[0],
-            email,
-            password: `google_${Date.now()}_${Math.random().toString(36).slice(2)}`,
-            avatar: { url: picture || '', public_id: '' },
-            signUpWithGoogle: true,
-            verify_email: true,
-            role: 'user',
-            status: 'Active',
+    const match = {
+        _id: account._id, email, role: account.role, status: 'Active',
+        sessionVersion: account.sessionVersion || { $in: [null, 0] },
+        googleSubject: account.googleSubject ?? null,
+        verify_email: account.verify_email ? true : { $ne: true },
+    };
+    const needsCode = !account.googleSubject && !googleOwnsMailbox;
+    if (needsCode && !otp) {
+        const code = String(randomInt(100000, 1000000));
+        const challenge = { digest: googleCodeDigest(email, subject, code), expiresAt: new Date(Date.now() + 10 * 60_000) };
+        const saved = await UserModel.updateOne(match, { $set: { googleLinkChallenge: challenge } });
+        if (!saved.matchedCount) return next(new AppError('Account changed. Please sign in again.', 409));
+        await sendEmail({
+            to: email, subject: 'Confirm your Google sign-in',
+            html: `<p>Enter this code to link Google to your Restaurant App account: <strong>${code}</strong>.
+                It expires in 10 minutes. If you did not request this, ignore this email.</p>`,
         });
-    } else {
-        // Update user if they exist
-        if (!user.signUpWithGoogle) {
-            user.signUpWithGoogle = true;
-            await user.save({ validateBeforeSave: false });
-        }
-
-        // Optionally update avatar if it's missing or from Google
-        if (picture && (!user.avatar || !user.avatar.url)) {
-            user.avatar = { url: picture, public_id: '' };
-            await user.save({ validateBeforeSave: false });
-        }
+        return next(new AppError('Enter the code sent to your email to link Google.', 409, 'GOOGLE_LINK_CODE_REQUIRED'));
+    }
+    const digest = needsCode ? googleCodeDigest(email, subject, otp) : undefined;
+    const challenge = account.googleLinkChallenge;
+    if (needsCode && (!challenge || challenge.digest !== digest || challenge.expiresAt <= new Date())) {
+        return next(new AppError('Invalid or expired Google sign-in code.', 400));
     }
 
-    const accessToken = generateAccessToken(
-        user._id.toString(),
-        user.role,
-        user.restaurantId,
-        user.branchId
-    );
-    const refreshToken = generateRefreshToken(user._id.toString());
-
-    await UserModel.findByIdAndUpdate(user._id, {
-        last_login_date: new Date(),
-        refresh_token: refreshToken,
-        failedLoginAttempts: 0,
-        lockUntil: null,
-    });
+    // A password chosen before mailbox ownership was proven must never become usable by linking.
+    const replacementPassword = !account.verify_email ? await hashPassword(randomBytes(32).toString('hex')) : undefined;
+    const refreshToken = generateRefreshToken(account._id);
+    const user = await UserModel.findOneAndUpdate({
+        ...match,
+        ...(needsCode && {
+            'googleLinkChallenge.digest': digest,
+            'googleLinkChallenge.expiresAt': { $gt: new Date() },
+        }),
+    }, {
+        $set: {
+            googleSubject: subject, signUpWithGoogle: true, verify_email: true, refresh_token: refreshToken,
+            failedLoginAttempts: 0, lockUntil: null, last_login_date: new Date(),
+            ...(!account.avatar?.url && picture && { avatar: { url: picture, public_id: '' } }),
+            ...(replacementPassword && { password: replacementPassword, otp: null, otpExpires: null }),
+        },
+        $unset: { googleLinkChallenge: 1, ...(replacementPassword && { otpPurpose: 1 }) },
+        ...(replacementPassword && { $inc: { sessionVersion: 1 } }),
+    }, { new: true });
+    if (!user) return next(new AppError('Account changed. Please sign in again.', 409));
+    const accessToken = generateAccessToken(user._id, user.role, user.restaurantId, user.branchId, user.sessionVersion);
 
     res.cookie('accessToken', accessToken, accessCookieOptions);
     res.cookie('refreshToken', refreshToken, refreshCookieOptions);
@@ -421,7 +492,7 @@ export const googleAuth = asyncHandler(async (req: Request, res: Response, next:
         success: true,
         message: 'Logged in with Google successfully.',
         data: {
-            user: { _id: user._id, name: user.name, email: user.email, role: user.role, avatar: user.avatar },
+            user: { _id: user._id, name: user.name, email: user.email, role: user.role, restaurantId: user.restaurantId, branchId: user.branchId, managerScope: user.managerScope, avatar: user.avatar, status: user.status, verify_email: user.verify_email },
             accessToken,
         },
     });
@@ -448,16 +519,23 @@ export const refreshToken = asyncHandler(async (req: Request, res: Response, nex
     if (user.refresh_token !== token) {
         return next(new AppError('Invalid refresh token. Please log in again.', 401));
     }
+    if (req.body?.portal === 'staff') await requireStaffPanelAccess(user);
+    else await requireActiveEmployment(user);
+    if (user.status !== 'Active' || !user.verify_email) return next(new AppError('Account unavailable.', 401));
+    const bearerRefresh = req.body?.accessTokenTransport === 'bearer';
+    if (bearerRefresh && req.body?.expectedUserId !== user._id.toString()) {
+        return next(new AppError('The active account changed. Please sign in again.', 409));
+    }
 
     // Generate new access token
     const newAccessToken = generateAccessToken(
         user._id.toString(),
         user.role,
         user.restaurantId,
-        user.branchId
+        user.branchId, user.sessionVersion
     );
 
-    res.cookie('accessToken', newAccessToken, accessCookieOptions);
+    if (!bearerRefresh) res.cookie('accessToken', newAccessToken, accessCookieOptions);
 
     res.status(200).json({
         success: true,
@@ -469,6 +547,7 @@ export const refreshToken = asyncHandler(async (req: Request, res: Response, nex
                 name: user.name,
                 email: user.email,
                 role: user.role,
+                restaurantId: user.restaurantId, branchId: user.branchId, managerScope: user.managerScope,
                 avatar: user.avatar,
                 onDuty: user.onDuty,
             }

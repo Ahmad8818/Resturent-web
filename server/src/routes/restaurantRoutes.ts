@@ -27,7 +27,9 @@
 
 
 import express from "express";
-import authMiddleware from "../middleware/auth.middleware";
+import authMiddleware, { authenticateOwnerDirectory } from "../middleware/auth.middleware";
+import validate, { ValidationSource } from "../middleware/validate";
+import { idParamSchema } from "../schemas/additionalSchemas";
 import requirePermission from "../middleware/permission.middleware";
 import upload from "../middleware/multer";
 
@@ -50,21 +52,24 @@ const router=express.Router();
 
 
 
-router.use(authMiddleware);
 
 
 
 router.post(
 "/",
+authenticateOwnerDirectory,
 requirePermission("restaurant.create"),
 upload.single('logo'),
 createRestaurant
 );
 router.get(
 "/",
+authenticateOwnerDirectory,
 requirePermission("restaurant.view"),
 getRestaurants
 );
+router.use(authMiddleware);
+router.param('id', validate(idParamSchema, ValidationSource.PARAMS));
 router.get(
 "/:id",
 requirePermission("restaurant.view"),

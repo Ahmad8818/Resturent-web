@@ -4,6 +4,7 @@ import restrictTo from '../../middleware/restrictTo';
 import validateReq, { ValidationSource } from '../../middleware/validateReq';
 import { upsertRecipeSchema, getRecipeSchema, updateRecipeSchema } from './recipe.validation';
 import * as recipeController from './recipe.controller';
+import { requireConcreteBranchMiddleware } from '../../utils/authorizationScope';
 
 const router = Router();
 
@@ -11,12 +12,12 @@ const router = Router();
 router.use(protect);
 router.use(restrictTo('admin', 'manager'));
 
-router.post('/', validateReq(upsertRecipeSchema), recipeController.upsertRecipe);
+router.post('/', requireConcreteBranchMiddleware, validateReq(upsertRecipeSchema), recipeController.upsertRecipe);
 
 router.route('/:productId')
     .get(validateReq(getRecipeSchema, ValidationSource.PARAMS), recipeController.getRecipe)
-    .patch(validateReq(getRecipeSchema, ValidationSource.PARAMS), validateReq(updateRecipeSchema), recipeController.updateRecipe)
-    .delete(validateReq(getRecipeSchema, ValidationSource.PARAMS), recipeController.deleteRecipe);
+    .patch(requireConcreteBranchMiddleware, validateReq(getRecipeSchema, ValidationSource.PARAMS), validateReq(updateRecipeSchema), recipeController.updateRecipe)
+    .delete(requireConcreteBranchMiddleware, validateReq(getRecipeSchema, ValidationSource.PARAMS), recipeController.deleteRecipe);
 
 export default router;
 

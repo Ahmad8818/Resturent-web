@@ -15,20 +15,16 @@
 
 import { IUser } from '../models/User';
 import { Types } from 'mongoose';
+import type { AuthorizationScope } from '../utils/authorizationScope';
+import type { TokenPayload } from '../utils/generateToken';
 
 declare global {
   namespace Express {
     interface Request {
       user?: IUser & { _id: Types.ObjectId };
       branchId?: string;
-
-      scope?: {
-        userId: any;
-        restaurantId: any;
-        branchId?: any;
-        role: string;
-        permissions: string[];
-      };
+      scope?: AuthorizationScope;
+      tokenPayload?: TokenPayload;
     }
   }
 }

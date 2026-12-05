@@ -1,0 +1,35 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { id, tenantApi } = require('./helpers/tenant-api.cjs');
+const { SalaryPaymentModel: Payment, AdvancePaymentModel: Advance, StaffDueModel: Due } = require('../src/modules/payroll/payroll.model');
+const Staff = require('../src/modules/staff/staff.model').default;
+const routes = require('../src/modules/payroll/payroll.routes').default;
+const { a,a1,identities,request,seed } = tenantApi({'/payroll':routes});
+const staff=id(),payment=id(),advance=id(),due=id();
+const scope={restaurantId:a,branchId:a1,userId:identities.worker,staffProfileId:staff};
+const pay=(actor='manager')=>request(actor,'PATCH','/api/payroll/payments/'+payment+'/mark-paid',{branch:a1,body:{referenceNumber:'fixture-1'}});
+seed(async()=>{
+    await require('../src/models/User').default.updateOne({_id:identities.manager},{permissions:['payroll.manage']});
+    await Staff.collection.insertOne({_id:staff,...scope});
+    await Payment.collection.insertOne({_id:payment,...scope,period:'2027-01',advanceDeduction:8,otherDuesDeduction:3,status:'pending'});
+    await Advance.create({_id:advance,...scope,reason:'Fixture',status:'approved',amountRequested:10,amountApproved:10});
+    await Due.create({_id:due,...scope,dueType:'other',description:'Fixture',totalAmount:2,status:'unpaid',createdBy:identities.owner});
+});
+test('a deduction shortfall and an interruption roll back salary and prior installments before retry',async t=>{
+    assert.equal((await pay()).status,409);
+    assert.equal((await Advance.findById(advance)).amountSettled,0);
+    assert.equal((await Payment.findById(payment)).status,'pending');
+    await Due.updateOne({_id:due},{totalAmount:3});
+    const fail=t.mock.method(Due.prototype,'save',async()=>{throw Error('Synthetic payroll interruption');});
+    assert.equal((await pay()).status,500);
+    fail.mock.restore();
+    assert.equal((await Advance.findById(advance)).amountSettled,0);
+    assert.equal((await Due.findById(due)).amountPaid,0);
+    assert.equal((await pay('foreignOwner')).status,403);
+    const results=await Promise.all([pay(),pay()]);
+    assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+    assert.equal((await Payment.findById(payment)).referenceNumber,'fixture-1');
+    assert.equal((await Advance.findById(advance)).amountSettled,8);
+    assert.equal((await Due.findById(due)).amountPaid,3);
+    assert.equal((await Due.findById(due)).status,'paid');
+});

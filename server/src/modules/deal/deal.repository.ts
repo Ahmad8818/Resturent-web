@@ -1,27 +1,29 @@
-import { ClientSession, Types } from 'mongoose';
+import { ClientSession, FilterQuery, Types } from 'mongoose';
+import { AuthorizationScope, workforceBranchFilter } from '../../utils/authorizationScope';
 import DealModel from './deal.model';
 import ReviewModel from '../../models/Review';
 import { IDeal, DealQueryFilters } from './deal.types';
 
 export class DealRepository {
-    static async findById(id: string, session?: ClientSession): Promise<IDeal | null> {
-        const query = DealModel.findOne({ _id: new Types.ObjectId(id), isDeleted: false });
-        if (session) query.session(session);
-        return query.populate('items.productId').exec();
+    static managementScope(scope: AuthorizationScope, write = false): FilterQuery<IDeal> {
+        const { $in: branches } = workforceBranchFilter(scope).branchId;
+        return { restaurantId: scope.restaurantId, isDeleted: false, branchIds: { $in: branches },
+            ...(write && { $nor: [{ branchIds: { $elemMatch: { $nin: branches } } }] }) };
     }
 
-    static async findByIdRaw(id: string): Promise<IDeal | null> {
-        return DealModel.findOne({ _id: new Types.ObjectId(id), isDeleted: false }).exec();
+    static findById(id: string, scope: AuthorizationScope) {
+        return DealModel.findOne({ _id: id, ...this.managementScope(scope) });
     }
 
-    static async findByIds(ids: string[], session?: ClientSession): Promise<IDeal[]> {
-        const objectIds = ids.map(id => new Types.ObjectId(id));
-        const query = DealModel.find({ _id: { $in: objectIds }, isDeleted: false });
-        if (session) query.session(session);
-        return query.exec();
+    static findForUpdate(id: string, scope: AuthorizationScope) {
+        return DealModel.findOne({ _id: id, ...this.managementScope(scope, true) });
     }
 
-    static async create(data: Record<string, any>, session?: ClientSession): Promise<IDeal> {
+    static findByIds(ids: string[], restaurantId: Types.ObjectId, branchId: Types.ObjectId, session?: ClientSession) {
+        return DealModel.find({ _id: { $in: ids }, restaurantId, branchIds: branchId, isDeleted: false }).session(session ?? null);
+    }
+
+    static async create(data: Record<string, unknown>, session?: ClientSession): Promise<IDeal> {
         const deal = new DealModel(data);
         if (session) {
             await deal.save({ session });
@@ -31,43 +33,13 @@ export class DealRepository {
         return deal;
     }
 
-    static async updateById(
-        id: string,
-        data: Record<string, any>,
-        session?: ClientSession
-    ): Promise<IDeal | null> {
-        const query = DealModel.findOneAndUpdate(
-            { _id: new Types.ObjectId(id), isDeleted: false },
-            { $set: data },
-            { new: true, runValidators: true }
-        );
-        if (session) query.session(session);
-        return query.populate('items.productId').exec();
+    static updateById(id: string, scope: AuthorizationScope, data: Record<string, unknown>, updatedAt?: Date) {
+        return DealModel.findOneAndUpdate({ _id: id, ...this.managementScope(scope, true), ...(updatedAt && { updatedAt }) },
+            { $set: data }, { new: true, runValidators: true });
     }
 
-    static async softDeleteById(id: string, userId: string, session?: ClientSession): Promise<IDeal | null> {
-        const query = DealModel.findOneAndUpdate(
-            { _id: new Types.ObjectId(id), isDeleted: false },
-            { $set: { isDeleted: true, updatedBy: new Types.ObjectId(userId) } },
-            { new: true }
-        );
-        if (session) query.session(session);
-        return query.exec();
-    }
-
-    static async list(
-        filters: DealQueryFilters & { restaurantId: string },
-        page: number = 1,
-        limit: number = 10
-    ): Promise<{ items: IDeal[]; total: number }> {
-        const queryFilter: any = {
-            restaurantId: new Types.ObjectId(filters.restaurantId),
-            isDeleted: false
-        };
-
-        if (filters.branchId) {
-            queryFilter.branchIds = new Types.ObjectId(filters.branchId);
-        }
+    static async list(filters: DealQueryFilters, scope: AuthorizationScope, page: number, limit: number) {
+        const queryFilter = this.managementScope(scope);
 
         if (filters.status) {
             queryFilter.status = filters.status;
@@ -79,7 +51,7 @@ export class DealRepository {
 
         if (filters.startDate || filters.endDate) {
             queryFilter.$or = [];
-            const dateQuery: any = {};
+            const dateQuery: { $gte?: Date; $lte?: Date } = {};
             if (filters.startDate) {
                 dateQuery.$gte = new Date(filters.startDate);
             }
@@ -98,7 +70,6 @@ export class DealRepository {
 
         const [items, total] = await Promise.all([
             DealModel.find(queryFilter)
-                .populate('items.productId')
                 .sort({ createdAt: -1 })
                 .skip(skip)
                 .limit(limit)
@@ -111,6 +82,8 @@ export class DealRepository {
 
     static async incrementUsage(
         dealId: string,
+        restaurantId: Types.ObjectId,
+        branchId: Types.ObjectId,
         quantity: number,
         revenue: number,
         cost: number,
@@ -118,7 +91,7 @@ export class DealRepository {
         session?: ClientSession
     ): Promise<void> {
         const query = DealModel.updateOne(
-            { _id: new Types.ObjectId(dealId) },
+            { _id: new Types.ObjectId(dealId), restaurantId, branchIds: branchId },
             {
                 $inc: {
                     totalUsed: quantity,

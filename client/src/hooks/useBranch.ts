@@ -18,7 +18,7 @@ export function useBranch() {
     return R * c; // Distance in km
   };
 
-  const getBranchesWithDistance = () => {
+  const getBranchesWithDistance = (): Array<(typeof context.branches)[number] & { distance?: number }> => {
     const safeBranches = context.branches ?? [];
     if (!context.userCoords) return safeBranches;
     

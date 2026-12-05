@@ -1,0 +1,7 @@
+# Private environment configuration across all packages and deployment variants.
+/releases/
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template

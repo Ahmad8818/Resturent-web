@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react';
+import { useAuth } from '@/hooks/useAuth';
+import { useBranchContext } from '@/context/BranchContext';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
@@ -19,7 +22,7 @@ import { AboutPage } from '@/pages/AboutPage';
 import OrderSuccessPage from '@/pages/OrderSuccessPage';
 import OrderReviewPage from '@/pages/OrderReviewPage';
 import { MenuPage } from '@/pages/MenuPage';
-import { AuthProvider } from '@/context/AuthContext';
+import { AuthProvider } from '@/context/AuthProvider';
 
 import LoginPage from '@/pages/LoginPage';
 import SignupPage from '@/pages/SignupPage';
@@ -29,29 +32,24 @@ import ForgotPasswordPage from '@/pages/ForgotPasswordPage';
 import ResetPasswordPage from '@/pages/ResetPasswordPage';
 import OrderStatusPage from '@/pages/OrderStatusPage';
 import PaymentCancelPage from '@/pages/PaymentCancelPage';
-import { BranchProvider } from '@/context/BranchContext';
-import { CustomerProvider } from '@/context/CustomerContext';
-import { CartProvider } from '@/context/CartContext';
+import { BranchProvider } from '@/context/BranchProvider';
+import { CustomerProvider } from '@/context/CustomerProvider';
+import { CartProvider } from '@/context/CartProvider';
 import DealsPage from './pages/DealsPage';
 // useCart and FloatingCart are not used here; HomePage/RootLayout handle cart display
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchOnWindowFocus: false, // Prevent refetching when switching tabs
-      staleTime: 5 * 60 * 1000, // 5 minutes cache before considering stale
-      retry: 1, // Only retry failed requests once
-    },
-  },
-});
+function StorefrontSession() {
+  const { user } = useAuth();
+  const { selectedBranch } = useBranchContext();
+  return <StorefrontViews key={JSON.stringify([user?._id, selectedBranch?._id])} />;
+}
 
-// Legacy inline Home replaced by HomePage component above
-
-function App() {
-  return (
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <BranchProvider>
+function StorefrontViews() {
+  const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: {
+    refetchOnWindowFocus: false, staleTime: 5 * 60 * 1000, retry: 1,
+  } } }));
+  useEffect(() => () => queryClient.clear(), [queryClient]);
+  return <QueryClientProvider client={queryClient}>
           <CustomerProvider>
             <CartProvider>
               <Router>
@@ -96,10 +94,9 @@ function App() {
               </Router>
             </CartProvider>
           </CustomerProvider>
-        </BranchProvider>
-      </AuthProvider>
-    </QueryClientProvider>
-  );
+    </QueryClientProvider>;
 }
 
-export default App;
+export default function App() {
+  return <AuthProvider><BranchProvider><StorefrontSession /></BranchProvider></AuthProvider>;
+}

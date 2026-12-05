@@ -902,6 +902,7 @@
 
 
 // server/src/modules/leave/leave.controller.ts
+import type { ILeaveRequest } from './leave.model';
 import { Response, NextFunction } from 'express';
 import { Types } from 'mongoose';
 import { leaveService } from './leave.service';
@@ -934,11 +935,11 @@ async function resolveCurrentStaffProfileId(req: AuthenticatedRequest) {
   return new Types.ObjectId(staff._id);
 }
 
-async function assertOwnLeaveAccess(req: AuthenticatedRequest, leave: any) {
+async function assertOwnLeaveAccess(req: AuthenticatedRequest, leave: ILeaveRequest) {
   if (req.user.role === 'admin' || req.user.role === 'manager') return;
 
   const currentStaffProfileId = await resolveCurrentStaffProfileId(req);
-  if (leave.staffProfileId.toString() !== currentStaffProfileId.toString()) {
+  if (leave.staffProfileId?._id.toString() !== currentStaffProfileId.toString()) {
     throw new AppError('You can only manage your own leave request', 403);
   }
 }
@@ -949,14 +950,13 @@ const isManagerOrAdmin = (req: AuthenticatedRequest) =>
 export const createLeaveRequest = asyncHandler<AuthenticatedRequest>(async (req, res) => {
   if (!req.branchId) throw new AppError('Branch context is required', 400);
 
-  const validated = createLeaveSchema.parse(req.body);
-
-  const targetStaffProfileId =
-    isManagerOrAdmin(req)
-      ? validated.staffProfileId
-        ? new Types.ObjectId(validated.staffProfileId)
-        : await resolveCurrentStaffProfileId(req)
-      : await resolveCurrentStaffProfileId(req);
+  const parsed = createLeaveSchema.safeParse(req.body);
+  if (!parsed.success) throw new AppError(parsed.error.issues.map(issue => issue.message).join('. '), 400);
+  const validated = parsed.data;
+  const targetStaffProfileId = isManagerOrAdmin(req) && validated.staffProfileId
+    ? new Types.ObjectId(validated.staffProfileId) : await resolveCurrentStaffProfileId(req);
+  if (validated.staffProfileId && !targetStaffProfileId.equals(validated.staffProfileId))
+    throw new AppError('You can only request leave for yourself.', 403);
 
   const leave = await leaveService.createLeaveRequest(
     targetStaffProfileId,
@@ -966,13 +966,13 @@ export const createLeaveRequest = asyncHandler<AuthenticatedRequest>(async (req,
     validated.reason,
     req.restaurantId,
     req.branchId,
-    req.user._id,
     validated.isPaid,
   );
 
   await AuditLogModel.create({
     action: 'LEAVE_CREATED',
     performedBy: req.user._id,
+    restaurantId: req.restaurantId,
     branch: req.branchId,
     resourceType: 'LEAVE',
     resourceId: leave._id,
@@ -1082,6 +1082,7 @@ export const approveLeaveRequest = asyncHandler<AuthenticatedRequest>(async (req
   await AuditLogModel.create({
     action: 'LEAVE_APPROVED',
     performedBy: req.user._id,
+    restaurantId: req.restaurantId,
     branch: req.branchId,
     resourceType: 'LEAVE',
     resourceId: leave._id,
@@ -1123,6 +1124,7 @@ export const rejectLeaveRequest = asyncHandler<AuthenticatedRequest>(async (req,
   await AuditLogModel.create({
     action: 'LEAVE_REJECTED',
     performedBy: req.user._id,
+    restaurantId: req.restaurantId,
     branch: req.branchId,
     resourceType: 'LEAVE',
     resourceId: leave._id,
@@ -1148,6 +1150,7 @@ export const cancelLeaveRequest = asyncHandler<AuthenticatedRequest>(async (req,
   await AuditLogModel.create({
     action: 'LEAVE_CANCELLED',
     performedBy: req.user._id,
+    restaurantId: req.restaurantId,
     branch: req.branchId,
     resourceType: 'LEAVE',
     resourceId: leave._id,
@@ -1164,7 +1167,9 @@ export const updateLeaveRequest = asyncHandler<AuthenticatedRequest>(async (req,
   const leave = await leaveService.getLeaveById(id, req.restaurantId, req.branchId);
   await assertOwnLeaveAccess(req, leave);
 
-  const updateData = createLeaveSchema.partial().parse(req.body);
+  const parsed = createLeaveSchema.omit({ staffProfileId: true }).partial().safeParse(req.body);
+  if (!parsed.success) throw new AppError(parsed.error.issues.map(issue => issue.message).join('. '), 400);
+  const updateData = parsed.data;
 
   const leaveUpdated = await leaveService.updateLeaveRequest(id, req.restaurantId, req.branchId, {
     ...updateData,
@@ -1177,6 +1182,7 @@ export const updateLeaveRequest = asyncHandler<AuthenticatedRequest>(async (req,
   await AuditLogModel.create({
     action: 'LEAVE_UPDATED',
     performedBy: req.user._id,
+    restaurantId: req.restaurantId,
     branch: req.branchId,
     resourceType: 'LEAVE',
     resourceId: leaveUpdated._id,
@@ -1193,11 +1199,12 @@ export const deleteLeaveRequest = asyncHandler<AuthenticatedRequest>(async (req,
   const leave = await leaveService.getLeaveById(id, req.restaurantId, req.branchId);
   await assertOwnLeaveAccess(req, leave);
 
-  await leaveService.deleteLeaveRequest(id, req.restaurantId, req.branchId);
+  if (!await leaveService.deleteLeaveRequest(id, req.restaurantId, req.branchId)) throw new AppError('Leave is no longer pending.', 409);
 
   await AuditLogModel.create({
     action: 'LEAVE_DELETED',
     performedBy: req.user._id,
+    restaurantId: req.restaurantId,
     branch: req.branchId,
     resourceType: 'LEAVE',
     resourceId: id,

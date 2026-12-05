@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { Mail, AlertCircle, CheckCircle, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 
@@ -7,7 +7,8 @@ const ForgotPasswordPage: React.FC = () => {
     const navigate = useNavigate();
     const { forgotPassword, isLoading, error, clearError } = useAuth();
 
-    const [email, setEmail] = useState('');
+    const { state } = useLocation();
+    const [email, setEmail] = useState<string>(() => typeof state?.email === 'string' ? state.email : '');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errorMsg, setErrorMsg] = useState('');
     const [successMsg, setSuccessMsg] = useState('');

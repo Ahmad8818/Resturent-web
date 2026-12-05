@@ -7,7 +7,8 @@ import mongoose, { ClientSession } from 'mongoose';
 export async function runTransactionWithRetry<T>(
     operation: (session: ClientSession) => Promise<T>,
     maxRetries = 10,
-    baseDelayMs = 20
+    baseDelayMs = 20,
+    isSnapshotConflict?: (error: any) => boolean,
 ): Promise<T> {
     let attempt = 0;
     while (true) {
@@ -27,15 +28,21 @@ export async function runTransactionWithRetry<T>(
             } catch (abortError) {
                 console.error('[TransactionRetry] Abort transaction failed:', abortError);
             }
-            session.endSession();
 
             const isTransient = error.errorLabels?.includes('TransientTransactionError') ||
                                 error.code === 112 || // WriteConflict
                                 error.code === 251 || // NoSuchTransaction
                                 error.message?.includes('WriteConflict') ||
                                 error.message?.includes('TransientTransactionError');
+            const isSnapshotConflictRetry = isSnapshotConflict?.(error) === true;
+            const isUnknownCommit =
+                error.errorLabels?.includes('UnknownTransactionCommitResult') ||
+                error.code === 64 ||
+                error.message?.includes('UnknownTransactionCommitResult');
 
-            if (isTransient && attempt < maxRetries) {
+            session.endSession();
+
+            if (!isUnknownCommit && (isTransient || isSnapshotConflictRetry) && attempt < maxRetries) {
                 // Exponential backoff with jitter: delay = random * (baseDelayMs * 2^attempt)
                 const delay = Math.random() * (baseDelayMs * Math.pow(2, attempt));
                 console.warn(`[TransactionRetry] Transient conflict on attempt ${attempt}/${maxRetries}. Retrying in ${delay.toFixed(1)}ms. Error: ${error.message || error}`);

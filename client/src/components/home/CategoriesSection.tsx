@@ -1,11 +1,12 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { UseQueryResult } from '@tanstack/react-query';
+import type { CategoryListResponse } from '@/services/menu.service';
 import { ICategory } from '@/types/menu';
 import { useNavigate } from 'react-router-dom';
 
 interface Props {
-  categoriesQuery: UseQueryResult<any, unknown>;
+  categoriesQuery: UseQueryResult<CategoryListResponse>;
 }
 
 const CategoriesSection: React.FC<Props> = ({ categoriesQuery }) => {

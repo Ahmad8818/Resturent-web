@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { MapContainer, TileLayer, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useLocationStore } from '@/stores/useLocationStore';
@@ -37,14 +37,7 @@ export function DeliveryMap() {
         selectedLocation ? [selectedLocation.lat, selectedLocation.lng] : [RESTAURANT_LOCATION.lat, RESTAURANT_LOCATION.lng]
     );
 
-    // Initial default location if none set
-    useEffect(() => {
-        if (!selectedLocation) {
-            handleLocationUpdate(RESTAURANT_LOCATION.lat, RESTAURANT_LOCATION.lng);
-        }
-    }, []);
-
-    const handleLocationUpdate = async (lat: number, lng: number) => {
+    const handleLocationUpdate = useCallback(async (lat: number, lng: number) => {
         setLocation(lat, lng);
         setMapCenter([lat, lng]);
         setIsLoadingAddress(true);
@@ -73,7 +66,13 @@ export function DeliveryMap() {
         } finally {
             setIsLoadingAddress(false);
         }
-    };
+    }, [setLocation, setIsLoadingAddress, setAddress, setDistanceKm, setDeliveryFee]);
+
+    useEffect(() => {
+        if (!useLocationStore.getState().selectedLocation) {
+            void handleLocationUpdate(RESTAURANT_LOCATION.lat, RESTAURANT_LOCATION.lng);
+        }
+    }, [handleLocationUpdate]);
 
     const handleUseCurrentLocation = () => {
         if (!navigator.geolocation) {

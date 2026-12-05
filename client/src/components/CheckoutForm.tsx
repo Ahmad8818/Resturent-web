@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -65,7 +66,7 @@ export const CheckoutForm: React.FC = () => {
       const payload = {
         orderCode: idempotencyKey.split('-')[0].toUpperCase(),
         items: items.map(item => ({
-          menuItemId: item.id || (item as any)._id,
+          menuItemId: item.id || ('_id' in item && typeof item._id === 'string' ? item._id : undefined),
           quantity: item.quantity,
         })),
         orderType: orderType || 'online',
@@ -107,8 +108,8 @@ export const CheckoutForm: React.FC = () => {
         // Redirect to local tracking
         navigate(`/order-tracking/${response.data.order?.orderCode || response.data.data?.orderCode || response.data.data?._id}`);
       }
-    } catch (error: any) {
-      const errorMsg = error.response?.data?.message || error.message || 'Failed to place order';
+    } catch (error) {
+      const errorMsg = apiErrorMessage(error, 'Failed to place order');
       toast.error(`Order failed: ${errorMsg}`);
     } finally {
       setIsSubmitting(false);
@@ -251,7 +252,7 @@ export const CheckoutForm: React.FC = () => {
                 <div key={`${item.id}-${idx}`} className="flex justify-between items-center text-sm">
                   <div className="flex items-center gap-3 flex-1 min-w-0">
                     <div className="w-10 h-10 rounded-lg bg-gray-200 flex-shrink-0 overflow-hidden">
-                      <img src={(item as any).images?.[0] || item.image || 'https://via.placeholder.com/150'} alt={item.name} className="w-full h-full object-cover" />
+                      <img src={('images' in item && Array.isArray(item.images) && typeof item.images[0] === 'string' && item.images[0]) || item.image || 'https://via.placeholder.com/150'} alt={item.name} className="w-full h-full object-cover" />
                     </div>
                     <div className="truncate pr-4">
                       <p className="font-semibold text-gray-900 truncate">{item.name}</p>

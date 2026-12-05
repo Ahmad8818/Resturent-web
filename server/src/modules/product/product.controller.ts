@@ -7,63 +7,38 @@ import { ApiResponse } from '../../utils/ApiResponse';
 
 // ─── GET /api/menu ─────────────────────────────────────────────────────────────
 export const getAllMenuItems = asyncHandler(async (req: Request, res: Response) => {
-    // const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
-    const branchIdFromHeader =
-(req.headers['x-branch-id'] as string) 
-||
-(req.query.branchId as string);
-    const data = await MenuService.getAllMenuItems(req.query as Record<string, string>, req.user, branchIdFromHeader);
+    const data = await MenuService.getAllMenuItems(req.query, req.scope);
     res.status(200).json(new ApiResponse('Menu items fetched successfully.', data));
 });
 
 // ─── GET /api/menu/featured ────────────────────────────────────────────────────
 export const getFeaturedItems = asyncHandler(async (req: Request, res: Response) => {
-    const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
-    const branchIdFromQuery = (req.query.branchId as string) || '';
-    const restaurantIdFromHeader = (req.headers['x-restaurant-id'] as string) || '';
-    const restaurantIdFromQuery = (req.query.restaurantId as string) || '';
-    const branchId = branchIdFromHeader || branchIdFromQuery;
-    const restaurantId = restaurantIdFromHeader || restaurantIdFromQuery;
-    const data = await MenuService.getFeaturedItems(req.user, branchId, restaurantId);
+    const data = await MenuService.getFeaturedItems(req.scope);
     res.status(200).json(new ApiResponse('Featured items fetched successfully.', data));
 });
 
 // ─── GET /api/menu/deals ─────────────────────────────────────────────────────
 export const getDealsItems = asyncHandler(async (req: Request, res: Response) => {
-    const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
-    const branchIdFromQuery = (req.query.branchId as string) || '';
-    const restaurantIdFromHeader = (req.headers['x-restaurant-id'] as string) || '';
-    const restaurantIdFromQuery = (req.query.restaurantId as string) || '';
-    const branchId = branchIdFromHeader || branchIdFromQuery;
-    const restaurantId = restaurantIdFromHeader || restaurantIdFromQuery;
-    const data = await MenuService.getDealsItems(req.user, branchId, restaurantId);
+    const data = await MenuService.getDealsItems(req.scope);
     res.status(200).json(new ApiResponse('Deals items fetched successfully.', data));
 });
 
 // ─── GET /api/menu/:id ─────────────────────────────────────────────────────────
 export const getMenuItem = asyncHandler(async (req: Request, res: Response) => {
-    const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
-    const data = await MenuService.getMenuItem(req.params.id as string, req.user, branchIdFromHeader);
+    const data = await MenuService.getMenuItem(req.params.id as string, req.scope);
     res.status(200).json(new ApiResponse('Menu item fetched successfully.', data));
 });
 
 // ─── POST /api/menu ────────────────────────────────────────────────────────────
 export const createMenuItem = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     if (!req.file) return next(new AppError('Item image is required.', 400));
-    // const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
-    const branchIdFromHeader =
-(req.headers['x-branch-id'] as string)
-||
-req.user.branchId?.toString();
-    
-    // Get restaurantId from user context or header
-    let restaurantId = req.user?.restaurantId;
-    if (!restaurantId) {
-        const restaurantIdFromHeader = (req.headers['x-restaurant-id'] as string) || '';
-        if (restaurantIdFromHeader) {
-            restaurantId = new Types.ObjectId(restaurantIdFromHeader);
-        }
-    }
+    if (!req.user) return next(new AppError('Authentication required.', 401));
+    const branchIdFromHeader = req.scope?.selectedBranchId;
+    if (!branchIdFromHeader) return next(new AppError('Verified branch scope is required.', 400));
+    const restaurantId = req.scope?.restaurantId
+        ? new Types.ObjectId(req.scope.restaurantId)
+        : undefined;
+    if (!restaurantId) return next(new AppError('Verified restaurant scope is required.', 400));
     
     const data = await MenuService.createMenuItem(req.user, restaurantId, req.body, req.file.buffer, branchIdFromHeader);
     res.status(201).json(new ApiResponse('Menu item created successfully.', data));
@@ -84,4 +59,4 @@ export const deleteMenuItem = asyncHandler(async (req: Request, res: Response) =
 });
 
 
-// note: test code 
+// note: test code

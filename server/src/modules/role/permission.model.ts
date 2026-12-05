@@ -48,7 +48,6 @@ const permissionSchema = new Schema<IPermission>(
     { timestamps: true },
 );
 
-permissionSchema.index({ key: 1 });
 permissionSchema.index({ module: 1 });
 
 const PermissionModel = mongoose.model<IPermission>('Permission', permissionSchema);

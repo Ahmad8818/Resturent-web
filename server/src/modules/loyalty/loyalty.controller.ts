@@ -1,28 +1,20 @@
 import { Request, Response, NextFunction } from 'express';
+import { requireRequestScope, workforceBranchFilter } from '../../utils/authorizationScope';
 import LoyaltyService from './loyalty.service';
+import { LoyaltyTier } from './loyalty.model';
 import AppError from '../../utils/AppError';
 import asyncHandler from '../../utils/asyncHandler';
 
-/**
- * Get my loyalty account
- * GET /api/loyalty/my-account
- */
+function memberScope(req: Request) {
+    if (!req.user || req.user.role !== 'user') throw new AppError('Customer account required.', 403);
+    if (!req.restaurantId || !req.branchId) throw new AppError('Select a storefront branch.', 400);
+    if (req.user.restaurantId && String(req.user.restaurantId) !== req.restaurantId) throw new AppError('Customer restaurant mismatch.', 403);
+    return { restaurantId: req.restaurantId, branchId: req.branchId, userId: String(req.user._id) };
+}
+
 export const getMyLoyaltyAccount = asyncHandler(
-    async (req: Request, res: Response, next: NextFunction) => {
-        const userId = (req as any).user?._id;
-        const branchId = (req as any).branchId;
-
-        if (!userId) {
-            return next(new AppError('Unauthorized', 401));
-        }
-
-        let account = await LoyaltyService.getLoyaltyAccount(userId);
-
-        // Create if doesn't exist
-        if (!account) {
-            account = await LoyaltyService.getOrCreateLoyaltyAccount(userId, branchId);
-        }
-
+    async (req: Request, res: Response) => {
+        const account = await LoyaltyService.getOrCreateLoyaltyAccount(memberScope(req));
         const tierBenefits = LoyaltyService.getTierBenefits(account.tier);
 
         res.status(200).json({
@@ -49,7 +41,7 @@ export const getTierBenefits = asyncHandler(
             return next(new AppError('Invalid tier', 400));
         }
 
-        const benefits = LoyaltyService.getTierBenefits(tier as any);
+        const benefits = LoyaltyService.getTierBenefits(tier as LoyaltyTier);
 
         res.status(200).json({
             status: 'success',
@@ -64,10 +56,12 @@ export const getTierBenefits = asyncHandler(
  */
 export const getLeaderboard = asyncHandler(
     async (req: Request, res: Response, next: NextFunction) => {
-        const branchId = (req as any).branchId;
-        const limit = parseInt((req.query.limit as string) || '10');
+        const scope = requireRequestScope(req);
+        const branches = workforceBranchFilter(scope).branchId.$in;
+        const limit = Number(req.query.limit ?? 10);
+        if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new AppError('Invalid leaderboard limit.', 400);
 
-        const leaderboard = await LoyaltyService.getLeaderboard(branchId, limit);
+        const leaderboard = await LoyaltyService.getLeaderboard(scope.restaurantId!, branches, limit);
 
         res.status(200).json({
             status: 'success',
@@ -83,9 +77,8 @@ export const getLeaderboard = asyncHandler(
  */
 export const getLoyaltyStats = asyncHandler(
     async (req: Request, res: Response, next: NextFunction) => {
-        const branchId = (req as any).branchId;
-
-        const stats = await LoyaltyService.getLoyaltyStats(branchId);
+        const scope = requireRequestScope(req);
+        const stats = await LoyaltyService.getLoyaltyStats(scope.restaurantId!, workforceBranchFilter(scope).branchId.$in);
 
         res.status(200).json({
             status: 'success',
@@ -98,96 +91,15 @@ export const getLoyaltyStats = asyncHandler(
  * Redeem points (used during checkout)
  * POST /api/loyalty/redeem
  */
-export const redeemPoints = asyncHandler(
-    async (req: Request, res: Response, next: NextFunction) => {
-        const userId = (req as any).user?._id;
-        const { pointsToRedeem, orderId } = req.body;
+export const redeemPoints = asyncHandler(async (req: Request, res: Response) => {
+    const data = await LoyaltyService.redeemPoints(memberScope(req), req.body?.pointsToRedeem, req.body?.orderId);
+    res.json({ status: 'success', message: 'Points redeemed', data });
+});
 
-        if (!userId) {
-            return next(new AppError('Unauthorized', 401));
-        }
-
-        if (!pointsToRedeem || !orderId) {
-            return next(new AppError('Missing required fields', 400));
-        }
-
-        // Use callback pattern
-        const callback = (valid: boolean, discount?: number, error?: string) => {
-            if (valid) {
-                res.status(200).json({
-                    status: 'success',
-                    message: 'Points redeemed',
-                    data: {
-                        pointsRedeemed: pointsToRedeem,
-                        discountAmount: discount,
-                    },
-                });
-            } else {
-                res.status(400).json({
-                    status: 'error',
-                    message: error || 'Failed to redeem points',
-                });
-            }
-        };
-
-        await LoyaltyService.redeemPoints(userId, pointsToRedeem, orderId, callback);
-    }
-);
-
-/**
- * Check point redemption (without actually redeeming)
- * POST /api/loyalty/check-redemption
- */
-export const checkRedemption = asyncHandler(
-    async (req: Request, res: Response, next: NextFunction) => {
-        const userId = (req as any).user?._id;
-        const { pointsToRedeem } = req.body;
-
-        if (!userId) {
-            return next(new AppError('Unauthorized', 401));
-        }
-
-        const account = await LoyaltyService.getLoyaltyAccount(userId);
-
-        if (!account) {
-            return res.status(400).json({
-                status: 'error',
-                valid: false,
-                message: 'Loyalty account not found',
-            });
-        }
-
-        const MIN_POINTS = 100;
-        if (pointsToRedeem < MIN_POINTS) {
-            return res.status(400).json({
-                status: 'error',
-                valid: false,
-                message: `Minimum ${MIN_POINTS} points required`,
-            });
-        }
-
-        if (account.points < pointsToRedeem) {
-            return res.status(400).json({
-                status: 'error',
-                valid: false,
-                message: `Insufficient points. You have ${account.points}`,
-            });
-        }
-
-        const discount = (pointsToRedeem / 100) * 500; // 100 points = PKR 500
-
-        res.status(200).json({
-            status: 'success',
-            valid: true,
-            data: {
-                pointsAvailable: account.points,
-                pointsToRedeem,
-                discountAmount: discount,
-                remainingPoints: account.points - pointsToRedeem,
-            },
-        });
-    }
-);
+export const checkRedemption = asyncHandler(async (req: Request, res: Response) => {
+    const data = await LoyaltyService.checkRedemption(memberScope(req), req.body?.pointsToRedeem);
+    res.json({ status: 'success', valid: true, data });
+});
 
 // Helper function to get next tier threshold
 function getNextTierThreshold(totalSpent: number): {

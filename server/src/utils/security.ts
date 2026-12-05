@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 import AppError from './AppError';
+import { AuthorizationScope } from './authorizationScope';
 
 /**
  * Enforces branch scoping on a mongoose query object based on the user's role and restaurantId/branchId.
@@ -12,7 +13,14 @@ import AppError from './AppError';
  * @param branchIdFromHeader Optional branchId from x-branch-id header
  * @returns The scoped query object
  */
-export function enforceBranchScope(query: any, user: any, branchIdFromHeader?: string, restaurantIdFromHeader?: string) {
+export function enforceBranchScope(
+    query: any,
+    user: any,
+    branchIdFromHeader?: string,
+    restaurantIdFromHeader?: string,
+    scope?: AuthorizationScope,
+) {
+    scope = scope || (user as any)?.authorizationScope as AuthorizationScope | undefined;
     if (!user) {
         const filter: any = { ...query };
         if (branchIdFromHeader && branchIdFromHeader !== 'all') {
@@ -24,33 +32,65 @@ export function enforceBranchScope(query: any, user: any, branchIdFromHeader?: s
         return filter;
     }
 
-    // Admins see everything by default, but respect branch selection in UI
+    // Scope-aware admin/owner enforcement.
     if (user.role === 'admin') {
         const filter: any = { ...query };
-        if (branchIdFromHeader && branchIdFromHeader !== 'all') {
-            filter.branchId = new Types.ObjectId(branchIdFromHeader);
+        if (scope?.restaurantId) {
+            filter.restaurantId = new Types.ObjectId(scope.restaurantId);
+        } else {
+            throw new AppError('Verified tenant scope is required.', 403);
         }
-        if (restaurantIdFromHeader && restaurantIdFromHeader !== 'all') {
-            filter.restaurantId = new Types.ObjectId(restaurantIdFromHeader);
+        if (scope?.mode === 'restaurant-wide') {
+            if (branchIdFromHeader && branchIdFromHeader !== 'all') {
+                throw new AppError('Branch scope is inconsistent with tenant-wide request context.', 403);
+            }
+            return filter;
+        }
+        if (branchIdFromHeader && branchIdFromHeader !== 'all') {
+            if (!scope?.allowedBranchIds.includes(branchIdFromHeader)) {
+                throw new AppError('Unauthorized branch context.', 403);
+            }
+            if (scope?.selectedBranchId && scope.selectedBranchId !== branchIdFromHeader) {
+                throw new AppError('Branch scope is inconsistent.', 403);
+            }
+            filter.branchId = new Types.ObjectId(branchIdFromHeader);
+        } else if (scope?.selectedBranchId) {
+            filter.branchId = new Types.ObjectId(scope.selectedBranchId);
+        } else {
+            throw new AppError('Concrete branch scope is required.', 400);
         }
         return filter;
     }
 
     // Managers: behavior depends on managerScope
     if (user.role === 'manager') {
-        if (!user.restaurantId) {
+        if (!scope?.restaurantId && !user.restaurantId) {
             throw new AppError('Manager is not assigned to a restaurant.', 403);
         }
-        const filter: any = { restaurantId: user.restaurantId };
+        const filter: any = {
+            restaurantId: new Types.ObjectId(scope?.restaurantId || user.restaurantId.toString()),
+        };
         
         // If manager is branch-scoped, enforce their assigned branch (ignore header)
-        if (user.managerScope === 'branch' && user.branchId) {
-            filter.branchId = new Types.ObjectId(user.branchId.toString());
+        if (
+            (scope?.managerScope || user.managerScope) === 'branch'
+            && (scope?.selectedBranchId || user.branchId)
+        ) {
+            filter.branchId = new Types.ObjectId(
+                (scope?.selectedBranchId || user.branchId).toString(),
+            );
             return { ...query, ...filter };
         }
         
         // Restaurant-level manager: allow header-based branch filtering
-        if (branchIdFromHeader && branchIdFromHeader !== 'all') {
+        if (scope?.mode === 'branch' && scope.selectedBranchId) {
+            filter.branchId = new Types.ObjectId(scope.selectedBranchId);
+        } else if (scope?.mode === 'restaurant-wide') {
+            // No branch filter: tenant-wide read only.
+        } else if (branchIdFromHeader && branchIdFromHeader !== 'all') {
+            if (scope?.allowedBranchIds && !scope.allowedBranchIds.includes(branchIdFromHeader)) {
+                throw new AppError('Unauthorized branch context.', 403);
+            }
             filter.branchId = new Types.ObjectId(branchIdFromHeader);
         }
         
@@ -58,11 +98,21 @@ export function enforceBranchScope(query: any, user: any, branchIdFromHeader?: s
     }
 
     // Other staff must be restricted to their branch and restaurant
-    if (!user.branchId || !user.restaurantId) {
+    if (!scope?.selectedBranchId && !user.branchId) {
         throw new AppError('User is not assigned to a branch or restaurant.', 403);
     }
-
-    return { ...query, restaurantId: user.restaurantId, branchId: user.branchId };
+    if (!scope?.restaurantId && !user.restaurantId) {
+        throw new AppError('User is not assigned to a branch or restaurant.', 403);
+    }
+    return {
+        ...query,
+        restaurantId: new Types.ObjectId(
+            (scope?.restaurantId || user.restaurantId).toString(),
+        ),
+        branchId: new Types.ObjectId(
+            (scope?.selectedBranchId || user.branchId).toString(),
+        ),
+    };
 }
 
 /**

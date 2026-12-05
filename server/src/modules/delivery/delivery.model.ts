@@ -87,7 +87,6 @@ const deliveryTrackingSchema = new Schema<IDeliveryTracking>(
             type: Schema.Types.ObjectId,
             ref: 'ResturentOrder',
             required: [true, 'Order ID is required'],
-            index: true,
         },
         branchId: {
             type: Schema.Types.ObjectId,

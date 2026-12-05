@@ -20,6 +20,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { isAxiosError } from 'axios';
 import toast from 'react-hot-toast';
 import { useBranch } from '../context/BranchContext';
 import { GlassCard } from '../components/ui/Cards';
@@ -242,6 +243,7 @@ export function PayrollView() {
     totalOtherDuesDeduction: 0,
   };
 
+  const canManage = branchLocked && summaryQuery.data?.canManage === true;
   const payments = paymentsQuery.data?.data || [];
   const advances = advancesQuery.data?.data || [];
   const profiles = profilesQuery.data?.data || [];
@@ -357,7 +359,8 @@ export function PayrollView() {
 
   const handleAdvanceSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const fd = new FormData(form);
 
     const payload = {
       staffProfileId: String(fd.get('staffProfileId') || ''),
@@ -368,12 +371,13 @@ export function PayrollView() {
     if (!payload.staffProfileId || !payload.amount || !payload.reason) return;
     await requestAdvanceMutation.mutateAsync(payload);
     setShowAdvanceModal(false);
-    e.currentTarget.reset();
+    form.reset();
   };
 
   const handleDueSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const fd = new FormData(form);
 
     const payload = {
       staffProfileId: String(fd.get('staffProfileId') || ''),
@@ -385,8 +389,11 @@ export function PayrollView() {
     if (!payload.staffProfileId || !payload.totalAmount || !payload.description) return;
     await addDueMutation.mutateAsync(payload);
     setShowDueModal(false);
-    e.currentTarget.reset();
+    form.reset();
   };
+
+  if (isAxiosError(summaryQuery.error) && summaryQuery.error.response?.status === 403)
+    return <p role="alert">You need payroll access for this branch. Contact your restaurant administrator.</p>;
 
   return (
     <>
@@ -403,7 +410,7 @@ export function PayrollView() {
             </p> */}
           </div>
 
-          <div className="flex flex-wrap gap-2.5">
+          {canManage && <div className="flex flex-wrap gap-2.5">
             <button
               onClick={() => setShowDueModal(true)}
               className="flex items-center rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white transition hover:bg-white/10"
@@ -425,7 +432,7 @@ export function PayrollView() {
               <Wallet className="mr-2 h-4 w-4" />
               Setup Profile
             </button>
-          </div>
+          </div>}
         </div>
 
         {!branchLocked ? (
@@ -510,7 +517,7 @@ export function PayrollView() {
           <TabButton active={activeTab === 'advances'} onClick={() => setActiveTab('advances')} label="Advances" />
           <TabButton active={activeTab === 'profiles'} onClick={() => setActiveTab('profiles')} label="Salary Profiles" />
           <TabButton active={activeTab === 'dues'} onClick={() => setActiveTab('dues')} label="Dues" />
-          <TabButton active={activeTab === 'operations'} onClick={() => setActiveTab('operations')} label="Operations" />
+          {canManage && <TabButton active={activeTab === 'operations'} onClick={() => setActiveTab('operations')} label="Operations" />}
         </div>
 
         {activeTab === 'overview' ? (
@@ -561,7 +568,7 @@ export function PayrollView() {
               </div>
             </GlassCard>
 
-            <GlassCard className="p-6">
+            {canManage && <GlassCard className="p-6">
               <SectionHeader
                 icon={ReceiptText}
                 title="Fast Actions"
@@ -618,7 +625,7 @@ export function PayrollView() {
                   )}
                 </button>
               </div>
-            </GlassCard>
+            </GlassCard>}
           </div>
         ) : null}
 
@@ -682,7 +689,7 @@ export function PayrollView() {
                           </span>
                         </td>
                         <td className="px-6 py-4">
-                          {p.status !== 'paid' ? (
+                          {canManage && p.status !== 'paid' ? (
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -695,12 +702,12 @@ export function PayrollView() {
                             >
                               Mark Paid
                             </button>
-                          ) : (
+                          ) : p.status === 'paid' ? (
                             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-300">
                               <CheckCircle2 className="h-4 w-4" />
                               Paid
                             </div>
-                          )}
+                          ) : null}
                         </td>
                       </tr>
                     ))
@@ -760,7 +767,7 @@ export function PayrollView() {
                           </span>
                         </td>
                         <td className="px-6 py-4">
-                          {a.status === 'pending' ? (
+                          {canManage && a.status === 'pending' ? (
                             <div className="flex items-center gap-2">
                               <button
                                 onClick={() =>
@@ -931,7 +938,7 @@ export function PayrollView() {
           </GlassCard>
         ) : null}
 
-        {activeTab === 'operations' ? (
+        {canManage && activeTab === 'operations' ? (
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
             <GlassCard className="p-6">
               <SectionHeader icon={UserRound} title="Staff Ledger" subtitle="Staff list with salary snapshot where available" />
@@ -1050,7 +1057,7 @@ export function PayrollView() {
           />
         ) : null}
 
-        {showProfileModal ? (
+        {canManage && showProfileModal ? (
           <PayrollSetupProfileModal
             open={showProfileModal}
             onClose={() => setShowProfileModal(false)}
@@ -1059,7 +1066,7 @@ export function PayrollView() {
           />
         ) : null}
 
-        {showAdvanceModal ? (
+        {canManage && showAdvanceModal ? (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setShowAdvanceModal(false)} />
             <GlassCard className="relative w-full max-w-md animate-in zoom-in-95 border border-white/10 p-8 shadow-2xl duration-200">
@@ -1127,7 +1134,7 @@ export function PayrollView() {
           </div>
         ) : null}
 
-        {showDueModal ? (
+        {canManage && showDueModal ? (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setShowDueModal(false)} />
             <GlassCard className="relative w-full max-w-md animate-in zoom-in-95 border border-white/10 p-8 shadow-2xl duration-200">

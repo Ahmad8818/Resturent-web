@@ -1,3 +1,4 @@
+import { useBranch } from '../context/BranchContext';
 import React, { useState, useEffect } from 'react';
 import { Plus, MapPin, Users } from 'lucide-react';
 import { useBranchesQuery, useCreateBranch, useUpdateBranch, useDeleteBranch } from '../hooks/branch';
@@ -11,10 +12,7 @@ import toast from 'react-hot-toast';
 export const BranchesView = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingBranch, setEditingBranch] = useState<IBranch | null>(null);
-  const [selectedRestaurantId, setSelectedRestaurantId] = useState<string>(() => {
-    // Load from localStorage on initial mount
-    return localStorage.getItem('restaurantId') || '';
-  });
+  const { selectedRestaurantId, setSelectedRestaurant: setSelectedRestaurantId } = useBranch();
 
   // Queries
   const { data: branches = [], isLoading, error } = useBranchesQuery();
@@ -25,16 +23,8 @@ export const BranchesView = () => {
     if (!selectedRestaurantId && restaurants.length > 0) {
       const restaurantId = restaurants[0]._id;
       setSelectedRestaurantId(restaurantId);
-      localStorage.setItem('restaurantId', restaurantId);
     }
   }, [restaurants, selectedRestaurantId]);
-
-  // Persist selectedRestaurantId to localStorage when it changes
-  useEffect(() => {
-    if (selectedRestaurantId) {
-      localStorage.setItem('restaurantId', selectedRestaurantId);
-    }
-  }, [selectedRestaurantId]);
 
   // Mutations
   const createBranch = useCreateBranch();

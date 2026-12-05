@@ -1,244 +1,133 @@
-import UserModel from '../models/User';
+import { ClientSession } from 'mongoose';
+import { z } from 'zod';
 import AuditLogModel from '../models/AuditLog';
+import { UserRepository, ManagedUser, workforceRoles } from '../repositories/user.repository';
+import type { AuthorizationScope } from '../utils/authorizationScope';
 import AppError from '../utils/AppError';
-import { UserRepository } from '../repositories/user.repository';
-import { enforceBranchScope } from '../utils/security';
-import StaffProfileModel from '../modules/staff/staff.model';
+import { runTransactionWithRetry } from '../utils/transaction';
+import { staffService } from '../modules/staff/staff.service';
 
-const VALID_STATUSES = ['Active', 'Inactive', 'Suspended'] as const;
-type UserStatus = (typeof VALID_STATUSES)[number];
+const statusSchema = z.enum(['Active', 'Inactive', 'Suspended']);
+const roles = z.enum(['user', 'admin', ...workforceRoles]);
+const contextFields = { branchId: z.string().optional(), restaurantId: z.string().optional() };
+const name = z.string().trim().min(2).max(60);
+const updateSchema = z.strictObject({
+    ...contextFields, name: name.optional(), role: roles.optional(), status: statusSchema.optional(),
+});
+const statusBody = z.strictObject({ ...contextFields, status: statusSchema });
+const staffBody = z.strictObject({
+    ...contextFields, name, email: z.email(), password: z.string().min(6),
+    role: z.enum(['manager', 'kitchen', 'waiter', 'delivery']),
+});
+
+function parse<T>(schema: z.ZodType<T>, input: unknown): T {
+    const parsed = schema.safeParse(input);
+    if (!parsed.success) throw new AppError('Invalid user management request.', 400);
+    return parsed.data;
+}
+
+function requireAdmin(scope: AuthorizationScope) {
+    if (scope.role !== 'admin') throw new AppError('Administrator access required.', 403);
+}
+
+function requireManagementWrite(scope: AuthorizationScope) {
+    if (scope.role === 'manager' && !scope.selectedBranchId) {
+        throw new AppError('Select an authorized branch to manage staff.', 400);
+    }
+}
+
+function requireTarget(user: ManagedUser | null) {
+    if (!user) throw new AppError('User not found.', 404);
+    return user;
+}
+
+async function logChange(scope: AuthorizationScope, target: ManagedUser, action: string,
+    details: Record<string, unknown>, session: ClientSession) {
+    await AuditLogModel.create([{
+        action, performedBy: scope.userId, restaurantId: scope.restaurantId, branch: target.branchId,
+        resourceType: 'USER', resourceId: target._id, details,
+    }], { session });
+}
 
 export class UserService {
-
-    static async getAllUsers(query: any, user: any) {
-        let filter: any = {};
-        
-        // Handle role from query parameter
-        const requestedRoles = query.role ? query.role.split(',').map((r: string) => r.trim()) : [];
-        
-        // If frontend explicitly asks for 'user' role (Customers page), allow it for admins
-        if (requestedRoles.includes('user') && user.role === 'admin') {
-            filter.role = 'user';
-        } else {
-            // Staff Management page: enforce strict role scoping
-            if (user.role === 'admin') {
-                filter.role = 'manager';
-            } else if (user.role === 'manager') {
-                filter.role = { $in: ['kitchen', 'waiter', 'delivery'] };
-            }
-        }
-
-        // Apply Branch Scope (managers see only their branch)
-        filter = enforceBranchScope(filter, user);
-        
-        return UserRepository.findAll(filter);
+    static getAllUsers(roleQuery: unknown, scope: AuthorizationScope) {
+        const role = parse(z.string().optional(), roleQuery);
+        if (scope.role === 'manager') return UserRepository.listManaged(scope, ['kitchen', 'waiter', 'delivery']);
+        requireAdmin(scope);
+        const customers = role?.split(',').some(value => value.trim() === 'user');
+        return UserRepository.listManaged(scope, customers ? ['user'] : ['manager']);
     }
 
-    static async getUser(id: string) {
-        const user = await UserRepository.findById(id);
-        if (!user) throw new AppError('User not found.', 404);
-        return user;
+    static async searchUsers(query: unknown, scope: AuthorizationScope) {
+        requireAdmin(scope);
+        const search = parse(z.string().trim().max(254).optional(), query);
+        return search ? UserRepository.searchManaged(scope, search) : [];
     }
 
-    static async updateUserStatus(id: string, status: string, requester: any) {
-        if (!(VALID_STATUSES as readonly string[]).includes(status)) {
-            throw new AppError('Invalid status. Accepted: Active, Inactive, Suspended.', 400);
+    static async getUser(id: string, scope: AuthorizationScope) {
+        requireAdmin(scope);
+        return requireTarget(await UserRepository.findManaged(scope, id));
+    }
+
+    static updateUserStatus(id: string, body: unknown, scope: AuthorizationScope) {
+        requireAdmin(scope);
+        const { status } = parse(statusBody, body);
+        return this.applyUpdate(id, { status }, scope, 'UPDATE_STAFF_STATUS');
+    }
+
+    static updateUser(id: string, body: unknown, scope: AuthorizationScope) {
+        requireManagementWrite(scope);
+        const { name, role, status } = parse(updateSchema, body);
+        if (name === undefined && role === undefined && status === undefined) {
+            throw new AppError('Provide a name, role or status to update.', 400);
         }
+        if (status !== undefined || role === 'manager' || role === 'admin' || role === 'user') requireAdmin(scope);
+        return this.applyUpdate(id, { name, role, status }, scope, 'UPDATE_STAFF');
+    }
 
-        const user = await UserRepository.findById(id);
-        if (!user) throw new AppError('User not found.', 404);
-
-        // Security: Managers can only update staff in their branch
-        if (requester.role !== 'admin' && user.branchId?.toString() !== requester.branchId?.toString()) {
-            throw new AppError('Access denied. You can only manage staff in your own branch.', 403);
-        }
-
-        const updatedUser = await UserRepository.updateStatus(id, status as UserStatus);
-        
-        // Audit Logging
-        await AuditLogModel.create({
-            action: 'UPDATE_STAFF_STATUS',
-            performedBy: requester._id,
-            branch: requester.branchId || user.branchId,
-            resourceType: 'USER',
-            resourceId: user._id,
-            details: {
-                message: `Staff member ${user.name} status changed from ${user.status} to ${status}.`,
-                oldValue: { status: user.status },
-                newValue: { status: status }
-            }
+    private static applyUpdate(id: string, changes: Partial<Pick<ManagedUser, 'name' | 'role' | 'status'>>,
+        scope: AuthorizationScope, action: string) {
+        return runTransactionWithRetry(async session => {
+            const before = requireTarget(await UserRepository.findManaged(scope, id, session));
+            const after = requireTarget(await UserRepository.updateManaged(scope, id,
+                { ...changes, role: changes.role === before.role ? undefined : changes.role }, session));
+            await logChange(scope, before, action, {
+                message: 'User account updated.',
+                oldValue: { name: before.name, role: before.role, status: before.status },
+                newValue: { name: after.name, role: after.role, status: after.status },
+            }, session);
+            return after;
         });
-
-        return updatedUser;
     }
 
-    static async updateUser(id: string, updateData: any, requester: any) {
-        const user = await UserRepository.findById(id);
-        if (!user) throw new AppError('User not found.', 404);
-
-        // Security: Managers can only update staff in their branch
-        if (requester.role !== 'admin' && user.branchId?.toString() !== requester.branchId?.toString()) {
-            throw new AppError('Access denied. You can only manage staff in your own branch.', 403);
+    static async createStaff(input: unknown, scope: AuthorizationScope) {
+        const { name, email, password, role } = parse(staffBody, input);
+        const { restaurantId, selectedBranchId } = scope;
+        if (!restaurantId || !selectedBranchId || !scope.allowedBranchIds.includes(selectedBranchId)) {
+            throw new AppError('Select an authorized branch to create staff.', 400);
         }
-
-        // Policy: Manager cannot edit another manager or admin
-        if (requester.role === 'manager' && ['admin', 'manager'].includes(user.role)) {
-            throw new AppError('Managers cannot edit other managers or admins.', 403);
-        }
-
-        // Policy: Prevent privilege escalation (Manager assigning 'manager' role)
-        if (updateData.role && requester.role === 'manager' && ['admin', 'manager'].includes(updateData.role)) {
-            throw new AppError('Managers cannot assign admin or manager roles.', 403);
-        }
-
-        const oldRole = user.role;
-        const oldName = user.name;
-        
-        if (updateData.name) user.name = updateData.name;
-        if (updateData.role) user.role = updateData.role;
-        if (updateData.status && VALID_STATUSES.includes(updateData.status)) {
-             user.status = updateData.status;
-        }
-
-        await user.save();
-
-        // Audit Logging
-        await AuditLogModel.create({
-            action: 'UPDATE_STAFF',
-            performedBy: requester._id,
-            branch: requester.branchId || user.branchId,
-            resourceType: 'USER',
-            resourceId: user._id,
-            details: {
-                message: `Staff member ${user.name} details updated by ${requester.name}.`,
-                oldValue: { role: oldRole, name: oldName },
-                newValue: { role: user.role, name: user.name, status: user.status }
-            }
+        if (scope.role !== 'manager' || role === 'manager') requireAdmin(scope);
+        return runTransactionWithRetry(async session => {
+            const created = await staffService.createUserAndStaff(
+                { name, email, password, role }, scope.userId, restaurantId, selectedBranchId, session,
+            );
+            // Staff created by an administrator can log in immediately, as on the legacy route.
+            const user = requireTarget(await UserRepository.updateManaged(scope, created.user._id.toString(),
+                { verify_email: true }, session));
+            await logChange(scope, user, 'CREATE_STAFF', {
+                message: 'Staff account created.', newValue: { role: user.role, branchId: user.branchId },
+            }, session);
+            return user;
         });
-
-        return user;
     }
 
-    static async createStaff(data: any, creator: any) {
-        const { name, email, password, role, branchId } = data;
-
-        // 1. Role Creation Constraints (HARD Validation)
-        const allowedRolesByCreator: Record<string, string[]> = {
-            admin: ['manager', 'kitchen', 'waiter', 'delivery'],
-            manager: ['kitchen', 'waiter', 'delivery'],
-        };
-
-        const allowedRoles = allowedRolesByCreator[creator.role] || [];
-        if (!allowedRoles.includes(role)) {
-            throw new AppError(`Role '${creator.role}' is not allowed to create '${role}' users.`, 403);
-        }
-
-        // 2. Smart Branch Assignment (CRITICAL)
-        // Normalize: treat empty string as undefined
-        let targetBranch = branchId && branchId.trim() !== '' ? branchId : undefined;
-        
-        if (creator.role === 'manager') {
-            // Managers cannot assign branch manually
-            if (targetBranch && targetBranch.toString() !== creator.branchId.toString()) {
-                throw new AppError('Managers cannot assign branch manually to other branches.', 400);
-            }
-            targetBranch = creator.branchId;
-        } else if (creator.role === 'admin' && !targetBranch) {
-             throw new AppError('Staff must be assigned to a branch by Admin.', 400);
-        }
-
-        // 3. Create user
-        const user = await UserRepository.create({
-
-name,
-email,
-password,
-role,
-
-branchId:targetBranch,
-
-restaurantId:creator.restaurantId,
-
-verify_email:true,
-
-status:'Active'
-
-});
-
-const staffProfile =
-await StaffProfileModel.create({
-
-userId:user._id,
-
-position:role,
-
-staffType:role,
-
-branchId:targetBranch,
-
-});
-
-
-
-user.staffProfileId = staffProfile._id;
-
-await user.save();
-
-        // 4. Audit Logging (BIG UPGRADE)
-        await AuditLogModel.create({
-            action: 'CREATE_STAFF',
-            performedBy: creator._id,
-            branch: creator.branchId || targetBranch, // Admin might not have a branchId
-            resourceType: 'USER',
-            resourceId: user._id,
-            details: {
-                message: `Staff member ${user.name} (${user.role}) created by ${creator.name}.`,
-                newValue: { role: user.role, branchId: user.branchId }
-            }
+    static deleteUser(id: string, scope: AuthorizationScope) {
+        requireManagementWrite(scope);
+        return runTransactionWithRetry(async session => {
+            const user = requireTarget(await UserRepository.deleteManaged(scope, id, session));
+            await logChange(scope, user, 'DELETE_STAFF', {
+                message: 'Staff account deleted.', oldValue: { name: user.name, role: user.role, email: user.email },
+            }, session);
         });
-
-        return user;
-    }
-
-    static async deleteUser(id: string, requester: any) {
-        const userToDelete = await UserRepository.findById(id);
-        if (!userToDelete) throw new AppError('User not found.', 404);
-
-        // Security: Managers can only delete staff in their branch
-        if (requester.role !== 'admin' && userToDelete.branchId?.toString() !== requester.branchId?.toString()) {
-            throw new AppError('Access denied. You can only manage staff in your own branch.', 403);
-        }
-
-        // Policy: Manager cannot delete another manager or admin
-        if (requester.role === 'manager' && ['admin', 'manager'].includes(userToDelete.role)) {
-             throw new AppError('Managers cannot delete other managers or admins.', 403);
-        }
-
-        // In this system, we "Suspend" or "Deactivate" instead of hard delete to preserve history
-        // Or we can do a hard delete if the repository supports it.
-        // Let's assume we want to track the deletion.
-        
-        const deletedUser = await UserModel.findByIdAndDelete(id);
-        if (!deletedUser) throw new AppError('Failed to delete user.', 500);
-
-        // Audit Logging
-        await AuditLogModel.create({
-            action: 'DELETE_STAFF',
-            performedBy: requester._id,
-            branch: requester.branchId || userToDelete.branchId,
-            resourceType: 'USER',
-            resourceId: userToDelete._id,
-            details: {
-                message: `Staff member ${userToDelete.name} (${userToDelete.role}) deleted by ${requester.name}.`,
-                oldValue: { name: userToDelete.name, role: userToDelete.role, email: userToDelete.email }
-            }
-        });
-
-        return deletedUser;
-    }
-
-    static async searchUsers(query: string, user: any) {
-        const filter = enforceBranchScope({}, user);
-        return UserRepository.search(query, filter);
     }
 }

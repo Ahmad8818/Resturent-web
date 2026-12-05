@@ -16,9 +16,9 @@ const VoidRefundLogSchema = new Schema<IVoidRefundLog>({
     type: { type: String, enum: ['VOID', 'REFUND'], required: true, index: true },
     reason: { type: String, required: true },
     amount: { type: Number, required: true },
-    orderId: { type: Schema.Types.ObjectId, ref: 'Order', required: true },
-    employeeId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    managerApprovalId: { type: Schema.Types.ObjectId, ref: 'User' },
+    orderId: { type: Schema.Types.ObjectId, ref: 'ResturentOrder', required: true },
+    employeeId: { type: Schema.Types.ObjectId, ref: 'ResturentUser', required: true, index: true },
+    managerApprovalId: { type: Schema.Types.ObjectId, ref: 'ResturentUser' },
     timestamp: { type: Date, default: Date.now, index: true },
 }, { timestamps: true });
 

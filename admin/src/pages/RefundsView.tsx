@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../config/api';
+import { isAxiosError } from 'axios';
+import { useAuth } from '../context/AuthContext';
 import { 
   Undo2, CheckCircle2, XCircle, AlertCircle, Clock, Banknote, 
   User, Receipt, ShieldAlert, Loader2, RefreshCw, FileText
@@ -26,10 +28,98 @@ interface Refund {
     bankName?: string;
   };
   requestedAt: string;
+  approvedBy?: string;
+  hasManualEvidence?: boolean;
   failureReason?: string;
 }
 
+function errorMessage(error: unknown, fallback: string) {
+  return isAxiosError<{message?: string}>(error) ? error.response?.data?.message || fallback : fallback;
+}
+
+function ManualSettlement({refund, onRecorded}: {refund: Refund; onRecorded: (updated: Refund) => void}) {
+  const {user} = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [reference, setReference] = useState('');
+  const [receipt, setReceipt] = useState<File | null>(null);
+  const [recordedReference, setRecordedReference] = useState('');
+  if (user?.role !== 'admin' || refund.paymentMethod === 'STRIPE') return null;
+
+  const cash = refund.paymentMethod === 'COD';
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    if (cash && (!receipt || receipt.size > 1024 * 1024)) {
+      toast.error('Choose a JPEG or PNG receipt up to 1 MB.');
+      return;
+    }
+    setBusy(true);
+    try {
+      let proof: {kind:'cash_receipt'; receipt:string} | {kind:'bank_reference'; reference:string};
+      if (cash && receipt) {
+        const encoded = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Unreadable receipt'));
+          reader.onload = () => resolve(String(reader.result).split(',')[1]);
+          reader.readAsDataURL(receipt);
+        });
+        proof = {kind:'cash_receipt', receipt:encoded};
+      } else {
+        proof = {kind:'bank_reference', reference:reference.trim()};
+      }
+      const {data} = await api.patch<{data: Refund}>('/refunds/' + refund._id + '/settle', proof);
+      onRecorded(data.data);
+      toast.success('Payout evidence recorded.');
+    } catch (error) {
+      toast.error(errorMessage(error,'Unable to record payout evidence.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const viewEvidence = async () => {
+    setBusy(true);
+    try {
+      const {data:{data}} = await api.get<{data:{bankReference?:string; receipt?:string; receiptType?:string}}>('/refunds/' + refund._id + '/evidence');
+      if (data.bankReference) setRecordedReference(data.bankReference);
+      else if (data.receipt) {
+        const image = Uint8Array.from(atob(data.receipt), c => c.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([image], {type:'application/octet-stream'}));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'cash-receipt-' + refund._id + (data.receiptType === 'image/png' ? '.png' : '.jpg');
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch (error) {
+      toast.error(errorMessage(error,'Unable to retrieve payout evidence.'));
+    } finally { setBusy(false); }
+  };
+  if (refund.status === 'processed' && refund.hasManualEvidence) return (
+    <div>
+      <button type="button" disabled={busy} onClick={viewEvidence} className="text-indigo-300 underline">
+        {cash ? 'Download cash receipt' : 'View bank reference'}
+      </button>
+      {recordedReference && <p className="text-white" aria-live="polite">{recordedReference}</p>}
+    </div>
+  );
+  if (refund.status !== 'approved') return null;
+  if (refund.approvedBy === user._id) return <p className="text-sm text-amber-300">A different authorized tenant administrator must attest this payout.</p>;
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <label className="block text-sm text-gray-300">
+        {cash ? 'Cash receipt (JPEG or PNG, up to 1 MB)' : 'Bank transaction reference'}
+        {cash
+          ? <input type="file" required accept="image/jpeg,image/png" onChange={e=>setReceipt(e.target.files?.[0] ?? null)} className="block mt-1" />
+          : <input required maxLength={120} value={reference} onChange={e=>setReference(e.target.value)} className="block mt-1 w-full bg-white/5 p-2" />}
+      </label>
+      <button disabled={busy} className="rounded-lg bg-indigo-600 px-4 py-2 text-white">Confirm completed payout</button>
+    </form>
+  );
+}
+
 export const RefundsView: React.FC = () => {
+  const {user} = useAuth();
   const [refunds, setRefunds] = useState<Refund[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
@@ -43,8 +133,8 @@ export const RefundsView: React.FC = () => {
       const url = filter === 'pending' ? '/refunds/pending' : `/refunds?status=${filter !== 'all' ? filter : ''}`;
       const res = await api.get(url);
       setRefunds(res.data.data || []);
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to fetch refunds database');
+    } catch (error) {
+      toast.error(errorMessage(error, 'Failed to load refunds.'));
     } finally {
       setLoading(false);
     }
@@ -55,14 +145,16 @@ export const RefundsView: React.FC = () => {
   }, [filter]);
 
   const handleApprove = async (id: string) => {
-    if (!window.confirm('Are you sure you want to approve this refund? This will initiate the transaction.')) return;
+    const message = selectedRefund?.paymentMethod === 'STRIPE' ? 'Approve this Stripe refund?' :
+      'Approve this manual refund? The tenant administrator must separately confirm the completed payout.';
+    if (!window.confirm(message)) return;
     try {
       await api.patch(`/refunds/${id}/approve`);
       toast.success('Refund request approved successfully');
       fetchRefunds();
       if (selectedRefund?._id === id) setSelectedRefund(null);
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to approve refund');
+    } catch (error) {
+      toast.error(errorMessage(error, 'Failed to approve refund.'));
     }
   };
 
@@ -76,8 +168,8 @@ export const RefundsView: React.FC = () => {
       setRejectReason('');
       setSelectedRefund(null);
       fetchRefunds();
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to reject refund');
+    } catch (error) {
+      toast.error(errorMessage(error, 'Failed to reject refund.'));
     }
   };
 
@@ -126,10 +218,10 @@ export const RefundsView: React.FC = () => {
 
       {/* Tabs */}
       <div className="flex border-b border-white/10 gap-2">
-        {['all', 'pending', 'approved', 'rejected'].map((tab) => (
+        {(['all', 'pending', 'approved', 'rejected'] as const).map((tab) => (
           <button
             key={tab}
-            onClick={() => setFilter(tab as any)}
+            onClick={() => setFilter(tab)}
             className={`px-5 py-3 text-sm font-medium border-b-2 capitalize transition-all ${
               filter === tab 
                 ? 'border-indigo-500 text-white' 
@@ -180,7 +272,7 @@ export const RefundsView: React.FC = () => {
                   </div>
                   <div className="flex items-center gap-4">
                     <div className="text-right">
-                      <p className="text-lg font-bold text-white font-mono">Rs {refund.amount.toLocaleString()}</p>
+                      <p className="text-lg font-bold text-white font-mono">{refund.currency || 'Currency unrecorded'} {refund.amount.toLocaleString()}</p>
                       <span className="text-[10px] text-gray-500 font-semibold tracking-wider uppercase bg-white/5 px-2 py-0.5 rounded">
                         {refund.paymentMethod}
                       </span>
@@ -208,7 +300,7 @@ export const RefundsView: React.FC = () => {
               <div className="p-4 rounded-xl bg-white/5 flex items-center justify-between border border-white/5">
                 <div>
                   <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Refund Amount</span>
-                  <p className="text-2xl font-black text-white font-mono mt-0.5">Rs {selectedRefund.amount.toLocaleString()}</p>
+                  <p className="text-2xl font-black text-white font-mono mt-0.5">{selectedRefund.currency || 'Currency unrecorded'} {selectedRefund.amount.toLocaleString()}</p>
                 </div>
                 <div className="text-right">
                   <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider block">Gateway</span>
@@ -274,6 +366,10 @@ export const RefundsView: React.FC = () => {
               )}
 
               {/* Approve / Reject Actions */}
+              <ManualSettlement key={selectedRefund._id} refund={selectedRefund} onRecorded={updated => {
+                setSelectedRefund(current => current?._id === updated._id ? updated : current);
+                void fetchRefunds();
+              }} />
               {selectedRefund.status === 'pending' && (
                 <div className="grid grid-cols-2 gap-3 pt-4 border-t border-white/5">
                   <button
@@ -283,13 +379,15 @@ export const RefundsView: React.FC = () => {
                     <XCircle className="w-4 h-4" />
                     Reject
                   </button>
-                  <button
+                  {user?.role === 'admin' && selectedRefund.paymentMethod !== 'STRIPE'
+                    ? <p className="text-sm text-amber-300">A manager approves this claim first. You can then confirm the completed payout.</p>
+                    : <button
                     onClick={() => handleApprove(selectedRefund._id)}
                     className="flex items-center justify-center gap-1.5 py-3 px-4 bg-green-600 hover:bg-green-700 text-white font-bold rounded-xl shadow-lg hover:shadow-green-500/20 transition-all"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     Approve
-                  </button>
+                  </button>}
                 </div>
               )}
             </div>

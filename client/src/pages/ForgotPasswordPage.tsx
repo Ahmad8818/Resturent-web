@@ -1,12 +1,14 @@
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import React, { useState, ChangeEvent, FormEvent } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useLocation, useNavigate, Link } from 'react-router-dom';
 import api from '../config/api';
 import Alert from '../components/ui/Alert';
 import FormField from '../components/common/FormField';
 
 const ForgotPasswordPage: React.FC = () => {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  const { state } = useLocation();
+  const [email, setEmail] = useState<string>(() => typeof state?.email === 'string' ? state.email : '');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -41,10 +43,9 @@ const ForgotPasswordPage: React.FC = () => {
       setTimeout(() => {
         navigate('/reset-password', { state: { email } });
       }, 1500);
-    } catch (err: any) {
+    } catch (err) {
       setError(
-        err.response?.data?.message ||
-        'Failed to send reset instructions. Please try again.'
+        apiErrorMessage(err, 'Failed to send reset instructions. Please try again.')
       );
     } finally {
       setIsLoading(false);

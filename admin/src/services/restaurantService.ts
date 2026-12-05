@@ -10,7 +10,7 @@ export const restaurantService = {
 
   // Get single restaurant by ID
   getRestaurantById: async (id: string) => {
-    const { data } = await api.get<RestaurantResponse>(`/restaurants/${id}`);
+    const { data } = await api.get<RestaurantResponse>(`/restaurants/${id}`, { params: { restaurantId: id, branchId: 'all' } });
     return data.data;
   },
 
@@ -22,13 +22,13 @@ export const restaurantService = {
 
   // Update restaurant
   updateRestaurant: async (id: string, input: UpdateRestaurantInput | FormData) => {
-    const { data } = await api.patch<RestaurantResponse>(`/restaurants/${id}`, input);
+    const { data } = await api.patch<RestaurantResponse>(`/restaurants/${id}`, input, { params: { restaurantId: id, branchId: 'all' } });
     return data.data;
   },
 
   // Delete restaurant
   deleteRestaurant: async (id: string) => {
-    const { data } = await api.delete<RestaurantResponse>(`/restaurants/${id}`);
+    const { data } = await api.delete<RestaurantResponse>(`/restaurants/${id}`, { params: { restaurantId: id, branchId: 'all' } });
     return data.data;
   },
 };

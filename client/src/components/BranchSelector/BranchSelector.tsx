@@ -179,9 +179,9 @@ export const BranchSelector: React.FC<BranchSelectorProps> = ({
                         {/* Title and distance */}
                         <div className="flex justify-between items-start gap-4 mb-2">
                           <h3 className="font-heading text-xl text-secondary">{branch.name}</h3>
-                          {(branch as any).distance !== undefined && (
+                          {branch.distance !== undefined && (
                             <span className="text-xs bg-secondary text-primary font-black px-2.5 py-1 rounded-full flex items-center gap-1">
-                              <Navigation size={10} /> {(branch as any).distance} km away
+                              <Navigation size={10} /> {branch.distance} km away
                             </span>
                           )}
                         </div>

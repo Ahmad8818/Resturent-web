@@ -25,13 +25,13 @@ export class NotificationService {
             const socketManager = socketEvents.getManager();
             if (socketManager) {
                 // Emit to the user's private socket room (usually named after userId)
-                socketManager.io.to(userId).emit('notification_received', {
+                await socketManager.notifyUser(userId, 'notification_received', {
                     _id: notification._id,
                     title,
                     message,
                     type,
                     createdAt: notification.createdAt
-                });
+                }, tenant.branchId?.toString());
                 console.log(`📡 Realtime notification dispatched to user ${userId}`);
             }
         } catch (err) {

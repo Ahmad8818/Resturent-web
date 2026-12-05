@@ -1,6 +1,7 @@
 import api from '@/config/api';
 
 export interface IPendingReviewOrder {
+  currency?: string;
   _id: string;
   orderCode: string;
   totalAmount: number;
@@ -32,7 +33,7 @@ export const reviewService = {
   },
 
   submitOrderReview: async (orderId: string, payload: ISubmitOrderReviewPayload) => {
-    const response = await api.post<{ success: boolean; message: string; data: any }>(
+    const response = await api.post<{ success: boolean; message: string; data: unknown }>(
       `/api/reviews/order/${orderId}`,
       payload,
     );

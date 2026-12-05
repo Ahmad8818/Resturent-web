@@ -1,8 +1,8 @@
-import mongoose, { Types } from 'mongoose';
-import dotenv from 'dotenv';
-import path from 'path';
-
-dotenv.config({ path: path.join(__dirname, '../.env') });
+import { Types } from 'mongoose';
+import Branch from './models/Branch';
+const { isolatedDatabase, closeDatabase }: {
+    isolatedDatabase(): Promise<void>; closeDatabase(): Promise<void>;
+} = require('../tests/helpers/replica-set.cjs');
 
 import InventoryItemModel from './modules/inventory/inventory.model';
 import MenuItemModel from './modules/product/product.model';
@@ -13,14 +13,10 @@ import { AnalyticsService } from './modules/analytics/analytics.service';
 
 const runVerification = async () => {
     try {
-        const uri = process.env.MONGODB_URI;
-        if (!uri) throw new Error('MONGODB_URI not defined in .env');
-
-        await mongoose.connect(uri);
-        console.log('Connected to DB successfully.');
-
+        await isolatedDatabase();
+        const restaurantId = new Types.ObjectId();
         const branchId = new Types.ObjectId();
-        console.log(`Generated temporary branchId: ${branchId.toString()}`);
+        await Branch.collection.insertOne({ _id: branchId, restaurantId, name: 'Analytics fixture', isActive: true });
 
         // 1. Create temporary inventory item (Patty, cost Rs 60)
         const patty = await InventoryItemModel.create({
@@ -30,7 +26,7 @@ const runVerification = async () => {
             quantity: 10,
             minThreshold: 2,
             costPerUnit: 60,
-            branchId: branchId,
+            restaurantId, branchId,
             isActive: true
         });
         console.log(`Created inventory item: ${patty.name} with cost ${patty.costPerUnit}`);
@@ -46,7 +42,7 @@ const runVerification = async () => {
                 url: 'https://example.com/burger.jpg',
                 public_id: 'mock_burger'
             },
-            branchId: branchId,
+            restaurantId, branchId,
             isAvailable: true,
             maxAvailable: 10,
             costPrice: 0 // initially 0
@@ -56,7 +52,7 @@ const runVerification = async () => {
         // 3. Create recipe: 1 Burger = 1 Patty
         const recipe = await RecipeModel.create({
             productId: burger._id,
-            branchId: branchId,
+            restaurantId, branchId,
             ingredients: [
                 {
                     inventoryItemId: patty._id,
@@ -81,7 +77,7 @@ const runVerification = async () => {
         // 5. Create a completed order with 2 Burgers (total Rs 300)
         const order = await OrderModel.create({
             orderCode: `MOCK-ORD-${Date.now()}`,
-            branchId: branchId,
+            restaurantId, branchId,
             orderType: 'dinein',
             items: [
                 {
@@ -111,7 +107,7 @@ const runVerification = async () => {
         console.log('Created completed order for 2 Burgers.');
 
         // 6. Test Analytics Overview
-        const stats = await AnalyticsService.getOverviewStats(branchId.toString());
+        const stats = await AnalyticsService.getOverviewStats({ restaurantId: String(restaurantId), branchId: String(branchId) });
         console.log('Overview stats:', stats);
 
         if (stats.totalRevenue !== 300) {
@@ -132,7 +128,7 @@ const runVerification = async () => {
         console.log('✅ Phase 2 & 6 Analytics calculations and margin verified successfully.');
 
         // 7. Test Chart Data
-        const chartData = await AnalyticsService.getChartData(branchId.toString());
+        const chartData = await AnalyticsService.getChartData({ restaurantId: String(restaurantId), branchId: String(branchId) });
         console.log('Chart data:', chartData);
         if (!Array.isArray(chartData) || chartData.length !== 7) {
             throw new Error(`Expected 7 days of chart data, got ${chartData.length}`);
@@ -144,19 +140,13 @@ const runVerification = async () => {
         }
         console.log('✅ Chart data successfully grouped and zero-padded.');
 
-        // 8. Clean up mock data
-        console.log('Cleaning up mock database records...');
-        await OrderModel.findByIdAndDelete(order._id);
-        await RecipeModel.findByIdAndDelete(recipe._id);
-        await MenuItemModel.findByIdAndDelete(burger._id);
-        await InventoryItemModel.findByIdAndDelete(patty._id);
-
-        console.log('\n⭐⭐⭐ ALL TESTS PASSED SUCCESSFULLY ⭐⭐⭐\n');
-        process.exit(0);
-    } catch (err) {
-        console.error('❌ Verification failed:', err);
-        process.exit(1);
+        console.log('Verified recipe cost, paid-order totals and chart on a disposable replica.');
+    } finally {
+        await closeDatabase();
     }
 };
 
-runVerification();
+runVerification().then(() => process.exit(0)).catch(error => {
+    console.error('Analytics verification failed.', error);
+    process.exit(1);
+});

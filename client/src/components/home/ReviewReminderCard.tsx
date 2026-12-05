@@ -1,3 +1,4 @@
+import { formatOrderMoney } from '@/utils/formatOrderMoney';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Star, MessageSquare } from 'lucide-react';
@@ -7,6 +8,7 @@ interface ReviewReminderCardProps {
   orderCode?: string;
   branchName?: string;
   totalAmount: number;
+  currency?: string;
   createdAt: string;
 }
 
@@ -15,6 +17,7 @@ export const ReviewReminderCard: React.FC<ReviewReminderCardProps> = ({
   orderCode,
   branchName,
   totalAmount,
+  currency,
   createdAt,
 }) => {
   const navigate = useNavigate();
@@ -59,7 +62,7 @@ export const ReviewReminderCard: React.FC<ReviewReminderCardProps> = ({
       <div className="flex flex-col gap-3 border-t border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-[11px] uppercase tracking-[0.28em] text-slate-400">Total paid</p>
-          <p className="mt-2 text-lg font-semibold text-slate-900">₨{totalAmount.toFixed(2)}</p>
+          <p className="mt-2 text-lg font-semibold text-slate-900">{formatOrderMoney(totalAmount, currency)}</p>
         </div>
 
         <button

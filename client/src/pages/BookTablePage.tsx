@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -13,7 +14,7 @@ import {
   AlertCircle,
   Lock,
 } from 'lucide-react';
-import { useReservationStore, Table } from '@/stores/useReservationStore';
+import { useReservationStore, Table, type TableCategory } from '@/stores/useReservationStore';
 import { CATEGORIES, getSuggestedCategory, getReservationFee } from '@/utils/reservationFeeLogic';
 import { CategoryCard } from '@/components/TableCategory/CategoryCard';
 import { TableGrid } from '@/components/TableLayout/TableGrid';
@@ -86,7 +87,7 @@ export function BookTablePage() {
 //         duration,
 //       });
 
-//       const available = (response.data.data.availableTables || []).map((table: Table) => ({
+//       const available = (response.data.data.availableTables || []).map(table => ({
 //         ...table,
 //         status: 'available' as const,
 //       }));
@@ -120,11 +121,9 @@ const fetchTables = useCallback(async (showLoading = true) => {
     });
 
     // const available = response.data.data.availableTables ?? [];
-    const available = response.data.data.availableTables.filter(
-    (table:any) =>
-    !selectedCategory ||
-    table.type === selectedCategory
-);
+    const available = response.data.data.availableTables
+      .filter(table => !selectedCategory || table.type === selectedCategory)
+      .map(table => ({ ...table, status: 'available' as const }));
     setAvailableTables(available);
 
 const currentSelected =
@@ -145,14 +144,14 @@ if (
     setError(null);
 
     return available;
-  } catch (err: any) {
-    setError(err.response?.data?.message || 'Failed to fetch table availability');
+  } catch (err) {
+    setError(apiErrorMessage(err, 'Failed to fetch table availability'));
     toast.error('Could not load tables. Please try again.');
     return [];
   } finally {
     if (showLoading) setLoading(false);
   }
-}, [activeBranchId, reservationDate, reservationTime, guestCount, duration, setLoading, setAvailableTables, setError]);
+}, [activeBranchId, selectedCategory, reservationDate, reservationTime, guestCount, duration, setLoading, setAvailableTables, setError]);
   useEffect(() => {
     if (step !== 2 || !reservationDate || !reservationTime) return;
 
@@ -167,7 +166,7 @@ if (
     };
   }, [step, reservationDate, reservationTime, guestCount, fetchTables]);
 
-  const handleCategorySelect = (id: any) => {
+  const handleCategorySelect = (id: TableCategory) => {
     setCategory(id);
     setReservationFee(getReservationFee(id));
     setTable(null);
@@ -189,7 +188,7 @@ if (
 //         duration,
 //       });
 
-//       const currentTables: Table[] = (response.data.data.availableTables || []).map((table: Table) => ({
+//       const currentTables: Table[] = (response.data.data.availableTables || []).map(table => ({
 //         ...table,
 //         status: 'available' as const,
 //       }));
@@ -272,7 +271,7 @@ const handleConfirmBooking = async () => {
       branchId: activeBranchId,
     });
 
-    const currentTables: Table[] = (response.data.data.availableTables || []).map((table: Table) => ({
+    const currentTables: Table[] = (response.data.data.availableTables || []).map(table => ({
       ...table,
       status: 'available' as const,
     }));
@@ -288,16 +287,20 @@ const handleConfirmBooking = async () => {
     }
 
     const reservationData = useReservationStore.getState().reservationData;
-    const cleanPhone = reservationData?.phoneNumber.replace(/\D/g, '') || '';
+    if (!reservationData) {
+      toast.error('Please enter your reservation contact details.');
+      return;
+    }
+    const cleanPhone = reservationData.phoneNumber.replace(/\D/g, '');
 
     const reservationPayload = {
       tableId: selectedTable._id,
-      tableType: selectedCategory,
+      tableType: selectedCategory ?? selectedTable.type,
       guests: guestCount,
       date: reservationDate,
       time: reservationTime,
-      name: reservationData?.customerName,
-      email: reservationData?.email,
+      name: reservationData.customerName,
+      email: reservationData.email,
       phone: cleanPhone,
       specialRequest: reservationData?.specialRequest,
       duration,
@@ -305,7 +308,6 @@ const handleConfirmBooking = async () => {
     };
 
     const bookingRes = await createBooking(reservationPayload);
-    console.log('BOOKING RESPONSE:', bookingRes.data);
 
     if (bookingRes.data.success) {
       toast.success('Table booked successfully!');
@@ -342,8 +344,8 @@ const handleConfirmBooking = async () => {
       setReceiptData(newReceiptData);
       setShowReceipt(true);
     }
-  } catch (err: any) {
-    toast.error(err.response?.data?.message || 'Booking failed. Please try again.');
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Booking failed. Please try again.'));
   } finally {
     setIsSubmitting(false);
   }

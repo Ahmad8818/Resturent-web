@@ -1,429 +1,150 @@
-import TableModel, { ITable } from '../models/Table';
+import { ClientSession, FilterQuery } from 'mongoose';
+import TableModel from '../models/Table';
 import TableBookingModel, { ITableBooking } from '../models/TableBooking';
-import BranchModel, { IBranch } from '../models/Branch';
+import BranchModel from '../models/Branch';
 import AppError from '../utils/AppError';
-import { isValidObjectId } from '../utils/mongoose';
+import { runTransactionWithRetry } from '../utils/transaction';
+import { CreateBookingInput } from '../schemas/additionalSchemas';
 
+const activeStatuses = ['pending', 'confirmed', 'seated'];
+const minute = 60_000;
 
-const AUTO_CANCEL_MINUTES = 15;
-
-
-export const expireOldBookings = async (branchId: string) => {
-  const now = new Date();
-
-  const bookings = await TableBookingModel.find({
-    branchId,
-    status: { $in: ['pending', 'confirmed'] },
-  });
-
-  const bulkOps: any[] = [];
-
-  for (const booking of bookings) {
-    const bookingDateTime = new Date(booking.date);
-
-    const [hours, minutes] = booking.time
-      .split(':')
-      .map(Number);
-
-    bookingDateTime.setHours(hours, minutes, 0, 0);
-
-    const cancelTime = new Date(
-      bookingDateTime.getTime() +
-      AUTO_CANCEL_MINUTES * 60 * 1000
-    );
-
-    if (now > cancelTime) {
-      bulkOps.push({
-        updateOne: {
-          filter: { _id: booking._id },
-          update: { $set: { status: 'no_show' } },
-        },
-      });
-    }
-  }
-
-  if (bulkOps.length > 0) {
-    await TableBookingModel.bulkWrite(bulkOps);
-    console.log(`Expired ${bulkOps.length} bookings`);
-  }
-};
-
-
-/**
- * Helper: Convert time string (HH:mm) to minutes since midnight
- */
-export const timeToMinutes = (timeStr: string): number => {
-    const [hours, minutes] = timeStr.split(':').map(Number);
+export const timeToMinutes = (time: string) => {
+    const [hours, minutes] = time.split(':').map(Number);
     return hours * 60 + minutes;
 };
 
-/**
- * Helper: Convert minutes since midnight back to time string (HH:mm)
- */
-export const minutesToTime = (minutes: number): string => {
-    const hours = Math.floor(minutes / 60);
-    const mins = minutes % 60;
-    return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
-};
-
-/**
- * Check if two time ranges overlap
- * Returns true if [start1, end1] overlaps with [start2, end2]
- */
-export const timesOverlap = (
-    start1Mins: number,
-    end1Mins: number,
-    start2Mins: number,
-    end2Mins: number,
-): boolean => {
-    return start1Mins < end2Mins && end1Mins > start2Mins;
-};
-
-/**
- * Check if a specific table is available at a given date/time/duration
- * @param tableId - MongoDB ObjectId of the table
- * @param date - Date object (date only, time is ignored)
- * @param timeStr - Time string (HH:mm format)
- * @param durationMins - Duration in minutes
- * @returns true if table is available, false otherwise
- */
-export const isTableAvailable = async (
-    tableId: string,
-    date: Date,
-    timeStr: string,
-    durationMins: number,
-): Promise<boolean> => {
-    const bookingDate = new Date(date);
-    bookingDate.setHours(0, 0, 0, 0);
-
-    const dayEnd = new Date(bookingDate);
-    dayEnd.setHours(23, 59, 59, 999);
-
-    // Find all confirmed/pending bookings for this table on this date
-    const existingBookings = await TableBookingModel.find({
-        table: tableId,
-        date: { $gte: bookingDate, $lte: dayEnd },
-        status: { $in: ['confirmed', 'pending', 'seated'] },
-    });
-
-    // Calculate requested booking time range
-    const requestStartMins = timeToMinutes(timeStr);
-    const requestEndMins = requestStartMins + durationMins;
-
-    // Check for overlaps
-    for (const booking of existingBookings) {
-        const existingStartMins = timeToMinutes(booking.time);
-        const existingEndMins = existingStartMins + (booking.duration || 60);
-
-        if (timesOverlap(requestStartMins, requestEndMins, existingStartMins, existingEndMins)) {
-            return false;
-        }
-    }
-
-    return true;
-};
-
-/**
- * Find available tables for given criteria
- * @param branchId - Branch ID
- * @param date - Date object
- * @param timeStr - Time in HH:mm format
- * @param guests - Number of guests
- * @param durationMins - Duration in minutes
- * @returns Array of available tables
- */
-
-export const findAvailableTables = async (
-  branchId: string,
-  date: Date,
-  timeStr: string,
-  guests: number,
-  durationMins: number,
-): Promise<ITable[]> => {
-  const resolvedBranchId = branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID;
-
-  if (!isValidObjectId(resolvedBranchId)) {
-    throw new AppError(`Invalid Branch ID format: ${resolvedBranchId}`, 400);
-  }
-
-  const potentialTables = await TableModel.find({
-    branchId: resolvedBranchId,
-    capacity: { $gte: guests },
-    isActive: true,
-  }).sort({ capacity: 1 });
-
-  const availableTables: ITable[] = [];
-
-  for (const table of potentialTables) {
-    const available = await isTableAvailable(table._id.toString(), date, timeStr, durationMins);
-    if (available) availableTables.push(table);
-  }
-
-  return availableTables;
-};
-/**
- * Get available time slots for a given date and branch
- * Returns an array of time slots (e.g., ["18:00", "18:30", "19:00", ...])
- * where at least one table is available
- * @param branchId - Branch ID
- * @param date - Date object
- * @param slotIntervalMins - Interval between slots (default: 30 minutes)
- * @param durationMins - Booking duration (default: 60 minutes)
- * @param guests - Number of guests
- * @returns Array of available time slot strings
- */
-export const getAvailableTimeSlots = async (
-    branchId: string,
-    date: Date,
-    guests: number,
-    slotIntervalMins: number = 30,
-    durationMins: number = 60,
-): Promise<string[]> => {
-    const resolvedBranchId = branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID;
-    
-    if (!isValidObjectId(resolvedBranchId)) {
-        throw new AppError(`Invalid Branch ID format: ${resolvedBranchId}`, 400);
-    }
-
-    const branch = await BranchModel.findById(resolvedBranchId);
-    if (!branch) {
-        throw new AppError('Branch not found', 404);
-    }
-
-    // Get operating hours for the date's day of week
-    const dayOfWeek = date.getDay();
-    const operatingHour = branch.operatingHours.find((oh) => oh.dayOfWeek === dayOfWeek);
-
-    if (!operatingHour) {
-        // Branch is closed on this day
-        return [];
-    }
-
-    const openTimeMins = timeToMinutes(operatingHour.openTime);
-    const closeTimeMins = timeToMinutes(operatingHour.closeTime);
-    const availableSlots: string[] = [];
-
-    // Generate time slots based on interval
-    for (let slotMins = openTimeMins; slotMins + durationMins <= closeTimeMins; slotMins += slotIntervalMins) {
-        const slotTime = minutesToTime(slotMins);
-
-        // Check if at least one table is available for this slot
-        const availableTables = await findAvailableTables(resolvedBranchId as string, date, slotTime, guests, durationMins);
-        if (availableTables.length > 0) {
-            availableSlots.push(slotTime);
-        }
-    }
-
-    return availableSlots;
-};
-
-/**
- * Validate booking date and time against branch operating hours
- * @param branchId - Branch ID
- * @param date - Date object
- * @param timeStr - Time in HH:mm format
- * @throws Error if date/time is invalid or outside operating hours
- */
-export const validateBookingDateTime = async (branchId: string, date: Date, timeStr: string): Promise<void> => {
-    const resolvedBranchId = branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID;
-
-    if (!isValidObjectId(resolvedBranchId)) {
-        throw new AppError(`Invalid Branch ID format: ${resolvedBranchId}`, 400);
-    }
-
-    const branch = await BranchModel.findById(resolvedBranchId);
-    if (!branch) {
-        throw new AppError(`Branch with ID "${resolvedBranchId}" not found. Please ensure the branch exists in the database.`, 404);
-    }
-
-    // Check if date is in the future (or today)
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const bookingDate = new Date(date);
-    bookingDate.setHours(0, 0, 0, 0);
-
-    // if (bookingDate < today) {
-    //     throw new AppError('Cannot book for a past date', 400);
-    // }
-
-    //note:test code 
-    if (bookingDate < today) {
-    throw new AppError('Cannot book for a past date', 400);
+export function bookingStart(date: Date, time: string) {
+    const result = new Date(date);
+    const [hours, minutes] = time.split(':').map(Number);
+    result.setHours(hours, minutes, 0, 0);
+    return result;
 }
 
-// Same-day past time validation
-if (bookingDate.getTime() === today.getTime()) {
+export function reservationDate(value: string) {
+    const date = new Date(value + 'T00:00:00');
+    const actual = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0')].join('-');
+    if (actual !== value) throw new AppError('Invalid reservation date.', 400);
+    return date;
+}
+
+export async function expireOldBookings(branchId: string) {
     const now = new Date();
+    const bookings = await TableBookingModel.find({ branchId, date: { $lte: now }, status: { $in: ['pending', 'confirmed'] } })
+        .select('status date time').lean();
+    const writes = bookings.filter(b => bookingStart(b.date, b.time).getTime() + 15 * minute < now.getTime())
+        .map(({ _id, status, date, time }) => ({ updateOne: {
+            filter: { _id, branchId, status, date, time }, update: { $set: { status: 'no_show' as const } },
+        } }));
+    if (writes.length) await TableBookingModel.bulkWrite(writes);
+}
 
-    const currentMinutes =
-        now.getHours() * 60 +
-        now.getMinutes();
+async function operatingHours(branchId: string, date: Date, session: ClientSession | null = null) {
+    if (!branchId) throw new AppError('Select a branch for the reservation.', 400);
+    const branch = await BranchModel.findOne({ _id: branchId, isActive: true }).select('operatingHours').session(session).lean();
+    if (!branch) throw new AppError('Branch not found.', 404);
+    return branch.operatingHours.find(hours => hours.dayOfWeek === date.getDay());
+}
 
-    const bookingMinutes =
-        timeToMinutes(timeStr);
-
-    if (bookingMinutes <= currentMinutes) {
-        throw new AppError(
-            'Cannot book a table for a past time',
-            400,
-        );
+async function validateWindow(branchId: string, date: Date, time: string, duration: number, session: ClientSession | null = null) {
+    const hours = await operatingHours(branchId, date, session);
+    const start = timeToMinutes(time);
+    if (!hours || start < timeToMinutes(hours.openTime) || start + duration > timeToMinutes(hours.closeTime)) {
+        throw new AppError('Reservation falls outside branch operating hours.', 400);
     }
-
-    // Require 30 minutes advance booking
-    if (bookingMinutes - currentMinutes < 30) {
-        throw new AppError(
-            'Reservations must be made at least 30 minutes in advance',
-            400,
-        );
+    if (bookingStart(date, time).getTime() < Date.now() + 30 * minute) {
+        throw new AppError('Reservations require 30 minutes advance notice.', 400);
     }
 }
 
-    // Check operating hours
-    const dayOfWeek = bookingDate.getDay();
-    const operatingHour = branch.operatingHours.find((oh) => oh.dayOfWeek === dayOfWeek);
-
-    if (!operatingHour) {
-        throw new AppError('Branch is not operating on this day', 400);
+// Read the eligible tables and their active reservations once per branch/day.
+async function dailyAvailability(branchId: string, date: Date, guests: number, session: ClientSession | null = null,
+    tableId?: string, excludeBooking?: string) {
+    const end = new Date(date);
+    end.setDate(end.getDate() + 1);
+    const tables = await TableModel.find({ branchId, isActive: true, capacity: { $gte: guests }, ...(tableId && { _id: tableId }) })
+        .select('tableNumber capacity type').sort({ capacity: 1, _id: 1 }).session(session).lean();
+    const bookings = await TableBookingModel.find({
+        branchId, date: { $gte: date, $lt: end }, table: { $in: tables.map(t => t._id) },
+        status: { $in: activeStatuses }, ...(excludeBooking && { _id: { $ne: excludeBooking } }),
+    }).select('table time duration').session(session).lean();
+    const occupied = new Map<string, { start: number; end: number }[]>();
+    for (const booking of bookings) {
+        const key = String(booking.table);
+        const intervals = occupied.get(key) ?? [];
+        const start = timeToMinutes(booking.time);
+        intervals.push({ start, end: start + (booking.duration || 60) });
+        occupied.set(key, intervals);
     }
+    return (start: number, duration: number) => tables.filter(table =>
+        !occupied.get(String(table._id))?.some(interval => start < interval.end && start + duration > interval.start));
+}
 
-    const bookingTimeMins = timeToMinutes(timeStr);
-    const openTimeMins = timeToMinutes(operatingHour.openTime);
-    const closeTimeMins = timeToMinutes(operatingHour.closeTime);
+export async function getAvailabilityDetails(branchId: string, date: Date, time: string, guests: number, duration = 60) {
+    await validateWindow(branchId, date, time, duration);
+    const available = await dailyAvailability(branchId, date, guests);
+    const availableTables = available(timeToMinutes(time), duration);
+    return { availableTables, availableSlots: [] as string[], canBook: Boolean(availableTables.length) };
+}
 
-    if (bookingTimeMins < openTimeMins || bookingTimeMins >= closeTimeMins) {
-        throw new AppError(
-            `Booking time must be between ${operatingHour.openTime} and ${operatingHour.closeTime}`,
-            400,
-        );
+export async function getAvailableTimeSlots(branchId: string, date: Date, guests: number, interval = 30, duration = 60) {
+    const hours = await operatingHours(branchId, date);
+    if (!hours) return [];
+    const available = await dailyAvailability(branchId, date, guests);
+    const result: string[] = [];
+    const earliest = Date.now() + 30 * minute;
+    for (let start = timeToMinutes(hours.openTime); start + duration <= timeToMinutes(hours.closeTime); start += interval) {
+        const time = String(Math.floor(start / 60)).padStart(2, '0') + ':' + String(start % 60).padStart(2, '0');
+        if (bookingStart(date, time).getTime() >= earliest && available(start, duration).length) result.push(time);
     }
-};
+    return result;
+}
 
-/**
- * Get available tables with their details for a given date/time
- * @param branchId - Branch ID
- * @param date - Date object
- * @param timeStr - Time in HH:mm format
- * @param guests - Number of guests
- * @param durationMins - Duration in minutes
- * @returns Object with availableTables and availableSlots
- */
-export const getAvailabilityDetails = async (
-    branchId: string,
-    date: Date,
-    timeStr: string,
-    guests: number,
-    durationMins: number = 60,
-) => {
-    // Validate branch exists and date/time are valid
-    await validateBookingDateTime(branchId, date, timeStr);
+async function allocate(session: ClientSession, branchId: string, date: Date, time: string, guests: number, duration: number,
+    tableId?: string, excludeBooking?: string) {
+    await validateWindow(branchId, date, time, duration, session);
+    const available = await dailyAvailability(branchId, date, guests, session, tableId, excludeBooking);
+    const table = available(timeToMinutes(time), duration)[0];
+    if (!table) throw new AppError('No eligible table is available for this reservation.', 409);
+    // A concurrent allocation writes the same table. MongoDB retries the losing transaction with a fresh snapshot.
+    const lock = await TableModel.updateOne({ _id: table._id, branchId, isActive: true, capacity: { $gte: guests } },
+        { $inc: { __v: 1 } }, { session });
+    if (!lock.matchedCount) throw new AppError('Table availability changed.', 409);
+    return table;
+}
 
-    // Get available tables for the specific time
-    const availableTables = await findAvailableTables(branchId, date, timeStr, guests, durationMins);
-
-    // Get all available time slots for the date
-    // const availableSlots = await getAvailableTimeSlots(branchId, date, guests, 30, durationMins);
-    const availableSlots : any  = [];
-
-    return {
-        availableTables: availableTables.map((table) => ({
-            _id: table._id,
-            tableNumber: table.tableNumber,
-            capacity: table.capacity,
-            type: table.type,
-        })),
-        availableSlots,
-        canBook: availableTables.length > 0,
-    };
-};
-
-/**
- * Create a booking with validation
- */
-export const createBookingWithValidation = async (bookingData: {
-    branchId: string;
-    name: string;
-    email: string;
-    phone: string;
-    date: Date;
-    time: string;
-    guests: number;
-    tableType?: string;
-    tableId?: string;
-    duration?: number;
-    specialRequest?: string;
-    userId?: string;
-}) => {
-    const branchId = bookingData.branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID;
-    const durationMins = bookingData.duration || 60;
-
-    if (!isValidObjectId(branchId)) {
-        throw new AppError(`Invalid Branch ID format for booking: ${branchId}`, 400);
-    }
-
-    // Validate date and time
-    await validateBookingDateTime(branchId as string, bookingData.date, bookingData.time);
-
-    let assignedTableId = bookingData.tableId;
-
-    // If no table specified, find an available one
-    if (!assignedTableId) {
-        const availableTables = await findAvailableTables(
-            branchId as string,
-            bookingData.date,
-            bookingData.time,
-            bookingData.guests,
-            durationMins,
-        );
-
-        if (availableTables.length === 0) {
-            throw new AppError(
-                'No tables available for the selected date, time, and number of guests',
-                400,
-            );
-        }
-
-        // Pick the smallest available table that fits the guests
-        assignedTableId = availableTables[0]._id.toString();
-    } else {
-        if (!isValidObjectId(assignedTableId)) {
-             throw new AppError(`Invalid Table ID format: ${assignedTableId}`, 400);
-        }
-
-        // Verify the specified table is available
-        const isAvailable = await isTableAvailable(
-            assignedTableId!,
-            bookingData.date,
-            bookingData.time,
-            durationMins,
-        );
-
-        if (!isAvailable) {
-            throw new AppError('The specified table is not available for the selected time', 400);
-        }
-    }
-
-    // Create the booking
-    const booking = await TableBookingModel.create({
-        branchId: branchId,
-        user: bookingData.userId,
-        table: assignedTableId,
-        name: bookingData.name,
-        email: bookingData.email,
-        phone: bookingData.phone,
-        date: bookingData.date,
-        time: bookingData.time,
-        guests: bookingData.guests,
-        tableType: bookingData.tableType || 'friends',
-        duration: durationMins,
-        specialRequest: bookingData.specialRequest,
-        status: 'pending',
+export async function createBookingWithValidation(data: CreateBookingInput, branchId: string, userId?: string) {
+    const date = reservationDate(data.date);
+    const duration = data.duration ?? 60;
+    return runTransactionWithRetry(async session => {
+        const table = await allocate(session, branchId, date, data.time, data.guests, duration, data.tableId);
+        const [booking] = await TableBookingModel.create([{ branchId, user: userId, table: table._id, name: data.name,
+            email: data.email, phone: data.phone, date, time: data.time, guests: data.guests, duration,
+            specialRequest: data.specialRequest, tableType: data.tableType || table.type, status: 'pending' }], { session });
+        return booking;
     });
+}
 
-    return booking;
-};
-
-
-
-
-
-
+type BookingEdit = Partial<Pick<CreateBookingInput, 'date' | 'time' | 'guests' | 'duration' | 'tableId' | 'specialRequest'>>;
+export async function updateReservation(filter: FilterQuery<ITableBooking>, edit: BookingEdit, admin: boolean) {
+    return runTransactionWithRetry(async session => {
+        const booking = await TableBookingModel.findOne(filter).session(session);
+        if (!booking) throw new AppError('Booking not found.', 404);
+        if (!admin && ['confirmed', 'completed'].includes(booking.status)) throw new AppError('Cannot edit this booking.', 400);
+        const set: Partial<ITableBooking> = {};
+        if (edit.specialRequest !== undefined) set.specialRequest = edit.specialRequest;
+        if ([edit.date, edit.time, edit.guests, edit.duration, edit.tableId].some(value => value !== undefined)) {
+            const date = edit.date ? reservationDate(edit.date) : new Date(booking.date);
+            date.setHours(0, 0, 0, 0);
+            const time = edit.time ?? booking.time, duration = edit.duration ?? booking.duration, guests = edit.guests ?? booking.guests;
+            const table = await allocate(session, String(booking.branchId), date, time, guests, duration,
+                edit.tableId ?? booking.table?.toString(), String(booking._id));
+            Object.assign(set, { date, time, duration, guests, table: table._id, tableType: table.type });
+        }
+        const updated = await TableBookingModel.findOneAndUpdate({ ...filter, status: booking.status }, { $set: set },
+            { session, new: true, runValidators: true });
+        if (!updated) throw new AppError('Reservation changed.', 409);
+        return updated;
+    });
+}

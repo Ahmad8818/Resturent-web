@@ -17,6 +17,7 @@ export interface ICoupon extends Document {
     endDate: Date;
     isActive: boolean;
     description?: string;
+    restaurantId?: Types.ObjectId;
     branchId?: Types.ObjectId; // null = applies to all branches
     createdBy: Types.ObjectId; // Admin who created
     createdAt: Date;
@@ -93,6 +94,7 @@ const couponSchema = new Schema<ICoupon>(
             index: true,
         },
         description: String,
+        restaurantId: { type: Schema.Types.ObjectId, ref: 'Restaurant', required: true },
         branchId: {
             type: Schema.Types.ObjectId,
             ref: 'Branch',

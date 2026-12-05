@@ -15,11 +15,6 @@ router.use(attachBranch);
  * ═══════════════════════════════════════════════════════════════════
  */
 
-/**
- * GET /api/delivery/:deliveryId
- * Get delivery tracking details (real-time)
- */
-router.get('/:deliveryId', protect, deliveryController.getDeliveryTracking);
 
 /**
  * GET /api/delivery/history
@@ -134,5 +129,11 @@ router.get(
     restrictTo('admin', 'manager'),
     deliveryController.getDeliveryStats
 );
+
+/**
+ * GET /api/delivery/:deliveryId
+ * Get delivery tracking details (real-time)
+ */
+router.get('/:deliveryId', protect, deliveryController.getDeliveryTracking);
 
 export default router;

@@ -1,56 +1,25 @@
-import { Request, Response } from 'express';
+import { Types } from 'mongoose';
 import asyncHandler from '../utils/asyncHandler';
 import { ChefService } from '../services/kitchenService';
 import { ApiResponse } from '../utils/ApiResponse';
 import AppError from '../utils/AppError';
+import { requireRequestScope } from '../utils/authorizationScope';
 
-export const assignChef = asyncHandler(async (req: Request, res: Response) => {
-    const { orderId } = req.params;
-    const { chefId } = req.body;
-    const managerId = req.user?._id.toString();
-
-    if (!managerId) throw new AppError('Manager not authenticated', 401);
-
-    const order = await ChefService.assignChef(orderId as string, managerId, chefId);
-    res.status(200).json(new ApiResponse('Chef assigned successfully', order));
+function id(value: unknown) {
+    if (typeof value !== 'string' || !Types.ObjectId.isValid(value)) throw new AppError('Invalid identifier.',400);
+    return value;
+}
+export const assignChef = asyncHandler(async (req,res) => {
+    const selected = req.body?.chefId;
+    const order = await ChefService.assignChef(id(req.params.orderId),requireRequestScope(req),selected == null ? undefined : id(selected));
+    res.json(new ApiResponse('Chef assigned successfully',order));
 });
 
-export const acceptOrder = asyncHandler(async (req: Request, res: Response) => {
-    const { orderId } = req.params;
-    const chefId = req.user?._id.toString();
-
-    if (!chefId) throw new AppError('Chef not authenticated', 401);
-
-    const order = await ChefService.acceptOrder(orderId as string, chefId);
-    res.status(200).json(new ApiResponse('Order accepted successfully', order));
+const transition = (action:Parameters<typeof ChefService.act>[2], message:string) => asyncHandler(async(req,res) => {
+    const order = await ChefService.act(id(req.params.orderId),requireRequestScope(req),action);
+    res.json(new ApiResponse(message,order));
 });
-
-export const startPreparing = asyncHandler(async (req: Request, res: Response) => {
-    const { orderId } = req.params;
-    const chefId = req.user?._id.toString();
-
-    if (!chefId) throw new AppError('Chef not authenticated', 401);
-
-    const order = await ChefService.startPreparing(orderId as string, chefId);
-    res.status(200).json(new ApiResponse('Preparation started', order));
-});
-
-export const markReady = asyncHandler(async (req: Request, res: Response) => {
-    const { orderId } = req.params;
-    const chefId = req.user?._id.toString();
-
-    if (!chefId) throw new AppError('Chef not authenticated', 401);
-
-    const order = await ChefService.markReady(orderId as string, chefId);
-    res.status(200).json(new ApiResponse('Order marked as ready', order));
-});
-
-export const rejectOrder = asyncHandler(async (req: Request, res: Response) => {
-    const { orderId } = req.params;
-    const chefId = req.user?._id.toString();
-
-    if (!chefId) throw new AppError('Chef not authenticated', 401);
-
-    const order = await ChefService.rejectOrder(orderId as string, chefId);
-    res.status(200).json(new ApiResponse('Order rejected by chef', order));
-});
+export const acceptOrder = transition('accept','Order accepted successfully');
+export const startPreparing = transition('prepare','Preparation started');
+export const markReady = transition('ready','Order marked as ready');
+export const rejectOrder = transition('reject','Order rejected by chef');

@@ -1,6 +1,9 @@
 import { Types, FilterQuery, ClientSession } from 'mongoose';
 import StaffProfileModel, { IStaffProfile } from './staff.model';
 import UserModel from '../../models/User';
+import RestaurantModel from '../../models/Restaurant';
+import { workforceRoles } from '../../repositories/user.repository';
+import AppError from '../../utils/AppError';
 
 export interface PaginationOptions {
   page?: number;
@@ -37,14 +40,24 @@ export class StaffRepository {
     return filter;
   }
 
-  private getPopulateStrategy() {
+  private async getPopulateStrategy(restaurantId: string | Types.ObjectId, session?: ClientSession) {
+    const restaurant = await RestaurantModel.findById(restaurantId).select('owner').session(session ?? null).lean();
+    const actorMatch = (profile: IStaffProfile) => ({
+      $or: [
+        { restaurantId: profile.restaurantId, branchId: profile.branchId },
+        ...(restaurant?.owner ? [{ _id: restaurant.owner }] : []),
+      ],
+    });
     return [
       {
         path: 'userId',
+        match: (profile: IStaffProfile) => ({
+          restaurantId: { $in: [profile.restaurantId, null] }, branchId: profile.branchId, role: { $in: workforceRoles },
+        }),
         select: 'name email phone avatar status role branchId restaurantId managerScope',
       },
-      { path: 'createdBy', select: 'name email' },
-      { path: 'updatedBy', select: 'name email' },
+      { path: 'createdBy', select: 'name email', match: actorMatch },
+      { path: 'updatedBy', select: 'name email', match: actorMatch },
     ];
   }
 
@@ -107,9 +120,12 @@ export class StaffRepository {
       {
         $lookup: {
           from: this.userCollectionName(),
-          let: { uid: '$userId' },
+          let: { uid: '$userId', tenant: '$restaurantId', branch: '$branchId' },
           pipeline: [
-            { $match: { $expr: { $eq: ['$_id', '$$uid'] } } },
+            { $match: { role: { $in: workforceRoles }, $expr: { $and: [
+              { $eq: ['$_id', '$$uid'] }, { $eq: ['$branchId', '$$branch'] },
+              { $eq: [{ $ifNull: ['$restaurantId', '$$tenant'] }, '$$tenant'] },
+            ] } } },
             {
               $project: {
                 name: 1,
@@ -136,13 +152,16 @@ export class StaffRepository {
       {
         $lookup: {
           from: 'shiftassignments',
-          let: { staffId: '$_id' },
+          let: { staffId: '$_id', tenant: '$restaurantId', branch: '$branchId', user: '$userId._id' },
           pipeline: [
             {
               $match: {
                 $expr: {
                   $and: [
                     { $eq: ['$staffProfileId', '$$staffId'] },
+                    { $eq: ['$restaurantId', '$$tenant'] },
+                    { $eq: ['$branchId', '$$branch'] },
+                    { $eq: ['$userId', '$$user'] },
                     { $eq: ['$isActive', true] },
                     { $lte: ['$effectiveFrom', now] },
                     {
@@ -160,13 +179,16 @@ export class StaffRepository {
                 from: 'shifts',
                 localField: 'shiftId',
                 foreignField: '_id',
+                pipeline: [{ $match: { $expr: { $and: [
+                  { $eq: ['$restaurantId', '$$tenant'] }, { $eq: ['$branchId', '$$branch'] },
+                ] } } }],
                 as: 'shift',
               },
             },
             {
               $unwind: {
                 path: '$shift',
-                preserveNullAndEmptyArrays: true,
+                preserveNullAndEmptyArrays: false,
               },
             },
             {
@@ -227,6 +249,10 @@ export class StaffRepository {
     createdBy: string | Types.ObjectId,
     session?: ClientSession,
   ): Promise<IStaffProfile> {
+    const account = await UserModel.exists({
+      _id: data.userId, restaurantId: data.restaurantId, branchId: data.branchId, role: { $in: workforceRoles },
+    }).session(session ?? null);
+    if (!account) throw new AppError('Staff account not found in this branch.', 404);
     const [staff] = await StaffProfileModel.create(
       [
         {
@@ -263,9 +289,10 @@ export class StaffRepository {
       _id: new Types.ObjectId(staffId),
     });
 
-    const query = StaffProfileModel.findOne(filter).populate(this.getPopulateStrategy());
+    const query = StaffProfileModel.findOne(filter).populate(await this.getPopulateStrategy(restaurantId, session));
     if (session) query.session(session);
-    return query;
+    const profile = await query;
+    return profile?.userId ? profile : null;
   }
 
   async findAll(
@@ -337,6 +364,7 @@ export class StaffRepository {
     branchId: string | Types.ObjectId,
     updateData: Partial<IStaffProfile>,
     updatedBy: string | Types.ObjectId,
+    session?: ClientSession,
   ): Promise<IStaffProfile | null> {
     const filter = this.buildBaseFilter(restaurantId, branchId, {
       _id: new Types.ObjectId(staffId),
@@ -349,8 +377,8 @@ export class StaffRepository {
         updatedBy: new Types.ObjectId(updatedBy),
         updatedAt: new Date(),
       },
-      { new: true, runValidators: true },
-    ).populate(this.getPopulateStrategy());
+      { new: true, runValidators: true, session },
+    ).populate(await this.getPopulateStrategy(restaurantId, session));
   }
 
   async delete(

@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { randomUUID } from 'node:crypto';
 import { Types } from 'mongoose';
 
 /**
@@ -10,7 +11,9 @@ export interface TokenPayload {
     role: 'user' | 'admin' | 'manager' | 'kitchen' | 'chef' | 'delivery' | 'waiter' | 'cleaner' | 'security' | 'other' | 'cashier';
     restaurantId?: string;
     branchId?: string;
-    [key: string]: any;
+    exp?: number;
+    sessionVersion?: number;
+    [key: string]: unknown;
 }
 
 /**
@@ -22,6 +25,7 @@ export const generateAccessToken = (
     role: string = 'user',
     restaurantId?: string | Types.ObjectId,
     branchId?: string | Types.ObjectId,
+    sessionVersion = 0,
 ): string => {
     const secret = process.env.JWT_SECRET;
     const expiresIn = process.env.JWT_ACCESS_EXPIRES_IN || '15m';
@@ -29,7 +33,7 @@ export const generateAccessToken = (
     if (!secret) throw new Error('JWT_SECRET is not defined in environment variables');
 
     const payload: TokenPayload = {
-        id: userId.toString(),
+        id: userId.toString(), sessionVersion,
         role: role as TokenPayload['role'],
         ...(restaurantId && { restaurantId: restaurantId.toString() }),
         ...(branchId && { branchId: branchId.toString() }),
@@ -49,7 +53,7 @@ export const generateRefreshToken = (userId: string | Types.ObjectId): string =>
 
     if (!secret) throw new Error('JWT_REFRESH_SECRET is not defined in environment variables');
 
-    return jwt.sign({ id: userId.toString() }, secret, { expiresIn } as jwt.SignOptions);
+    return jwt.sign({ id: userId.toString() }, secret, { expiresIn, jwtid: randomUUID() } as jwt.SignOptions);
 };
 
 /**

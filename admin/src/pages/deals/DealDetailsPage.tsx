@@ -156,7 +156,7 @@ const DealDetailsPage: React.FC = () => {
               </div>
               <div className="bg-white/5 rounded-xl p-4">
                 <p className="text-slate-500 text-xs font-semibold uppercase mb-1">Cost Price</p>
-                <p className="text-white font-bold text-sm">{deal.costPrice.toLocaleString()} PKR</p>
+                <p className="text-white font-bold text-sm">{deal.costPrice?.toLocaleString() ?? 'Unavailable'} PKR</p>
               </div>
               {deal.couponCode && (
                 <div className="bg-white/5 rounded-xl p-4">
@@ -238,8 +238,8 @@ const DealDetailsPage: React.FC = () => {
               {[
                 { label: 'Total Orders', value: deal.totalOrders?.toLocaleString() ?? '0', icon: ShoppingBag, color: 'text-indigo-400' },
                 { label: 'Total Revenue', value: `${deal.totalRevenue?.toLocaleString() ?? '0'} PKR`, icon: TrendingUp, color: 'text-emerald-400' },
-                { label: 'Total Cost', value: `${deal.totalCost?.toLocaleString() ?? '0'} PKR`, icon: BarChart2, color: 'text-amber-400' },
-                { label: 'Total Profit', value: `${deal.totalProfit?.toLocaleString() ?? '0'} PKR`, icon: TrendingUp, color: 'text-purple-400' },
+                { label: 'Total Cost', value: `${deal.totalCost?.toLocaleString() ?? 'Unavailable'} PKR`, icon: BarChart2, color: 'text-amber-400' },
+                { label: 'Total Profit', value: `${deal.totalProfit?.toLocaleString() ?? 'Unavailable'} PKR`, icon: TrendingUp, color: 'text-purple-400' },
               ].map(stat => (
                 <div key={stat.label} className="bg-white/5 rounded-xl p-4">
                   <stat.icon className={`w-5 h-5 ${stat.color} mb-2`} />
@@ -254,10 +254,9 @@ const DealDetailsPage: React.FC = () => {
         {/* Right Column - 1/3 width */}
         <div className="space-y-6">
           {/* Profit Card */}
-          <DealProfitCard
-            sellingPrice={deal.sellingPrice}
-            costPrice={deal.costPrice}
-          />
+          {deal.costPrice !== undefined && (
+            <DealProfitCard sellingPrice={deal.sellingPrice} costPrice={deal.costPrice} />
+          )}
 
           {/* Validity & Schedule */}
           <div className="bg-white/5 border border-white/10 rounded-2xl p-6 space-y-4">

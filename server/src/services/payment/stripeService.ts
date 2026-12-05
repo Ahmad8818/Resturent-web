@@ -10,92 +10,79 @@ export class StripeService implements IPaymentService {
     async handlePayment(
         order: IOrder
     ): Promise<PaymentHandlerResponse> {
-        try {
-            // DEBUG: Log order items before creating Stripe session
-            console.log('[StripeService] Order Items:', order.items);
-            console.log('[StripeService] Order Totals:', {
-                subTotal: order.subTotal,
-                tax: order.tax,
-                deliveryFee: order.deliveryFee,
-                totalAmount: order.totalAmount
-            });
-
-            const lineItems = order.items.map((item) => {
-                const lineItem = {
-                    price_data: {
-                        currency: 'pkr',
-                        product_data: {
-                            name: item.name,
-                            images: item.image ? [item.image] : [],
-                            metadata: {
-                                orderItemId: item.menuItem.toString(),
-                            }
-                        },
-                        unit_amount: Math.round(item.price * 100),
+        const pricing = order.customerPricing ?? order;
+        const currency = pricing.currency?.toLowerCase() ?? 'pkr';
+        const lineItems = order.items.map((item, i) => {
+            const lineItem = {
+                price_data: {
+                    currency,
+                    product_data: {
+                        name: item.name,
+                        images: item.image ? [item.image] : [],
+                        metadata: {
+                            orderItemId: item.menuItem.toString(),
+                        }
                     },
-                    quantity: item.quantity,
-                };
-                console.log(`[StripeService] Line Item: ${item.name} x${item.quantity} @ ₨${item.price}`);
-                return lineItem;
-            });
-
-            // Tax & Delivery
-            if (order.tax > 0) {
-                lineItems.push({
-                    price_data: { 
-                        currency: 'pkr', 
-                        product_data: { 
-                            name: 'Tax',
-                            images: [],
-                            metadata: { orderItemId: 'tax' }
-                        }, 
-                        unit_amount: Math.round(order.tax * 100) 
-                    },
-                    quantity: 1,
-                });
-                console.log(`[StripeService] Line Item: Tax @ ₨${order.tax}`);
-            }
-
-            if (order.deliveryFee > 0) {
-                lineItems.push({
-                    price_data: { 
-                        currency: 'pkr', 
-                        product_data: { 
-                            name: 'Delivery Fee',
-                            images: [],
-                            metadata: { orderItemId: 'delivery' }
-                        }, 
-                        unit_amount: Math.round(order.deliveryFee * 100) 
-                    },
-                    quantity: 1,
-                });
-                console.log(`[StripeService] Line Item: Delivery Fee @ ₨${order.deliveryFee}`);
-            }
-
-            console.log('[StripeService] Total Line Items for Stripe:', lineItems.length);
-            console.log('[StripeService] Final Order Total:', order.totalAmount);
-
-            const stripeSession = await stripe.checkout.sessions.create({
-                payment_method_types: ['card'],
-                line_items: lineItems,
-                mode: 'payment',
-                success_url: `${process.env.FRONTEND_URL}/order-success?orderCode=${order.orderCode}`,
-                cancel_url: `${process.env.FRONTEND_URL}/checkout`,
-                metadata: {
-                    orderId: order._id.toString(),
-                    orderCode: order.orderCode,
+                    unit_amount: Math.round((order.customerPricing ? order.customerPricing.unitPrices[i] : item.price) * 100),
                 },
-            });
-
-            // Return response (Webhook will handle DB updates)
-            return {
-                success: true,
-                order,
-                checkoutUrl: stripeSession.url as string,
+                quantity: item.quantity,
             };
-        } catch (error: any) {
-            console.error('[StripeService] Error creating session:', error.message);
-            throw error;
+            return lineItem;
+        });
+
+        // Tax & Delivery
+        if (pricing.tax > 0) {
+            lineItems.push({
+                price_data: {
+                    currency,
+                    product_data: {
+                        name: 'Tax',
+                        images: [],
+                        metadata: { orderItemId: 'tax' }
+                    },
+                    unit_amount: Math.round(pricing.tax * 100)
+                },
+                quantity: 1,
+            });
         }
+
+        if (pricing.deliveryFee > 0) {
+            lineItems.push({
+                price_data: {
+                    currency,
+                    product_data: {
+                        name: 'Delivery Fee',
+                        images: [],
+                        metadata: { orderItemId: 'delivery' }
+                    },
+                    unit_amount: Math.round(pricing.deliveryFee * 100)
+                },
+                quantity: 1,
+            });
+        }
+
+
+        const stripeSession = await stripe.checkout.sessions.create({
+            payment_method_types: ['card'],
+            line_items: lineItems,
+            mode: 'payment',
+            expires_at: Math.floor(order.expiresAt!.getTime() / 1000),
+            success_url: `${process.env.FRONTEND_URL}/order-success?orderCode=${encodeURIComponent(order.orderCode)}`,
+            cancel_url: `${process.env.FRONTEND_URL}/checkout`,
+            metadata: {
+                orderId: order._id.toString(),
+                restaurantId: String(order.restaurantId), branchId: String(order.branchId),
+                orderCode: order.orderCode,
+            },
+        }, { idempotencyKey: 'checkout:' + order._id });
+        if (!stripeSession.url) throw new Error('Checkout URL unavailable.');
+
+        // Return response (Webhook will handle DB updates)
+        return {
+            success: true,
+            order,
+            providerSessionId: stripeSession.id,
+            checkoutUrl: stripeSession.url,
+        };
     }
 }

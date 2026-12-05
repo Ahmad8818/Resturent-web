@@ -236,7 +236,7 @@ import { AttendanceView } from './pages/AttendanceView';
 import { LeaveManagementView } from './pages/LeaveManagementView';
 import { PayrollView } from './pages/PayrollView';
 import { ManagerPortal } from './pages/ManagerPortal';
-import { GenericConstructionView } from './pages/PlaceholderViews';
+import CheckoutSettings from './pages/CheckoutSettings';
 import { InventoryView } from './pages/InventoryView';
 import { RecipesView } from './pages/RecipesView';
 import { StockLogsView } from './pages/StockLogsView';
@@ -251,13 +251,12 @@ import CreateDealPage from './pages/deals/CreateDealPage';
 import EditDealPage from './pages/deals/EditDealPage';
 import DealDetailsPage from './pages/deals/DealDetailsPage';
 import DealAnalyticsPage from './pages/deals/DealAnalyticsPage';
-import SignupPage from './pages/SignupPage';
+import { staffHome } from './routes/staffAccess';
 import AccountPage from './pages/AccountPage';
 import VerifyEmailPage from './pages/VerifyEmailPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import UnauthorizedPage from './pages/UnauthorizedPage';
-import { Settings } from 'lucide-react';
 import LoginPage from './pages/LoginPage';
 import { Toaster } from 'react-hot-toast';
 import { TablesView } from './pages/TablesView';
@@ -268,20 +267,7 @@ const RoleBasedRedirect = () => {
   const { user, isAuthenticated } = useAuth();
   if (!isAuthenticated || !user) return <Navigate to="/login" replace />;
 
-  switch (user.role) {
-    case 'manager':
-      return <Navigate to="/admin/manager-portal" replace />;
-    case 'admin':
-      return <Navigate to="/admin/dashboard" replace />;
-    case 'kitchen':
-      return <Navigate to="/admin/kitchen" replace />;
-    case 'waiter':
-      return <Navigate to="/admin/waiter" replace />;
-    case 'delivery':
-      return <Navigate to="/admin/delivery" replace />;
-    default:
-      return <Navigate to="/login" replace />;
-  }
+  return <Navigate to={staffHome(user.role) ?? '/unauthorized'} replace />;
 };
 
 // Dashboard Layout Component
@@ -348,7 +334,7 @@ export default function App() {
             <Routes>
               {/* Public Auth Routes */}
               <Route path="/login" element={<LoginPage />} />
-              <Route path="/signup" element={<SignupPage />} />
+              <Route path="/signup" element={<Navigate to="/unauthorized" replace />} />
               <Route path="/verify-email" element={<VerifyEmailPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -397,7 +383,7 @@ export default function App() {
                 <Route path="reviews" element={<ProtectedRoute allowedRoles={['admin']}><ReviewsView /></ProtectedRoute>} />
                 <Route path="chefs" element={<ProtectedRoute allowedRoles={['admin']}><ChefsView /></ProtectedRoute>} />
                 <Route path="analytics" element={<ProtectedRoute allowedRoles={['admin']}><AnalyticsView /></ProtectedRoute>} />
-                <Route path="settings" element={<ProtectedRoute allowedRoles={['admin']}><GenericConstructionView title="Settings" icon={Settings} description="Configure restaurant hours, payment gateways, tax rates, and administrative roles." /></ProtectedRoute>} />
+                <Route path="settings" element={<ProtectedRoute allowedRoles={['admin']}><CheckoutSettings /></ProtectedRoute>} />
 
                 {/* Shared with Staff */}
                 <Route path="orders" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'kitchen', 'waiter']}><OrdersView /></ProtectedRoute>} />

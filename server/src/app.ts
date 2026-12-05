@@ -5,6 +5,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
+import mongoose from 'mongoose';
 
 import { globalLimiter } from './middleware/rateLimiter';
 import errorHandler from './middleware/errorHandler';
@@ -46,6 +47,7 @@ export const createApp = () => {
   const apiRouter = express.Router();
 
   app.disable('etag');
+  if (process.env.BIND_HOST === '127.0.0.1') app.set('trust proxy', 'loopback');
 
   const allowedOrigins = [
     process.env.FRONTEND_URL || 'http://localhost:5173',
@@ -57,7 +59,7 @@ export const createApp = () => {
       origin: allowedOrigins,
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'x-branch-id', 'x-restaurant-id'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'x-branch-id', 'x-restaurant-id', 'x-guest-token', 'idempotency-key'],
       exposedHeaders: ['Authorization'],
     }),
   );
@@ -71,7 +73,7 @@ export const createApp = () => {
     next();
   });
 
-  app.use('/api/orders/stripe-webhook', express.raw({ type: 'application/json' }));
+  app.use(['/api/orders/stripe-webhook', '/api/v1/orders/stripe-webhook'], express.raw({ type: 'application/json' }));
 
   app.use(
     helmet({
@@ -79,6 +81,24 @@ export const createApp = () => {
       crossOriginEmbedderPolicy: false,
     }),
   );
+
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.status(200).json({ status: 'success', uptime: process.uptime() });
+  });
+
+  app.get('/api/ready', async (_req: Request, res: Response) => {
+    const connection = mongoose.connection;
+    if (connection.readyState === 1 && connection.db) {
+      try {
+        await connection.db.command({ ping: 1 }, { timeoutMS: 1500 });
+        res.status(200).json({ status: 'ready' });
+        return;
+      } catch {
+        // A failed database probe takes the API out of rotation.
+      }
+    }
+    res.status(503).json({ status: 'unavailable' });
+  });
 
   app.use(globalLimiter);
   app.use(express.json({ limit: '10mb' }));
@@ -96,10 +116,6 @@ export const createApp = () => {
       message: '🍽️ Restaurant API is running',
       version: '1.0.0',
     });
-  });
-
-  app.get('/api/health', (_req: Request, res: Response) => {
-    res.status(200).json({ status: 'success', uptime: process.uptime() });
   });
 
   const v1Router = express.Router();

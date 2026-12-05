@@ -1,6 +1,8 @@
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import React, { useState } from 'react';
 import { CreditCard, Loader2 } from 'lucide-react';
 import { orderService, OrderPayload } from '@/services/order.service';
+import { useAuth } from '@/hooks/useAuth';
 import toast from 'react-hot-toast';
 
 interface StripeCheckoutButtonProps {
@@ -18,6 +20,7 @@ const StripeCheckoutButton: React.FC<StripeCheckoutButtonProps> = ({
     disabled = false,
     className = "" 
 }) => {
+    const { user } = useAuth();
     const [isLoading, setIsLoading] = useState(false);
 
     const handleCheckout = async () => {
@@ -31,7 +34,7 @@ const StripeCheckoutButton: React.FC<StripeCheckoutButtonProps> = ({
             const response = await orderService.placeOrder({
                 ...orderData,
                 paymentMethod: 'STRIPE'
-            });
+            }, user?._id ?? 'guest');
 
             if (response.success && response.data.checkoutUrl) {
                 toast.success('Redirecting to secure payment...', { id: toastId });
@@ -41,9 +44,9 @@ const StripeCheckoutButton: React.FC<StripeCheckoutButtonProps> = ({
             } else {
                 throw new Error(response.message || 'Failed to initialize checkout session');
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error('[StripeCheckout] Error:', error);
-            const message = error.response?.data?.message || error.message || 'Something went wrong';
+            const message = apiErrorMessage(error, 'Something went wrong');
             toast.error(message, { id: toastId });
         } finally {
             setIsLoading(false);

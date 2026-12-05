@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import OrderModel from '../order/order.model';
+import OrderModel, { IOrder } from '../order/order.model';
 import MenuItemModel from '../product/product.model';
 
 export interface AnalyticsFilterOptions {
@@ -16,37 +16,42 @@ export interface TopProductData {
     averagePrice: number;
 }
 
+type ReportBranch = { restaurantId: string; branchId: string };
+type CostedOrder = Pick<IOrder, 'items' | 'costBreakdown' | 'totalCost'>;
+
+function paidOrders(scope: ReportBranch, filters?: AnalyticsFilterOptions) {
+    return {
+        restaurantId: new Types.ObjectId(scope.restaurantId),
+        branchId: new Types.ObjectId(scope.branchId),
+        orderStatus: { $in: ['COMPLETED', 'DELIVERED'] },
+        paymentStatus: 'paid',
+        ...(filters?.orderType && { orderType: filters.orderType }),
+        ...(filters?.fromDate || filters?.toDate ? { createdAt: {
+            ...(filters.fromDate && { $gte: filters.fromDate }), ...(filters.toDate && { $lte: filters.toDate }),
+        } } : {}),
+    };
+}
+
+async function reportCosts(orders: CostedOrder[], scope: ReportBranch) {
+    const ids = new Set(orders.flatMap(order => order.costBreakdown?.length ? [] :
+        order.items.flatMap(item => item.menuItem && !item.isDeal ? [String(item.menuItem)] : [])));
+    const products = ids.size ? await MenuItemModel.find({ ...scope, _id: { $in: [...ids] } }).select('costPrice').lean() : [];
+    const prices = new Map(products.map(product => [String(product._id), product.costPrice]));
+    return (order: CostedOrder) => {
+        if (order.costBreakdown?.length) return order.costBreakdown.reduce((sum, line) => sum + line.costPrice * line.quantityUsed, 0);
+        return order.items.reduce((sum, item) => sum + item.quantity *
+            (item.isDeal ? item.dealUnitCost ?? 0 : prices.get(String(item.menuItem)) ?? 0), 0);
+    };
+}
+
 export class AnalyticsService {
     
     /**
      * ENHANCED (May 22, 2026): Advanced filtering by orderType, date range
      * Supports multi-dimensional analytics for restaurant operations
      */
-    static async getOverviewStats(branchId: string, filters?: AnalyticsFilterOptions) {
-        // Build query with filters
-        const query: any = {
-            branchId: new Types.ObjectId(branchId),
-            orderStatus: { $in: ['COMPLETED', 'DELIVERED'] },
-            paymentStatus: 'paid' // ✅ CRITICAL: Only count paid orders!
-        };
-
-        // Add orderType filter if specified
-        if (filters?.orderType) {
-            query.orderType = filters.orderType;
-        }
-
-        // Add date range filter if specified
-        if (filters?.fromDate || filters?.toDate) {
-            query.createdAt = {};
-            if (filters.fromDate) {
-                query.createdAt.$gte = filters.fromDate;
-            }
-            if (filters.toDate) {
-                query.createdAt.$lte = filters.toDate;
-            }
-        }
-
-        const orders = await OrderModel.find(query).lean();
+    static async getOverviewStats(scope: ReportBranch, filters?: AnalyticsFilterOptions) {
+        const orders = await OrderModel.find(paidOrders(scope, filters)).select('+items.dealUnitCost').lean();
 
         if (!orders.length) {
             return {
@@ -59,36 +64,9 @@ export class AnalyticsService {
             };
         }
 
-        // Get all menu item IDs from orders
-        const menuItemIds = new Set<string>();
-        orders.forEach(order => {
-            order.items.forEach(item => {
-                menuItemIds.add(item.menuItem.toString());
-            });
-        });
-
-        // Fetch all menu items with their cost prices (batch query = efficient)
-        const menuItems = await MenuItemModel.find({
-            _id: { $in: Array.from(menuItemIds) }
-        }).select('_id costPrice').lean();
-
-        // Create a map for O(1) cost lookups
-        const costMap = new Map(menuItems.map(m => [m._id.toString(), m.costPrice || 0]));
-
-        // Calculate totals
-        let totalRevenue = 0;
-        let totalCost = 0;
-
-        orders.forEach(order => {
-            totalRevenue += order.totalAmount;
-            
-            let orderCost = 0;
-            order.items.forEach(item => {
-                const costPrice = costMap.get(item.menuItem.toString()) || 0;
-                orderCost += item.quantity * costPrice;
-            });
-            totalCost += orderCost;
-        });
+        const cost = await reportCosts(orders, scope);
+        const totalRevenue = orders.reduce((sum, order) => sum + order.totalAmount, 0);
+        const totalCost = orders.reduce((sum, order) => sum + cost(order), 0);
 
         const totalProfit = totalRevenue - totalCost;
         const profitMargin = totalRevenue > 0 ? (totalProfit / totalRevenue) * 100 : 0;
@@ -107,52 +85,15 @@ export class AnalyticsService {
      * ENHANCED (May 22, 2026): Advanced filtering with orderType and date range
      * Groups chart data by day and supports filtering
      */
-    static async getChartData(branchId: string, filters?: AnalyticsFilterOptions) {
-        // Determine date range
-        let startDate = new Date();
-        startDate.setDate(startDate.getDate() - 6);
+    static async getChartData(scope: ReportBranch, filters?: AnalyticsFilterOptions) {
+        const endDate = filters?.toDate ?? new Date();
+        const startDate = new Date(filters?.fromDate ?? endDate);
+        if (!filters?.fromDate) startDate.setDate(startDate.getDate() - 6);
         startDate.setHours(0, 0, 0, 0);
 
-        // Override if custom date range provided
-        if (filters?.fromDate) {
-            startDate = new Date(filters.fromDate);
-            startDate.setHours(0, 0, 0, 0);
-        }
-
-        const endDate = filters?.toDate || new Date();
-
-        // Build query with filters
-        const query: any = {
-            branchId: new Types.ObjectId(branchId),
-            orderStatus: { $in: ['COMPLETED', 'DELIVERED'] },
-            paymentStatus: 'paid', // ✅ Only paid orders!
-            createdAt: { $gte: startDate, $lte: endDate }
-        };
-
-        // Add orderType filter if specified
-        if (filters?.orderType) {
-            query.orderType = filters.orderType;
-        }
-
-        const orders = await OrderModel.find(query).lean();
-
-        if (!orders.length) {
-            return this.generateEmptyChartData();
-        }
-
-        // Get menu items for cost lookup
-        const menuItemIds = new Set<string>();
-        orders.forEach(order => {
-            order.items.forEach(item => {
-                menuItemIds.add(item.menuItem.toString());
-            });
-        });
-
-        const menuItems = await MenuItemModel.find({
-            _id: { $in: Array.from(menuItemIds) }
-        }).select('_id costPrice').lean();
-
-        const costMap = new Map(menuItems.map(m => [m._id.toString(), m.costPrice || 0]));
+        const orders = await OrderModel.find(paidOrders(scope, { ...filters, fromDate: startDate, toDate: endDate }))
+            .select('+items.dealUnitCost').lean();
+        const cost = await reportCosts(orders, scope);
 
         // Group by local date (not UTC!)
         const chartMap = new Map<string, { revenue: number; cost: number }>();
@@ -168,57 +109,16 @@ export class AnalyticsService {
             const existing = chartMap.get(dateStr)!;
             existing.revenue += order.totalAmount;
 
-            let orderCost = 0;
-            order.items.forEach(item => {
-                const costPrice = costMap.get(item.menuItem.toString()) || 0;
-                orderCost += item.quantity * costPrice;
-            });
-            existing.cost += orderCost;
+            existing.cost += cost(order);
         });
 
-        // Generate chart data for the requested date range
         const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
         const chartData = [];
-
-        // For default 7-day range (last 6 days + today)
-        if (!filters?.fromDate && !filters?.toDate) {
-            for (let i = 6; i >= 0; i--) {
-                const d = new Date();
-                d.setDate(d.getDate() - i);
-                const dateStr = d.toLocaleDateString('en-CA');  // ✅ Local timezone
-                const dayName = dayNames[d.getDay()];
-
-                const data = chartMap.get(dateStr) || { revenue: 0, cost: 0 };
-
-                chartData.push({
-                    name: dayName,
-                    date: dateStr,
-                    revenue: data.revenue,
-                    cost: data.cost,
-                    profit: data.revenue - data.cost
-                });
-            }
-        } else {
-            // For custom date ranges, generate all days in range
-            const dayCount = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
-            for (let i = 0; i < dayCount; i++) {
-                const d = new Date(startDate);
-                d.setDate(d.getDate() + i);
-                const dateStr = d.toLocaleDateString('en-CA');  // ✅ Local timezone
-                const dayName = dayNames[d.getDay()];
-
-                const data = chartMap.get(dateStr) || { revenue: 0, cost: 0 };
-
-                chartData.push({
-                    name: dayName,
-                    date: dateStr,
-                    revenue: data.revenue,
-                    cost: data.cost,
-                    profit: data.revenue - data.cost
-                });
-            }
+        for (const day = new Date(startDate); day <= endDate; day.setDate(day.getDate() + 1)) {
+            const date = day.toLocaleDateString('en-CA');
+            const { revenue, cost } = chartMap.get(date) ?? { revenue: 0, cost: 0 };
+            chartData.push({ name: dayNames[day.getDay()], date, revenue, cost, profit: revenue - cost });
         }
-
         return chartData;
     }
 
@@ -226,37 +126,14 @@ export class AnalyticsService {
      * NEW (May 22, 2026): Top Selling Products
      * Returns the most sold products based on quantity and revenue
      */
-    static async getTopSellingProducts(branchId: string, filters?: AnalyticsFilterOptions, limit: number = 10) {
-        // Build query with filters
-        const query: any = {
-            branchId: new Types.ObjectId(branchId),
-            orderStatus: { $in: ['COMPLETED', 'DELIVERED'] },
-            paymentStatus: 'paid' // ✅ Only count paid orders!
-        };
-
-        // Add orderType filter if specified
-        if (filters?.orderType) {
-            query.orderType = filters.orderType;
-        }
-
-        // Add date range filter if specified
-        if (filters?.fromDate || filters?.toDate) {
-            query.createdAt = {};
-            if (filters.fromDate) {
-                query.createdAt.$gte = filters.fromDate;
-            }
-            if (filters.toDate) {
-                query.createdAt.$lte = filters.toDate;
-            }
-        }
-
+    static async getTopSellingProducts(scope: ReportBranch, filters?: AnalyticsFilterOptions, limit: number = 10) {
         // Aggregation pipeline for top products
         const results = await OrderModel.aggregate([
-            { $match: query },
+            { $match: paidOrders(scope, filters) },
             { $unwind: '$items' },  // ✅ Correct: unwind only for grouping, not counting
             {
                 $group: {
-                    _id: '$items.menuItem',
+                    _id: { $ifNull: ['$items.menuItem', '$items.dealId'] },
                     productName: { $first: '$items.name' },
                     totalSold: { $sum: '$items.quantity' },
                     totalRevenue: { $sum: { $multiply: ['$items.quantity', '$items.price'] } },
@@ -264,6 +141,7 @@ export class AnalyticsService {
                     orderCount: { $sum: 1 }
                 }
             },
+            { $match: { _id: { $ne: null } } },
             { $sort: { totalSold: -1 } },  // Sort by quantity sold (most important)
             { $limit: limit }
         ]);
@@ -283,25 +161,9 @@ export class AnalyticsService {
     /**
      * Get analytics breakdown by orderType
      */
-    static async getOrderTypeBreakdown(branchId: string, filters?: AnalyticsFilterOptions) {
-        const query: any = {
-            branchId: new Types.ObjectId(branchId),
-            orderStatus: { $in: ['COMPLETED', 'DELIVERED'] },
-            paymentStatus: 'paid'
-        };
-
-        if (filters?.fromDate || filters?.toDate) {
-            query.createdAt = {};
-            if (filters.fromDate) {
-                query.createdAt.$gte = filters.fromDate;
-            }
-            if (filters.toDate) {
-                query.createdAt.$lte = filters.toDate;
-            }
-        }
-
+    static async getOrderTypeBreakdown(scope: ReportBranch, filters?: AnalyticsFilterOptions) {
         const breakdown = await OrderModel.aggregate([
-            { $match: query },
+            { $match: paidOrders(scope, filters) },
             {
                 $group: {
                     _id: '$orderType',
@@ -319,27 +181,5 @@ export class AnalyticsService {
             totalRevenue: Math.round(b.totalRevenue * 100) / 100,
             averageOrderValue: Math.round(b.averageOrderValue * 100) / 100
         }));
-    }
-
-    private static generateEmptyChartData() {
-        const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-        const chartData = [];
-
-        for (let i = 6; i >= 0; i--) {
-            const d = new Date();
-            d.setDate(d.getDate() - i);
-            const dateStr = d.toLocaleDateString('en-CA');
-            const dayName = dayNames[d.getDay()];
-
-            chartData.push({
-                name: dayName,
-                date: dateStr,
-                revenue: 0,
-                cost: 0,
-                profit: 0
-            });
-        }
-
-        return chartData;
     }
 }

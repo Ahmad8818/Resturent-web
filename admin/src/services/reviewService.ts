@@ -6,7 +6,7 @@ const REVIEW_API = '/reviews';
 export const reviewService = {
   // Get reviews for a menu item
   getMenuItemReviews: async (menuId: string): Promise<IReview[]> => {
-    const response = await api.get<ApiResponse<{ reviews: IReview[] }>>(`${REVIEW_API}/menu/${menuId}`);
+    const response = await api.get<ApiResponse<{ reviews: IReview[] }>>(`${REVIEW_API}/menu-item/${menuId}`);
     return response.data.data.reviews || [];
   },
 
@@ -29,8 +29,8 @@ export const reviewService = {
   },
 
   // Get all reviews (for admin moderation)
-  getAllReviews: async (): Promise<IReview[]> => {
-    const response = await api.get<ApiResponse<{ reviews: IReview[] }>>(REVIEW_API);
+  getAllReviews: async (signal: AbortSignal, branchId: string, restaurantId: string): Promise<IReview[]> => {
+    const response = await api.get<ApiResponse<{ reviews: IReview[] }>>(REVIEW_API, { signal, params: { branchId, restaurantId } });
     return response.data.data.reviews || [];
   },
 };

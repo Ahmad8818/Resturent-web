@@ -17,7 +17,7 @@ import {
   GuestInfo,
   BookingSummary,
 } from '@/components/BookingFlow';
-import { BookingFormData } from '@/types/booking';
+import { BookingFormData, IPublicBranch } from '@/types/booking';
 
 export function BookTablePageEnhanced() {
   const navigate = useNavigate();
@@ -67,7 +67,7 @@ export function BookTablePageEnhanced() {
 
   // ─── Handlers ──────────────────────────────────────────────────────────────
 
-  const handleBranchSelect = (branch: any) => {
+  const handleBranchSelect = (branch: IPublicBranch) => {
     setFormData((prev) => ({ ...prev, branch, date: '', time: '' }));
     setStep('datetime');
   };
@@ -153,7 +153,7 @@ export function BookTablePageEnhanced() {
 
           <div className="bg-gray-50 rounded-lg p-4 mb-6 text-sm">
             <p className="text-gray-700">
-              <strong>Booking Code:</strong> {Math.random().toString(36).substring(7).toUpperCase()}
+              <strong>Booking Code:</strong> {createBookingMutation.data?._id}
             </p>
             <p className="text-gray-700 mt-2">
               📅 {new Date(formData.date).toLocaleDateString()} at {formData.time}

@@ -6,7 +6,7 @@ import { CheckCircle2, Package, Truck, Utensils, Clock, ChevronLeft, RefreshCw, 
 import AnimatedContent from '@/components/common/animated-content';
 import { ReceiptModal, ReceiptData } from '@/components/common/ReceiptModal';
 import { getOrderById } from '@/config/api';
-const statusFlowConfig: Record<string, { status: OrderStatus; label: string; icon: any }[]> = {
+const statusFlowConfig: Record<string, { status: OrderStatus; label: string; icon: typeof Clock }[]> = {
     dinein: [
         { status: 'CREATED', label: 'Accepted', icon: Clock },
         { status: 'CONFIRMED', label: 'Confirmed', icon: CheckCircle2 },
@@ -36,6 +36,10 @@ const statusFlowConfig: Record<string, { status: OrderStatus; label: string; ico
 
 export function OrderTracking() {
     const { id } = useParams<{ id: string }>();
+    return <TrackedOrder key={id} id={id} />;
+}
+
+function TrackedOrder({ id }: { id?: string }) {
     const [status, setStatus] = useState<OrderStatus>('CREATED');
     const [orderType, setOrderType] = useState<'dinein' | 'takeaway' | 'online'>('online');
     const [isRefreshing, setIsRefreshing] = useState(false);
@@ -44,6 +48,7 @@ export function OrderTracking() {
     const navigate = useNavigate();
 
     useEffect(() => {
+        let active = true;
         if (id) {
             // Start polling for order status updates
             orderStatusPoller.startPolling(id, (newStatus) => {
@@ -55,7 +60,7 @@ export function OrderTracking() {
             const fetchOrderDetails = async () => {
                 try {
                     const response = await getOrderById(id);
-                    if (response.data.success && response.data.data) {
+                    if (active && response.data.success && response.data.data) {
                         const order = response.data.data;
                         setOrderType(order.orderType);
                         setStatus(order.orderStatus);
@@ -64,21 +69,17 @@ export function OrderTracking() {
                         const mappedData: ReceiptData = {
                             id: order.orderCode || id,
                             date: new Date(order.createdAt).toLocaleString(),
-                            type: order.type,
+                            type: order.orderType,
                             customerName: order.customerInfo?.name || 'Guest',
                             customerPhone: order.customerInfo?.phone || 'N/A',
                             customerEmail: order.customerInfo?.email,
-                            items: order.items?.map((item: any) => ({
-                                name: item.menuItemId?.name || 'Item',
-                                quantity: item.quantity,
-                                price: item.menuItemId?.price || 0
-                            })),
-                            subtotal: order.totalAmount / 1.15, // Simple reverse tax calculation
-                            tax: (order.totalAmount / 1.15) * 0.15,
+                            items: order.items,
+                            subtotal: order.subTotal,
+                            currency: order.currency,
+                            tax: order.tax,
+                            deliveryFee: order.deliveryFee,
                             total: order.totalAmount,
-                            tableNumber: order.deliveryAddress?.street?.includes('Table') 
-                                ? order.deliveryAddress.street.replace('Table ', '') 
-                                : undefined
+                            tableNumber: order.tableNumber,
                         };
                         setReceiptData(mappedData);
                     }
@@ -91,6 +92,7 @@ export function OrderTracking() {
         }
 
         return () => {
+            active = false;
             // Stop polling when component unmounts to prevent memory leaks
             orderStatusPoller.stopPolling();
         };

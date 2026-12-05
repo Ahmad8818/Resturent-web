@@ -807,6 +807,7 @@
 
 
 // server/src/modules/leave/leave.repository.ts
+import { actorReferences, employeeRecordFilter, employeeReferences } from '../staff/workforceOwnership';
 import { Types, FilterQuery } from 'mongoose';
 import LeaveRequestModel, { ILeaveRequest, LeaveStatus } from './leave.model';
 
@@ -830,37 +831,13 @@ export interface PaginatedResult<T> {
 }
 
 export class LeaveRepository {
-  private buildBaseFilter(
-    restaurantId: string | Types.ObjectId,
-    branchId: string | Types.ObjectId,
-    additionalFilters?: Record<string, any>,
-  ): FilterQuery<ILeaveRequest> {
-    return {
-      restaurantId: new Types.ObjectId(restaurantId),
-      branchId: new Types.ObjectId(branchId),
-      ...additionalFilters,
-    };
+  private async buildBaseFilter(restaurantId: string | Types.ObjectId, branchId: string | Types.ObjectId,
+    additional: FilterQuery<ILeaveRequest> = {}): Promise<FilterQuery<ILeaveRequest>> {
+    return { ...await employeeRecordFilter(restaurantId, branchId, additional.staffProfileId), ...additional };
   }
 
-  private getPopulateStrategy() {
-    return [
-      {
-        path: 'staffProfileId',
-        select: 'name employeeCode userId branchId status',
-        populate: {
-          path: 'userId',
-          select: 'name email role phone avatar status',
-        },
-      },
-      {
-        path: 'userId',
-        select: 'name email role',
-      },
-      {
-        path: 'reviewedBy',
-        select: 'name email role',
-      },
-    ];
+  private async getPopulateStrategy(restaurantId: string | Types.ObjectId, branchId: string | Types.ObjectId) {
+    return [...employeeReferences(restaurantId, branchId, true), ...await actorReferences(restaurantId, branchId, ['reviewedBy'])];
   }
 
   async create(
@@ -895,11 +872,11 @@ export class LeaveRepository {
     restaurantId: string | Types.ObjectId,
     branchId: string | Types.ObjectId,
   ): Promise<ILeaveRequest | null> {
-    const filter = this.buildBaseFilter(restaurantId, branchId, {
+    const filter = await this.buildBaseFilter(restaurantId, branchId, {
       _id: new Types.ObjectId(leaveId),
     });
 
-    return LeaveRequestModel.findOne(filter).populate(this.getPopulateStrategy());
+    return LeaveRequestModel.findOne(filter).populate(await this.getPopulateStrategy(restaurantId, branchId));
   }
 
   async findByStaffAndDateRange(
@@ -915,7 +892,7 @@ export class LeaveRepository {
     const sortBy = options?.sortBy || 'dateFrom';
     const sortOrder = options?.sortOrder === 'asc' ? 1 : -1;
 
-    const filter: any = this.buildBaseFilter(restaurantId, branchId, {
+    const filter: any = await this.buildBaseFilter(restaurantId, branchId, {
       staffProfileId: new Types.ObjectId(staffProfileId),
       dateFrom: { $lte: endDate },
       dateTo: { $gte: startDate },
@@ -927,7 +904,7 @@ export class LeaveRepository {
 
     const [data, total] = await Promise.all([
       LeaveRequestModel.find(filter)
-        .populate(this.getPopulateStrategy())
+        .populate(await this.getPopulateStrategy(restaurantId, branchId))
         .sort({ [sortBy]: sortOrder })
         .skip((page - 1) * limit)
         .limit(limit),
@@ -962,7 +939,7 @@ export class LeaveRepository {
     const sortBy = options?.sortBy || 'createdAt';
     const sortOrder = options?.sortOrder === 'asc' ? 1 : -1;
 
-    const filter: any = this.buildBaseFilter(restaurantId, branchId, {});
+    const filter: any = await this.buildBaseFilter(restaurantId, branchId, {});
 
     if (options?.status) {
       filter.status = options.status;
@@ -981,7 +958,7 @@ export class LeaveRepository {
 
     const [data, total] = await Promise.all([
       LeaveRequestModel.find(filter)
-        .populate(this.getPopulateStrategy())
+        .populate(await this.getPopulateStrategy(restaurantId, branchId))
         .sort({ [sortBy]: sortOrder })
         .skip((page - 1) * limit)
         .limit(limit),
@@ -1002,10 +979,8 @@ export class LeaveRepository {
     branchId: string | Types.ObjectId,
     excludeLeaveId?: string | Types.ObjectId,
   ): Promise<ILeaveRequest | null> {
-    const filter: any = {
-      restaurantId: new Types.ObjectId(restaurantId),
-      branchId: new Types.ObjectId(branchId),
-      staffProfileId: new Types.ObjectId(staffProfileId),
+    const filter: FilterQuery<ILeaveRequest> = {
+      ...await this.buildBaseFilter(restaurantId, branchId, { staffProfileId: new Types.ObjectId(staffProfileId) }),
       status: { $in: ['pending', 'approved'] },
       dateFrom: { $lte: dateTo },
       dateTo: { $gte: dateFrom },
@@ -1024,14 +999,15 @@ export class LeaveRepository {
     branchId: string | Types.ObjectId,
     updateData: Partial<ILeaveRequest>,
   ): Promise<ILeaveRequest | null> {
-    const filter = this.buildBaseFilter(restaurantId, branchId, {
+    const filter = await this.buildBaseFilter(restaurantId, branchId, {
       _id: new Types.ObjectId(leaveId),
     });
 
+    filter.status = updateData.status === 'cancelled' ? { $in: ['pending', 'approved'] } : 'pending';
     return LeaveRequestModel.findOneAndUpdate(filter, updateData, {
       new: true,
       runValidators: true,
-    }).populate(this.getPopulateStrategy());
+    }).populate(await this.getPopulateStrategy(restaurantId, branchId));
   }
 
   async review(
@@ -1063,7 +1039,7 @@ export class LeaveRepository {
     byPayment: { paid: number; unpaid: number };
     byStatus: Record<string, number>;
   }> {
-    const filter = this.buildBaseFilter(restaurantId, branchId);
+    const filter = await this.buildBaseFilter(restaurantId, branchId);
 
     const byTypeAgg = await LeaveRequestModel.aggregate([
       { $match: filter },
@@ -1119,11 +1095,11 @@ export class LeaveRepository {
     restaurantId: string | Types.ObjectId,
     branchId: string | Types.ObjectId,
   ): Promise<boolean> {
-    const filter = this.buildBaseFilter(restaurantId, branchId, {
+    const filter = await this.buildBaseFilter(restaurantId, branchId, {
       _id: new Types.ObjectId(leaveId),
     });
 
-    const result = await LeaveRequestModel.deleteOne(filter);
+    const result = await LeaveRequestModel.deleteOne({ ...filter, status: 'pending' });
     return result.deletedCount > 0;
   }
 
@@ -1132,7 +1108,7 @@ export class LeaveRepository {
     restaurantId: string | Types.ObjectId,
     branchId: string | Types.ObjectId,
   ): Promise<boolean> {
-    const filter = this.buildBaseFilter(restaurantId, branchId, {
+    const filter = await this.buildBaseFilter(restaurantId, branchId, {
       _id: new Types.ObjectId(leaveId),
     });
 
@@ -1147,10 +1123,8 @@ export class LeaveRepository {
     branchId: string | Types.ObjectId,
     leaveType?: string,
   ): Promise<number> {
-    const filter: any = {
-      restaurantId: new Types.ObjectId(restaurantId),
-      branchId: new Types.ObjectId(branchId),
-      staffProfileId: new Types.ObjectId(staffProfileId),
+    const filter: FilterQuery<ILeaveRequest> = {
+      ...await this.buildBaseFilter(restaurantId, branchId, { staffProfileId: new Types.ObjectId(staffProfileId) }),
       status: 'approved',
       dateFrom: { $lte: endDate },
       dateTo: { $gte: startDate },

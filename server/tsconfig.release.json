@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "declaration": false, "declarationMap": false, "sourceMap": false, "incremental": false },
+  "include": ["src/server.ts", "src/models/**/*.ts", "src/modules/**/*.model.ts", "src/scripts/firstDatabase.ts", "src/**/*.d.ts"]
+}

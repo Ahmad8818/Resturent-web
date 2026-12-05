@@ -19,6 +19,8 @@ export interface IUser extends Document {
     isAvailable: boolean;
     restaurantId?: Types.ObjectId;
     branchId?: Types.ObjectId;
+    managerScope?: 'restaurant' | 'branch';
+    permissions?: string[];
     phone?: string;
     avatar?: {
         url: string;
@@ -27,11 +29,15 @@ export interface IUser extends Document {
     address?: IAddress;
     verify_email: boolean;
     otp?: string | null;
+    otpPurpose?: 'verify' | 'reset' | 'staff-login';
     otpExpires?: Date | null;
+    sessionVersion?: number;
     last_login_date?: Date;
     refresh_token?: string;
     status: 'Active' | 'Inactive' | 'Suspended';
     signUpWithGoogle: boolean;
+    googleSubject?: string;
+    googleLinkChallenge?: { digest: string; expiresAt: Date };
     order_history: Types.ObjectId[];
     // Account lockout (brute-force protection)
     failedLoginAttempts: number;
@@ -108,6 +114,11 @@ const userSchema = new Schema<IUser>(
             ref: 'Restaurant',
             default: null
         },
+        permissions: { type: [String], default: [] },
+        managerScope: {
+            type: String,
+            enum: ['restaurant', 'branch'],
+        },
         phone: {
             type: String,
             trim: true,
@@ -119,6 +130,7 @@ const userSchema = new Schema<IUser>(
         address: {
             type: addressSchema,
         },
+        sessionVersion: { type: Number, default: 0 },
         verify_email: {
             type: Boolean,
             default: false,
@@ -127,6 +139,7 @@ const userSchema = new Schema<IUser>(
             type: String,
             default: null,
         },
+        otpPurpose: { type: String, enum: ['verify', 'reset', 'staff-login'], select: false },
         otpExpires: {
             type: Date,
             default: null,
@@ -146,6 +159,11 @@ const userSchema = new Schema<IUser>(
         signUpWithGoogle: {
             type: Boolean,
             default: false,
+        },
+        googleSubject: { type: String, select: false },
+        googleLinkChallenge: {
+            type: new Schema({ digest: String, expiresAt: Date }, { _id: false }),
+            select: false,
         },
         order_history: [
             {
@@ -175,11 +193,14 @@ const userSchema = new Schema<IUser>(
 );
 
 // ─── Pre-save: Hash password ─────────────────────────────────────────────────
+export async function hashPassword(password: string): Promise<string> {
+    const bcrypt = await import('bcryptjs');
+    return bcrypt.hash(password, 12);
+}
+
 userSchema.pre<IUser>('save', async function (next) {
     if (!this.isModified('password')) return next();
-    const bcrypt = await import('bcryptjs');
-    const salt = await bcrypt.genSalt(12);
-    this.password = await bcrypt.hash(this.password, salt);
+    this.password = await hashPassword(this.password);
     next();
 });
 
@@ -193,7 +214,6 @@ userSchema.methods.comparePassword = async function (
 
 // ─── Indexes ────────────────────────────────────────────────────────────────
 userSchema.index({ branchId: 1, role: 1 });
-userSchema.index({ email: 1 });
 userSchema.index({ status: 1 });
 
 const UserModel = mongoose.model<IUser>('ResturentUser', userSchema);

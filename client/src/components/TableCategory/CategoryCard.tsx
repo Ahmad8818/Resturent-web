@@ -6,7 +6,7 @@ interface CategoryCardProps {
     category: CategoryInfo;
     isSelected: boolean;
     isSuggested: boolean;
-    onSelect: (id: string) => void;
+    onSelect: (id: CategoryInfo['id']) => void;
 }
 
 export function CategoryCard({ category, isSelected, isSuggested, onSelect }: CategoryCardProps) {

@@ -1,8 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
-import { Types } from 'mongoose';
+import { requireRequestScope, workforceBranchFilter } from '../../utils/authorizationScope';
 import { ReportsService, ReportFilters } from './reports.service';
 import ReportExportModel from './export.model';
-import { reportQueue } from '../../jobs/queue';
 import { EmailReportService } from '../../services/emailReportService';
 import {
     startDailySalesSchedule,
@@ -58,7 +57,9 @@ const parseReportFilters = (req: Request): ReportFilters => {
 
 export const getSalesReport = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const branchId = req.branchId || req.user?.branchId?.toString();
+        const branchId = req.scope?.mode === 'branch'
+            ? req.scope.selectedBranchId
+            : req.branchId;
         if (!branchId) {
             res.status(400).json({ success: false, message: 'Branch ID is required context' });
             return;
@@ -78,7 +79,9 @@ export const getSalesReport = async (req: Request, res: Response, next: NextFunc
 
 export const getProductReport = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const branchId = req.branchId || req.user?.branchId?.toString();
+        const branchId = req.scope?.mode === 'branch'
+            ? req.scope.selectedBranchId
+            : req.branchId;
         if (!branchId) {
             res.status(400).json({ success: false, message: 'Branch ID is required context' });
             return;
@@ -98,7 +101,9 @@ export const getProductReport = async (req: Request, res: Response, next: NextFu
 
 export const getPaymentReport = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const branchId = req.branchId || req.user?.branchId?.toString();
+        const branchId = req.scope?.mode === 'branch'
+            ? req.scope.selectedBranchId
+            : req.branchId;
         if (!branchId) {
             res.status(400).json({ success: false, message: 'Branch ID is required context' });
             return;
@@ -118,7 +123,9 @@ export const getPaymentReport = async (req: Request, res: Response, next: NextFu
 
 export const getKitchenReport = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const branchId = req.branchId || req.user?.branchId?.toString();
+        const branchId = req.scope?.mode === 'branch'
+            ? req.scope.selectedBranchId
+            : req.branchId;
         if (!branchId) {
             res.status(400).json({ success: false, message: 'Branch ID is required context' });
             return;
@@ -138,7 +145,9 @@ export const getKitchenReport = async (req: Request, res: Response, next: NextFu
 
 export const getFraudReport = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const branchId = req.branchId || req.user?.branchId?.toString();
+        const branchId = req.scope?.mode === 'branch'
+            ? req.scope.selectedBranchId
+            : req.branchId;
         if (!branchId) {
             res.status(400).json({ success: false, message: 'Branch ID is required context' });
             return;
@@ -158,7 +167,9 @@ export const getFraudReport = async (req: Request, res: Response, next: NextFunc
 
 export const getVoidRefundAnalysis = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const branchId = req.branchId || req.user?.branchId?.toString();
+        const branchId = req.scope?.mode === 'branch'
+            ? req.scope.selectedBranchId
+            : req.branchId;
         if (!branchId) {
             res.status(400).json({ success: false, message: 'Branch ID is required context' });
             return;
@@ -178,7 +189,9 @@ export const getVoidRefundAnalysis = async (req: Request, res: Response, next: N
 
 export const getCashDrawerReport = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const branchId = req.branchId || req.user?.branchId?.toString();
+        const branchId = req.scope?.mode === 'branch'
+            ? req.scope.selectedBranchId
+            : req.branchId;
         if (!branchId) {
             res.status(400).json({ success: false, message: 'Branch ID is required context' });
             return;
@@ -198,7 +211,9 @@ export const getCashDrawerReport = async (req: Request, res: Response, next: Nex
 
 export const getEmployeeFinancialReport = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const branchId = req.branchId || req.user?.branchId?.toString();
+        const branchId = req.scope?.mode === 'branch'
+            ? req.scope.selectedBranchId
+            : req.branchId;
         if (!branchId) {
             res.status(400).json({ success: false, message: 'Branch ID is required context' });
             return;
@@ -218,7 +233,9 @@ export const getEmployeeFinancialReport = async (req: Request, res: Response, ne
 
 export const getOrderTypeAnalysis = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const branchId = req.branchId || req.user?.branchId?.toString();
+        const branchId = req.scope?.mode === 'branch'
+            ? req.scope.selectedBranchId
+            : req.branchId;
         if (!branchId) {
             res.status(400).json({ success: false, message: 'Branch ID is required context' });
             return;
@@ -238,7 +255,9 @@ export const getOrderTypeAnalysis = async (req: Request, res: Response, next: Ne
 
 export const getWasteReport = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const branchId = req.branchId || req.user?.branchId?.toString();
+        const branchId = req.scope?.mode === 'branch'
+            ? req.scope.selectedBranchId
+            : req.branchId;
         if (!branchId) {
             res.status(400).json({ success: false, message: 'Branch ID is required context' });
             return;
@@ -258,7 +277,9 @@ export const getWasteReport = async (req: Request, res: Response, next: NextFunc
 
 export const getParLevelAlerts = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const branchId = req.branchId || req.user?.branchId?.toString();
+        const branchId = req.scope?.mode === 'branch'
+            ? req.scope.selectedBranchId
+            : req.branchId;
         if (!branchId) {
             res.status(400).json({ success: false, message: 'Branch ID is required context' });
             return;
@@ -277,8 +298,21 @@ export const getParLevelAlerts = async (req: Request, res: Response, next: NextF
 
 export const getMultiBranchComparison = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
+        const scope = req.scope;
+        if (!scope?.restaurantId) {
+            res.status(400).json({ success: false, message: 'Restaurant context is required' });
+            return;
+        }
+        if (scope.mode === 'branch') {
+            res.status(403).json({ success: false, message: 'Tenant-wide report access is required' });
+            return;
+        }
         const filters = parseReportFilters(req);
-        const data = await ReportsService.getMultiBranchComparison(filters);
+        const data = await ReportsService.getMultiBranchComparison(
+            scope.restaurantId,
+            scope.allowedBranchIds,
+            filters,
+        );
 
         res.status(200).json({
             success: true,
@@ -291,7 +325,9 @@ export const getMultiBranchComparison = async (req: Request, res: Response, next
 
 export const getEmployeePerformanceReport = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const branchId = req.branchId || req.user?.branchId?.toString();
+        const branchId = req.scope?.mode === 'branch'
+            ? req.scope.selectedBranchId
+            : req.branchId;
         if (!branchId) {
             res.status(400).json({ success: false, message: 'Branch ID is required context' });
             return;
@@ -311,7 +347,9 @@ export const getEmployeePerformanceReport = async (req: Request, res: Response, 
 
 export const getInventoryBatchReport = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const branchId = req.branchId || req.user?.branchId?.toString();
+        const branchId = req.scope?.mode === 'branch'
+            ? req.scope.selectedBranchId
+            : req.branchId;
         if (!branchId) {
             res.status(400).json({ success: false, message: 'Branch ID is required context' });
             return;
@@ -328,63 +366,15 @@ export const getInventoryBatchReport = async (req: Request, res: Response, next:
     }
 };
 
-export const queueReportExport = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-        const branchId = req.branchId || req.user?.branchId?.toString();
-        const restaurantId = req.restaurantId;
-
-        if (!branchId || !restaurantId) {
-            res.status(400).json({ success: false, message: 'Branch ID and Restaurant Tenant ID are required context' });
-            return;
-        }
-
-        const { reportType, filters = {} } = req.body;
-        if (!reportType) {
-            res.status(400).json({ success: false, message: 'reportType is required' });
-            return;
-        }
-
-        const exportRecord = await ReportExportModel.create({
-            restaurantId: new Types.ObjectId(restaurantId),
-            branchId: new Types.ObjectId(branchId),
-            reportType,
-            filters,
-            status: 'pending',
-            createdBy: req.user?._id
-        });
-
-        // Queue the BullMQ background job
-        await reportQueue.add('GenerateQueuedReport', {
-            exportId: exportRecord._id.toString(),
-            tenant: {
-                restaurantId,
-                branchId,
-                userId: req.user?._id.toString()
-            }
-        });
-
-        res.status(202).json({
-            success: true,
-            message: 'Report generation queued successfully',
-            data: {
-                exportId: exportRecord._id,
-                status: exportRecord.status
-            }
-        });
-    } catch (error) {
-        next(error);
-    }
+export const queueReportExport = (_req: Request, res: Response): void => {
+    res.status(503).json({ success: false, message: 'Report file generation is currently unavailable.', data: null });
 };
 
 export const listReportExports = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const branchId = req.branchId || req.user?.branchId?.toString();
-        const restaurantId = req.restaurantId;
-
-        const exports = await ReportExportModel.find({
-            restaurantId,
-            branchId
-        }).sort({ createdAt: -1 });
+        const scope = requireRequestScope(req);
+        const exportFilter = { restaurantId: scope.restaurantId, ...workforceBranchFilter(scope) };
+        const exports = await ReportExportModel.find(exportFilter).sort({ createdAt: -1 });
 
         res.status(200).json({
             success: true,
@@ -398,7 +388,9 @@ export const listReportExports = async (req: Request, res: Response, next: NextF
 export const getReportExportStatus = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
         const { id } = req.params;
-        const exportRecord = await ReportExportModel.findById(id);
+        const scope = requireRequestScope(req);
+        const filter = { _id: id, restaurantId: scope.restaurantId, ...workforceBranchFilter(scope) };
+        const exportRecord = await ReportExportModel.findOne(filter);
 
         if (!exportRecord) {
             res.status(404).json({ success: false, message: 'Export task not found' });

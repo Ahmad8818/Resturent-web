@@ -1,6 +1,10 @@
 import { Types, FilterQuery, ClientSession } from 'mongoose';
 import { ShiftModel, ShiftAssignmentModel, IShift, IShiftAssignment } from './shift.model';
 
+const parentScope = (parent: Pick<IShift, 'restaurantId' | 'branchId'>) => ({
+  restaurantId: parent.restaurantId, branchId: parent.branchId,
+});
+
 export interface PaginationOptions {
   page?: number;
   limit?: number;
@@ -45,16 +49,17 @@ export class ShiftRepository {
 
   private getPopulateStrategy() {
     return [
-      { path: 'createdBy', select: 'name email' },
-      { path: 'updatedBy', select: 'name email' },
+      { path: 'createdBy', select: 'name email', match: parentScope },
+      { path: 'updatedBy', select: 'name email', match: parentScope },
     ];
   }
 
   private getAssignmentPopulateStrategy() {
     return [
-      { path: 'shiftId', select: 'name shiftType startTime endTime maxStaff isActive breakMinutes lateGraceMinutes overtimeAllowedAfterMinutes' },
-      { path: 'staffProfileId', select: 'name employeeCode employmentType status branchId userId' },
-      { path: 'assignedBy', select: 'name email' },
+      { path: 'shiftId', select: 'name shiftType startTime endTime maxStaff isActive breakMinutes lateGraceMinutes overtimeAllowedAfterMinutes', match: parentScope },
+      { path: 'staffProfileId', select: 'name employeeCode employmentType status branchId userId',
+        match: (assignment: IShiftAssignment) => ({ ...parentScope(assignment), userId: assignment.userId }) },
+      { path: 'assignedBy', select: 'name email', match: parentScope },
     ];
   }
 
@@ -371,6 +376,7 @@ export class ShiftRepository {
     })
       .populate({
         path: 'shiftId',
+        match: { restaurantId, branchId },
         select: 'name startTime endTime shiftType workingDays isActive breakMinutes lateGraceMinutes overtimeAllowedAfterMinutes',
       })
       .lean() as any;

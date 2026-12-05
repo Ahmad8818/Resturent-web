@@ -5,9 +5,9 @@ import { RecipeService } from './recipe.service';
 import AppError from '../../utils/AppError';
 
 export const upsertRecipe = asyncHandler(async (req: Request, res: Response) => {
-    const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
-    const branchId = branchIdFromHeader || req.user?.branchId || process.env.DEFAULT_BRANCH_ID;
-    const restaurantId = req.user?.restaurantId || process.env.DEFAULT_RESTAURANT_ID;
+    const branchId = req.scope?.selectedBranchId;
+    const restaurantId = req.scope?.restaurantId;
+    if (!branchId || !restaurantId) throw new AppError('Verified restaurant and branch scope are required', 400);
     
     const recipe = await RecipeService.upsertRecipe({
         productId: req.body.productId,
@@ -20,9 +20,9 @@ export const upsertRecipe = asyncHandler(async (req: Request, res: Response) => 
 });
 
 export const updateRecipe = asyncHandler(async (req: Request, res: Response) => {
-    const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
-    const branchId = branchIdFromHeader || req.user?.branchId || process.env.DEFAULT_BRANCH_ID;
-    const restaurantId = req.user?.restaurantId || process.env.DEFAULT_RESTAURANT_ID;
+    const branchId = req.scope?.selectedBranchId;
+    const restaurantId = req.scope?.restaurantId;
+    if (!branchId || !restaurantId) throw new AppError('Verified restaurant and branch scope are required', 400);
     
     // In our service logic, upsertRecipe replaces the entire recipe ingredients.
     // This maps perfectly to PATCH /recipes/:productId
@@ -37,9 +37,9 @@ export const updateRecipe = asyncHandler(async (req: Request, res: Response) => 
 });
 
 export const getRecipe = asyncHandler(async (req: Request, res: Response) => {
-    const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
-    const branchId = branchIdFromHeader || req.user?.branchId || process.env.DEFAULT_BRANCH_ID;
-    const restaurantId = req.user?.restaurantId || process.env.DEFAULT_RESTAURANT_ID;
+    const branchId = req.scope?.selectedBranchId;
+    const restaurantId = req.scope?.restaurantId;
+    if (!branchId || !restaurantId) throw new AppError('Verified restaurant and branch scope are required', 400);
     
     const recipe = await RecipeService.getRecipeByProduct(
         req.params.productId as string, 
@@ -55,9 +55,9 @@ export const getRecipe = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const deleteRecipe = asyncHandler(async (req: Request, res: Response) => {
-    const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
-    const branchId = branchIdFromHeader || req.user?.branchId || process.env.DEFAULT_BRANCH_ID;
-    const restaurantId = req.user?.restaurantId || process.env.DEFAULT_RESTAURANT_ID;
+    const branchId = req.scope?.selectedBranchId;
+    const restaurantId = req.scope?.restaurantId;
+    if (!branchId || !restaurantId) throw new AppError('Verified restaurant and branch scope are required', 400);
     
     await RecipeService.deleteRecipe(
         req.params.productId as string, 

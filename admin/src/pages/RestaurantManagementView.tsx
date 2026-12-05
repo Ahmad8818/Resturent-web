@@ -93,7 +93,7 @@ const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
         ? (() => {
             const form = new FormData();
             form.append('name', formData.name);
-            form.append('slug', formData.slug);
+            if (formData.slug) form.append('slug', formData.slug);
             form.append('description', formData.description || '');
             form.append('location', formData.location || '');
             form.append('logo', logoFile);

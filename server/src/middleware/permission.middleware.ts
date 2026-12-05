@@ -21,13 +21,10 @@ export const checkPermission = (requiredPermission: string) => {
             return next();
         }
 
-        // Check user's direct permissions or role permissions
-        // We assume `req.user.permissions` is populated by the auth middleware
-        // const userPermissions = user.permissions || [];
-
-        // if (!userPermissions.includes(requiredPermission)) {
-        //     return next(new AppError(`Access Denied: Missing required permission '${requiredPermission}'`, 403));
-        // }
+        const permissions = req.scope?.permissions || user.permissions || [];
+        if (!permissions.includes(requiredPermission)) {
+            return next(new AppError(`Access Denied: Missing required permission '${requiredPermission}'`, 403));
+        }
 
         next();
     };

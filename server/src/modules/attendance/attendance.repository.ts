@@ -48,29 +48,16 @@ export class AttendanceRepository {
     };
   }
 
-  private getPopulateStrategy() {
+  private getPopulateStrategy(restaurantId: string | Types.ObjectId, branchId: string | Types.ObjectId) {
+    const local = { restaurantId, branchId };
+    const account = { restaurantId: { $in: [restaurantId, null] }, branchId };
     return [
-      {
-        path: 'staffProfileId',
-        select: 'name employeeCode userId branchId status',
-        populate: {
-          path: 'userId',
-          select: 'name email role phone avatar status',
-        },
-      },
-      {
-        path: 'userId',
-        select: 'name email role',
-      },
-      {
-        path: 'shiftId',
-        select:
-          'name startTime endTime workingDays shiftType isActive breakMinutes lateGraceMinutes overtimeAllowedAfterMinutes',
-      },
-      {
-        path: 'manualEntryBy',
-        select: 'name email',
-      },
+      { path: 'staffProfileId', select: 'name employeeCode userId branchId status',
+        match: (row: IAttendance) => ({ ...local, userId: row.userId }),
+        populate: { path: 'userId', select: 'name email role phone avatar status', match: account } },
+      { path: 'userId', select: 'name email role', match: account },
+      { path: 'shiftId', select: 'name startTime endTime workingDays shiftType isActive breakMinutes lateGraceMinutes overtimeAllowedAfterMinutes', match: local },
+      { path: 'manualEntryBy', select: 'name email', match: account },
     ];
   }
 
@@ -105,12 +92,14 @@ export class AttendanceRepository {
     attendanceId: string | Types.ObjectId,
     restaurantId: string | Types.ObjectId,
     branchId: string | Types.ObjectId,
+    guard: FilterQuery<IAttendance> = {},
   ): Promise<IAttendance | null> {
     const filter = this.buildBaseFilter(restaurantId, branchId, {
+      ...guard,
       _id: new Types.ObjectId(attendanceId),
     });
 
-    return AttendanceModel.findOne(filter).populate(this.getPopulateStrategy());
+    return AttendanceModel.findOne(filter).populate(this.getPopulateStrategy(restaurantId, branchId));
   }
 
   async findByStaffAndDate(
@@ -118,15 +107,17 @@ export class AttendanceRepository {
     date: Date,
     restaurantId: string | Types.ObjectId,
     branchId: string | Types.ObjectId,
+    guard: FilterQuery<IAttendance> = {},
   ): Promise<IAttendance | null> {
     const { start, end } = getPkDayRange(date);
 
     const filter = this.buildBaseFilter(restaurantId, branchId, {
+      ...guard,
       staffProfileId: new Types.ObjectId(staffProfileId),
       date: { $gte: start, $lte: end },
     });
 
-    return AttendanceModel.findOne(filter).populate(this.getPopulateStrategy());
+    return AttendanceModel.findOne(filter).populate(this.getPopulateStrategy(restaurantId, branchId));
   }
 
   async findByStaffAndDateRange(
@@ -136,6 +127,7 @@ export class AttendanceRepository {
     restaurantId: string | Types.ObjectId,
     branchId: string | Types.ObjectId,
     options?: PaginationOptions,
+    guard: FilterQuery<IAttendance> = {},
   ): Promise<PaginatedResult<IAttendance>> {
     const page = options?.page || 1;
     const limit = options?.limit || 30;
@@ -146,13 +138,14 @@ export class AttendanceRepository {
     const end = getPkDayRange(endDate).end;
 
     const filter = this.buildBaseFilter(restaurantId, branchId, {
+      ...guard,
       staffProfileId: new Types.ObjectId(staffProfileId),
       date: { $gte: start, $lte: end },
     });
 
     const [data, total] = await Promise.all([
       AttendanceModel.find(filter)
-        .populate(this.getPopulateStrategy())
+        .populate(this.getPopulateStrategy(restaurantId, branchId))
         .sort({ [sortBy]: sortOrder })
         .skip((page - 1) * limit)
         .limit(limit),
@@ -181,7 +174,7 @@ export class AttendanceRepository {
 
     const [data, total] = await Promise.all([
       AttendanceModel.find(filter)
-        .populate(this.getPopulateStrategy())
+        .populate(this.getPopulateStrategy(restaurantId, branchId))
         .skip((page - 1) * limit)
         .limit(limit),
       AttendanceModel.countDocuments(filter),
@@ -198,15 +191,17 @@ export class AttendanceRepository {
     restaurantId: string | Types.ObjectId,
     branchId: string | Types.ObjectId,
     updateData: Partial<IAttendance>,
+    guard: FilterQuery<IAttendance> = {},
   ): Promise<IAttendance | null> {
     const filter = this.buildBaseFilter(restaurantId, branchId, {
+      ...guard,
       _id: new Types.ObjectId(attendanceId),
     });
 
     return AttendanceModel.findOneAndUpdate(filter, updateData, {
       new: true,
       runValidators: true,
-    }).populate(this.getPopulateStrategy());
+    }).populate(this.getPopulateStrategy(restaurantId, branchId));
   }
 
   async getStatsByStatus(restaurantId: string | Types.ObjectId, branchId: string | Types.ObjectId, date: Date) {

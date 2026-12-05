@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 // import React, { useState, ChangeEvent, FormEvent } from 'react';
 // import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 // import { useAuth } from '../hooks/useAuth';
@@ -469,11 +470,12 @@
 
 
 import React, { useState, ChangeEvent, FormEvent } from 'react';
+import { isAxiosError } from 'axios';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import FormField from '../components/common/FormField';
 import Alert from '../components/ui/Alert';
-import { signInWithPopup } from 'firebase/auth';
+import { signInWithPopup } from '@firebase/auth';
 import { auth, googleProvider } from '../config/firebase';
 
 interface LoginFormData {
@@ -486,6 +488,8 @@ const LoginPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const redirect = searchParams.get('redirect') || '/';
   const { login, googleLogin } = useAuth();
+  const [googleChallenge, setGoogleChallenge] = useState<{ idToken: string; email: string } | null>(null);
+  const [googleCode, setGoogleCode] = useState('');
   const [formData, setFormData] = useState<LoginFormData>({
     email: '',
     password: '',
@@ -520,24 +524,32 @@ const LoginPage: React.FC = () => {
 
       await login(formData.email, formData.password);
       navigate(redirect);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Login failed. Please try again.');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Login failed. Please try again.'));
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleGoogleLogin = async () => {
+  const handleGoogleLogin = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!auth) return;
+    let identity = googleChallenge;
     setError('');
     setIsLoading(true);
     try {
-      const result = await signInWithPopup(auth, googleProvider);
-      const idToken = await result.user.getIdToken();
-      await googleLogin(idToken);
+      if (!identity) {
+        const { user } = await signInWithPopup(auth, googleProvider);
+        identity = { idToken: await user.getIdToken(), email: user.email ?? 'your email' };
+      }
+      await googleLogin(identity.idToken, googleChallenge ? googleCode : undefined);
       navigate(redirect);
-    } catch (err: any) {
-      console.error('Google login error:', err);
-      setError(err.message || 'Google login failed.');
+    } catch (err) {
+      if (isAxiosError(err) && err.response?.data?.code === 'GOOGLE_LINK_CODE_REQUIRED') {
+        setGoogleChallenge(identity);
+      } else {
+        setError(apiErrorMessage(err, 'Google login failed.'));
+      }
     } finally {
       setIsLoading(false);
     }
@@ -633,6 +645,7 @@ const LoginPage: React.FC = () => {
               </label>
               <Link
                 to="/forgot-password"
+                state={{ email: formData.email.trim() }}
                 className="text-zinc-400 hover:text-amber-500 text-xs font-medium transition-colors focus:outline-none"
               >
                 Forgot password?
@@ -659,7 +672,7 @@ const LoginPage: React.FC = () => {
             </button>
           </form>
 
-          {/* Solid Modular Section Divider Line */}
+          {auth && <>
           <div className="relative my-6.5">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t border-zinc-800/60" />
@@ -670,9 +683,16 @@ const LoginPage: React.FC = () => {
           </div>
 
           {/* Social Provider Identity Button */}
+          <form onSubmit={handleGoogleLogin}>
+          {googleChallenge && <label className="block mb-3 text-sm text-zinc-200">
+            Enter the 6-digit code sent to {googleChallenge.email}
+            <input aria-label="Google sign-in code" autoComplete="one-time-code" inputMode="numeric"
+              pattern="[0-9]{6}" maxLength={6} required autoFocus value={googleCode}
+              onChange={event => setGoogleCode(event.target.value)}
+              className="mt-2 w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2" />
+          </label>}
           <button
-            type="button"
-            onClick={handleGoogleLogin}
+            type="submit"
             disabled={isLoading}
             className="w-full py-2.5 px-4 border border-zinc-800 bg-zinc-950/40 hover:bg-zinc-800/50 text-zinc-200 font-medium rounded-xl transition-all duration-150 flex items-center justify-center gap-2.5 text-sm active:scale-[0.99] disabled:opacity-50"
           >
@@ -694,8 +714,14 @@ const LoginPage: React.FC = () => {
                 d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
               />
             </svg>
-            <span>Google</span>
+            <span>{googleChallenge ? 'Verify and sign in' : 'Google'}</span>
           </button>
+          {googleChallenge && <button type="button" disabled={isLoading} className="mt-2 text-xs text-zinc-300"
+            onClick={() => { setGoogleChallenge(null); setGoogleCode(''); setError(''); }}>
+            Start Google sign-in again
+          </button>}
+          </form>
+          </>}
 
           {/* Secondary Routing Redirection Action */}
           <p className="text-center text-zinc-500 text-xs font-medium mt-8">

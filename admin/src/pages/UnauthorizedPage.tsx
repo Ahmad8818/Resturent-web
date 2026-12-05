@@ -25,12 +25,12 @@ const UnauthorizedPage: React.FC = () => {
                         <div className="bg-red-500/20 border border-red-500/50 rounded-lg p-4 mb-6 flex gap-3">
                             <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
                             <p className="text-red-200 text-sm">
-                                You don't have permission to access this resource. Admin access is required.
+                                Your account does not have access to this page.
                             </p>
                         </div>
 
                         <p className="text-gray-400 text-sm mb-6">
-                            This admin dashboard is restricted to authorized administrators only. If you believe this is an error, please contact support.
+                            Contact your branch manager or administrator for access.
                         </p>
 
                         <div className="space-y-3">

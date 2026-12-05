@@ -1,4 +1,7 @@
-import { ClientSession, FilterQuery } from 'mongoose';
+import { ClientSession, FilterQuery, Types } from 'mongoose';
+import { receiptPrices, type CheckoutPricing } from '../../domain/order/order.calculator';
+import { AuthorizationScope, workforceBranchFilter } from '../../utils/authorizationScope';
+import User from '../../models/User';
 import OrderModel from './order.model';
 import type { IOrder, OrderStatus } from './order.model';
 
@@ -8,6 +11,11 @@ export type { IOrder };
 
 // ─── Input shapes accepted by the repository ─────────────────────────────────
 export interface CreateOrderData {
+    _id?: Types.ObjectId;
+    guestTokenHash?: string;
+    currency?: string;
+    customerPricing?: CheckoutPricing;
+    taxRate?: number;
     user?: string;
     restaurantId: string;
     branchId: string;
@@ -41,6 +49,16 @@ export interface PaginatedResult<T> {
 // ─── OrderRepository ──────────────────────────────────────────────────────────
 
 export class OrderRepository {
+    static workforceAccess(scope: AuthorizationScope): FilterQuery<IOrder> {
+        const branches = workforceBranchFilter(scope).branchId.$in.map(id => new Types.ObjectId(id));
+        const actor = new Types.ObjectId(scope.userId);
+        const ownership = { restaurantId: new Types.ObjectId(scope.restaurantId), branchId: { $in: branches } };
+        if (scope.role === 'chef' || scope.role === 'kitchen') return { ...ownership, 'chefAssignment.chefId':actor, 'chefAssignment.rejected':{$ne:true} };
+        if (scope.role === 'waiter') return { ...ownership, createdBy:actor };
+        if (scope.role === 'delivery') return { ...ownership, assignedTo:actor };
+        return ['admin','manager'].includes(scope.role) ? ownership : { ...ownership,user:actor };
+    }
+
 
     /** Persist a new order document inside an optional session. */
     static async create(
@@ -50,6 +68,7 @@ export class OrderRepository {
         const [order] = await OrderModel.create(
             [
                 {
+                    _id: data._id, guestTokenHash: data.guestTokenHash, currency: data.currency, customerPricing: data.customerPricing, taxRate: data.taxRate,
                     user: data.user ?? undefined,
                     restaurantId: data.restaurantId,
                     branchId: data.branchId,
@@ -100,40 +119,13 @@ export class OrderRepository {
         return q.exec();
     }
 
-    /** Find an order by orderCode (public status polling). */
-    static async findByCode(orderCode: string): Promise<Partial<IOrder> | null> {
-        const raw = await OrderModel
-            .findOne({ orderCode })
-            .select('orderStatus updatedAt orderCode paymentStatus isPaid')
-            .lean()
-            .exec();
-        return raw as unknown as Partial<IOrder> | null;
-    }
+    static readonly receiptFields = '_id orderCode orderStatus orderType branchId tableNumber createdAt updatedAt paymentStatus paymentMethod isPaid currency taxRate subTotal tax deliveryFee totalAmount items.menuItem items.dealId items.isDeal items.name items.image items.price items.quantity items.spiceLevel items.addons';
 
-    /** Find a fully-populated order by _id (admin / user detail view). */
-    static async findByIdPopulated(orderId: string): Promise<IOrder | null> {
-        return OrderModel
-            .findById(orderId)
-            .populate('user', 'name email phone')
-            .populate('branchId', 'name location contactNumber email')
-            .populate('items.menuItem')
-            .exec();
-    }
-
-    /** Hybrid lookup: find by _id (if valid ObjectId) or orderCode. */
-    static async findByIdOrCode(identifier: string): Promise<IOrder | null> {
-        const isObjectId = /^[0-9a-fA-F]{24}$/.test(identifier);
-
-        const filter = isObjectId
-            ? { $or: [{ _id: identifier }, { orderCode: identifier }] }
-            : { orderCode: identifier };
-
-        return OrderModel
-            .findOne(filter)
-            .populate('user', 'name email phone')
-            .populate('branchId', 'name location contactNumber email')
-            .populate('items.menuItem')
-            .exec();
+    static async readReceipt(identifier: string, access: FilterQuery<IOrder>, statusOnly = false) {
+        const target = Types.ObjectId.isValid(identifier) ? { $or: [{ _id: identifier }, { orderCode: identifier }] } : { orderCode: identifier };
+        const order = await OrderModel.findOne({ $and: [access, target] }).select(statusOnly
+            ? '_id orderCode orderStatus paymentStatus isPaid updatedAt' : this.receiptFields + ' customerPricing').lean();
+        return order && receiptPrices(order);
     }
 
     /** Paginated list of orders for a specific user. */
@@ -142,57 +134,60 @@ export class OrderRepository {
         page: number,
         limit: number,
         branchId?: string,
-    ): Promise<PaginatedResult<IOrder>> {
+    ) {
         const offset = (page - 1) * limit;
-        const filter: any = { user: userId };
+        const filter: FilterQuery<IOrder> = { user: userId };
         if (branchId && branchId !== 'all') {
             filter.branchId = branchId;
         }
 
         const [total, rawItems] = await Promise.all([
             OrderModel.countDocuments(filter),
-            OrderModel.find(filter)
+            OrderModel.find(filter).select(this.receiptFields + ' customerPricing')
                 .sort({ createdAt: -1 })
                 .skip(offset)
                 .limit(limit)
                 .lean()
                 .exec(),
         ]);
-        const items = rawItems as unknown as IOrder[];
+        const items = rawItems.map(order => receiptPrices(order));
 
         return { items, total, totalPages: Math.ceil(total / limit), currentPage: page };
     }
 
     /** Paginated + searchable list (admin). */
-    static async findAll(
-        page: number,
-        limit: number,
-        search: string,
-        customFilter: FilterQuery<IOrder> = {}
-    ): Promise<PaginatedResult<IOrder>> {
-        const offset = (page - 1) * limit;
-
-        // Merge search regex with our RBAC/Branch filter
-        const filter = search
-            ? { ...customFilter, $or: [{ orderCode: { $regex: search, $options: 'i' } }] }
-            : customFilter;
-
-        const [total, rawItems] = await Promise.all([
+    static async findAll(page: number, limit: number, search: string, customFilter: FilterQuery<IOrder>) {
+        const filter = search ? { ...customFilter, orderCode: { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } } : customFilter;
+        const [total, rows] = await Promise.all([
             OrderModel.countDocuments(filter),
-            OrderModel.find(filter)
-                .populate('user', 'name email phone')
-                .populate('chefAssignment.chefId', 'name onDuty activeOrdersCount maxCapacity')
-                .populate('waiterFlow.createdBy', 'name')
-                .populate('waiterFlow.servedBy', 'name')
-                .sort({ createdAt: -1 })
-                .skip(offset)
-                .limit(limit)
-                .lean()
-                .exec(),
+            OrderModel.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
         ]);
-        const items = rawItems as unknown as IOrder[];
-
-        return { items, total, totalPages: Math.ceil(total / limit), currentPage: page };
+        const targets = rows.flatMap(row => [
+            { role:'user', _id:row.user ?? null },
+            { restaurantId:row.restaurantId,branchId:row.branchId,
+                _id:{ $in:[row.user,row.chefAssignment?.chefId,row.waiterFlow?.createdBy,row.waiterFlow?.servedBy,row.assignedTo].filter(Boolean) } },
+        ]);
+        const people = targets.length ? await User.find({$or:targets})
+            .select('name email phone role restaurantId branchId onDuty activeOrdersCount maxCapacity').lean() : [];
+        const byId = new Map(people.map(user => [String(user._id),user]));
+        const items = rows.map(row => {
+            function member(id?:Types.ObjectId) {
+                const user = id && byId.get(String(id));
+                return user && user.restaurantId?.equals(row.restaurantId) && user.branchId?.equals(row.branchId) ? user : undefined;
+            }
+            const buyer = row.user && byId.get(String(row.user));
+            const account = buyer?.role === 'user' ? buyer : member(row.user);
+            const chef = member(row.chefAssignment?.chefId);
+            const creator = member(row.waiterFlow?.createdBy) ?? (row.user?.equals(row.waiterFlow?.createdBy) ? account : undefined);
+            const server = member(row.waiterFlow?.servedBy);
+            return { ...row, user:account && {_id:account._id,name:account.name,email:account.email,phone:account.phone},
+                assignedTo:member(row.assignedTo)?._id,
+                chefAssignment:row.chefAssignment && { ...row.chefAssignment, chefId:chef && ['chef','kitchen'].includes(chef.role)
+                    ? {_id:chef._id,name:chef.name,onDuty:chef.onDuty,activeOrdersCount:chef.activeOrdersCount,maxCapacity:chef.maxCapacity} : null },
+                waiterFlow:row.waiterFlow && { ...row.waiterFlow, createdBy:creator && {_id:creator._id,name:creator.name},
+                    servedBy:server && {_id:server._id,name:server.name} } };
+        });
+        return { items,total,totalPages:Math.ceil(total/limit),currentPage:page };
     }
 
     /** Find expired, unpaid orders that haven't yet been cancelled. */

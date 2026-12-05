@@ -1,4 +1,5 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
+import type { CheckoutPricing } from '../../domain/order/order.calculator';
 
 export interface IOrderItem {
     menuItem: Types.ObjectId;
@@ -8,15 +9,16 @@ export interface IOrderItem {
     price: number;  // price locked at time of order
     spiceLevel?: string;
     addons?: string[];
+    dealUnitCost?: number;
     isDeal?: boolean;
     dealId?: Types.ObjectId | string;
 }
 
 export interface IDeliveryAddress {
-    street: string;
-    city: string;
-    state: string;
-    zipCode: string;
+    street?: string;
+    city?: string;
+    state?: string;
+    zipCode?: string;
 }
 
 export type OrderStatus =
@@ -51,6 +53,10 @@ export interface IOrder extends Document {
     paymentStatus: PaymentStatus;
     isPaid: boolean;
     paidAt?: Date;
+    guestTokenHash?: string;
+    currency?: string;
+    customerPricing?: CheckoutPricing;
+    taxRate?: number;
     stripePaymentIntentId?: string;
     stripeCheckoutSessionId?: string;
     bankTransferProof?: {
@@ -67,6 +73,7 @@ export interface IOrder extends Document {
     chefAssignment?: {
         chefId: Types.ObjectId;
         assignedAt: Date;
+        capacityHeld?: boolean;
         acceptedAt?: Date;
         startedPreparingAt?: Date;
         readyAt?: Date;
@@ -81,6 +88,9 @@ export interface IOrder extends Document {
     tax: number;
     deliveryFee: number;
     couponCode?: string; // Applied coupon code
+    loyaltyPointsEarned?: number;
+    loyaltyPointsRedeemed?: number;
+    loyaltyDiscountAmount?: number;
     discountAmount?: number; // Discount applied
     reviewStatus: 'pending' | 'reviewed' | 'dismissed';
     reviewId?: Types.ObjectId;
@@ -113,11 +123,12 @@ const orderItemSchema = new Schema<IOrderItem>(
             required: true,
         },
         name: { type: String, required: true },
-        image: { type: String, required: true },
+        image: { type: String, default: '' },
         quantity: { type: Number, required: true, min: [1, 'Quantity must be at least 1'] },
         price: { type: Number, required: true, min: [0, 'Price cannot be negative'] },
         spiceLevel: { type: String, default: 'Normal' },
         addons: { type: [String], default: [] },
+        dealUnitCost: { type: Number, min: 0, select: false },
         isDeal: { type: Boolean, default: false },
         dealId: {
             type: Schema.Types.ObjectId,
@@ -125,7 +136,7 @@ const orderItemSchema = new Schema<IOrderItem>(
             required: false,
         },
     },
-    { _id: false },
+    { _id: false, toJSON: { transform(_doc, value) { delete value.dealUnitCost; return value; } } },
 );
 
 const deliveryAddressSchema = new Schema<IDeliveryAddress>(
@@ -213,6 +224,16 @@ const orderSchema = new Schema<IOrder>(
         paidAt: {
             type: Date,
         },
+        guestTokenHash: { type: String, select: false },
+        currency: { type: String, immutable: true },
+        customerPricing: { type: new Schema({
+            currency: { type: String, required: true }, pkrPerUnit: { type: Number, required: true },
+            rounding: { type: String, required: true }, effectiveAt: { type: Date, required: true },
+            unitPrices: { type: [Number], required: true }, subTotal: { type: Number, required: true },
+            tax: { type: Number, required: true }, deliveryFee: { type: Number, required: true },
+            totalAmount: { type: Number, required: true },
+        }, { _id: false }), immutable: true },
+        taxRate: { type: Number, immutable: true },
         stripePaymentIntentId: {
             type: String,
         },
@@ -254,6 +275,7 @@ const orderSchema = new Schema<IOrder>(
         chefAssignment: {
             chefId: { type: Schema.Types.ObjectId, ref: 'ResturentUser' },
             assignedAt: { type: Date, default: Date.now },
+            capacityHeld: Boolean,
             acceptedAt: Date,
             startedPreparingAt: Date,
             readyAt: Date,
@@ -290,6 +312,9 @@ const orderSchema = new Schema<IOrder>(
             type: String,
             index: true,
         },
+        loyaltyPointsEarned: { type: Number, min: 0 },
+        loyaltyDiscountAmount: { type: Number, min: 0 },
+        loyaltyPointsRedeemed: { type: Number, min: 0 },
         discountAmount: {
             type: Number,
             default: 0,
@@ -381,7 +406,6 @@ orderSchema.index({
 
 // Existing indexes (keeping for backward compatibility)
 orderSchema.index({ restaurantId: 1, branchId: 1 });
-orderSchema.index({ restaurantId: 1 });
 orderSchema.index({ user: 1, createdAt: -1 });
 orderSchema.index({ branchId: 1, orderStatus: 1 });
 orderSchema.index({ stripePaymentIntentId: 1 }, { sparse: true });

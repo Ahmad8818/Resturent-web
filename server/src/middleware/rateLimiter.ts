@@ -1,9 +1,10 @@
 import rateLimit from 'express-rate-limit';
 
 /** Applied only to auth routes – prevents brute-force attacks */
-export const authLimiter = rateLimit({
+const createAuthLimiter = (skipSuccessfulRequests = false) => rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
     max: 5,
+    skipSuccessfulRequests,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -12,6 +13,11 @@ export const authLimiter = rateLimit({
         message: 'Too many requests from this IP address. Please try again in 15 minutes.',
     },
 });
+
+export const authLimiter = createAuthLimiter();
+export const resetLimiter = createAuthLimiter(true);
+export const staffVerificationLimiter = createAuthLimiter();
+export const googleLimiter = createAuthLimiter(true);
 
 /** Global API limiter */
 export const globalLimiter = rateLimit({

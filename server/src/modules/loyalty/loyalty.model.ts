@@ -5,6 +5,7 @@ export type LoyaltyTier = 'BRONZE' | 'SILVER' | 'GOLD' | 'PLATINUM';
 export interface ILoyaltyProgram extends Document {
     _id: Types.ObjectId;
     userId: Types.ObjectId;
+    restaurantId: Types.ObjectId;
     branchId: Types.ObjectId;
     points: number; // Current available points
     totalPointsEarned: number; // Lifetime points
@@ -18,6 +19,7 @@ export interface ILoyaltyProgram extends Document {
     lastRedeemDate?: Date;
     redeemHistory: Array<{
         orderId: Types.ObjectId;
+        reversedAt?: Date;
         pointsUsed: number;
         discountAmount: number;
         date: Date;
@@ -33,13 +35,12 @@ const loyaltySchema = new Schema<ILoyaltyProgram>(
             type: Schema.Types.ObjectId,
             ref: 'ResturentUser',
             required: true,
-            unique: true,
-            index: true,
         },
+        restaurantId: { type: Schema.Types.ObjectId, ref: 'Restaurant', required: true },
         branchId: {
             type: Schema.Types.ObjectId,
             ref: 'Branch',
-            index: true,
+            required: true,
         },
         points: {
             type: Number,
@@ -88,6 +89,7 @@ const loyaltySchema = new Schema<ILoyaltyProgram>(
                     type: Schema.Types.ObjectId,
                     ref: 'Order',
                 },
+                reversedAt: Date,
                 pointsUsed: Number,
                 discountAmount: Number,
                 date: {
@@ -107,10 +109,10 @@ const loyaltySchema = new Schema<ILoyaltyProgram>(
     }
 );
 
-// Indexes
-loyaltySchema.index({ userId: 1, tier: 1 });
-loyaltySchema.index({ branchId: 1, tier: 1 });
-loyaltySchema.index({ totalSpent: -1 }); // For leaderboards
+loyaltySchema.index({ restaurantId: 1, branchId: 1, userId: 1 }, {
+    name: 'uniq_loyalty_branch_member', unique: true, partialFilterExpression: { restaurantId: { $type: 'objectId' } },
+});
+loyaltySchema.index({ restaurantId: 1, branchId: 1, isActive: 1, totalSpent: -1 });
 
 const LoyaltyModel = mongoose.model<ILoyaltyProgram>('LoyaltyProgram', loyaltySchema);
 

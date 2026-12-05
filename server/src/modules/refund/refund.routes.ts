@@ -91,4 +91,7 @@ router.patch(
     refundController.rejectRefund
 );
 
+router.patch('/:refundId/settle', restrictTo('admin'), refundController.settleManual);
+router.get('/:refundId/evidence', restrictTo('admin'), refundController.getManualEvidence);
+
 export default router;

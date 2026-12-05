@@ -1,3 +1,4 @@
+import { formatOrderMoney } from '@/utils/formatOrderMoney';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MessageSquare, X } from 'lucide-react';
@@ -56,7 +57,7 @@ export const ReviewPromptModal: React.FC<ReviewPromptModalProps> = ({
             </div>
             <div>
               <p className="font-semibold text-slate-900">Total</p>
-              <p>₨{order.totalAmount.toFixed(2)}</p>
+              <p>{formatOrderMoney(order.totalAmount, order.currency)}</p>
             </div>
           </div>
         </div>

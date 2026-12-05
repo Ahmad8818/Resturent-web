@@ -42,23 +42,16 @@ export const validate =
 
                 // Replace the original data with validated (and possibly transformed) data
                 // Only assign for body, query, and params (the mutable parts)
-                if (source === ValidationSource.BODY) {
-                    (req as any).body = validatedData;
-                } else if (source === ValidationSource.QUERY) {
-                    // Mutate req.query as it's often a getter and read-only
-                    Object.keys(req.query).forEach(key => delete (req.query as any)[key]);
-                    Object.assign(req.query, validatedData);
-                } else if (source === ValidationSource.PARAMS) {
-                    // Mutate req.params for consistency
-                    Object.keys(req.params).forEach(key => delete (req.params as any)[key]);
-                    Object.assign(req.params, validatedData);
-                }
+                // Express 5 computes query through a prototype getter on each read.
+                Object.defineProperty(req, source, {
+                    value: validatedData, configurable: true, enumerable: true, writable: true,
+                });
 
                 next();
             } catch (err) {
                 if (err instanceof ZodError) {
                     // Format Zod errors into a user-friendly message
-                    const formattedErrors = err.issues.map((error: any) => ({
+                    const formattedErrors = err.issues.map(error => ({
                         field: error.path.join('.'),
                         message: error.message,
                         code: error.code,
@@ -66,7 +59,7 @@ export const validate =
 
                     return next(
                         new AppError(
-                            `Validation Error: ${formattedErrors.map((e: any) => `${e.field}: ${e.message}`).join('; ')}`,
+                            `Validation Error: ${formattedErrors.map(e => `${e.field}: ${e.message}`).join('; ')}`,
                             400,
                         ),
                     );

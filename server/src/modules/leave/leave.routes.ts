@@ -190,10 +190,7 @@ router.get(
 );
 
 
-router.get(
- '/:id',
- getLeaveById
-);
+
 
 
 router.patch(
@@ -267,5 +264,10 @@ router.delete(
 );
 
 
+
+router.get(
+ '/:id',
+ getLeaveById
+);
 
 export default router;

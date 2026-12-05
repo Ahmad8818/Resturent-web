@@ -146,7 +146,6 @@ const menuItemSchema = new Schema<IMenuItem, IMenuItemModel>(
 menuItemSchema.index({ name: 'text', description: 'text' });
 menuItemSchema.index({ category: 1 });
 menuItemSchema.index({ restaurantId: 1, branchId: 1 });
-menuItemSchema.index({ restaurantId: 1 });
 menuItemSchema.index({ branchId: 1 });
 menuItemSchema.index({ averageRating: -1 });
 menuItemSchema.index({ price: 1 });

@@ -1,6 +1,8 @@
+import { formatOrderMoney } from '@/utils/formatOrderMoney';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import api from '@/config/api';
+import { orderService } from '@/services/order.service';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import { useQuery } from '@tanstack/react-query';
 import {
   ShoppingBag, ArrowLeft, RefreshCw, AlertCircle,
@@ -9,39 +11,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useBranch } from '@/hooks/useBranch';
-import { OrderStatus } from '@/types/order';
-
-// ─── Backend-matching Interfaces ───────────────────────────────────────────────
-interface IOrderItem {
-  menuItemId: string;
-  name: string;
-  quantity: number;
-  price: number;
-}
-
-interface IDeliveryAddress {
-  street: string;
-  city: string;
-  state: string;
-  zipCode: string;
-}
-
-interface IOrder {
-  _id: string;
-  orderCode: string;
-  userId: string;
-  branchId: string;
-  items: IOrderItem[];
-  deliveryAddress: IDeliveryAddress;
-  paymentMethod: string;
-  paymentStatus: string;
-  orderStatus: OrderStatus;
-  totalAmount: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-const STATUS_CONFIG: Record<string, { label: string, color: string, Icon: any }> = {
+const STATUS_CONFIG: Record<string, { label: string, color: string, Icon: typeof Clock }> = {
   CREATED: { label: 'Created', color: 'bg-yellow-100 text-yellow-600 border-yellow-200', Icon: Clock },
   CONFIRMED: { label: 'Confirmed', color: 'bg-blue-100 text-blue-600 border-blue-200', Icon: CheckCircle2 },
   PREPARING: { label: 'Preparing', color: 'bg-orange-100 text-orange-600 border-orange-200', Icon: ChefHat },
@@ -89,17 +59,14 @@ export const OrderStatusPage: React.FC = () => {
 
   // 1. Fetch all user orders with React Query
   const {
-    data: orders = [] as IOrder[],
+    data: orders = [],
     isLoading: isFetching,
     error,
     refetch
   } = useQuery({
     queryKey: ['myOrders', user?._id, activeBranchId],
     queryFn: async () => {
-      const response = await api.get<{ success: boolean; data: any }>(
-        `/api/orders/my-orders?limit=20${activeBranchId ? `&branchId=${activeBranchId}` : ''}`
-      );
-      const data = response.data.data;
+      const { data } = await orderService.getMyOrders({limit: 20, branchId: activeBranchId || undefined});
       // Handle both raw array and paginated object structure { orders, total }
       if (Array.isArray(data)) return data;
       if (data && Array.isArray(data.orders)) return data.orders;
@@ -109,7 +76,7 @@ export const OrderStatusPage: React.FC = () => {
     refetchInterval: 120000, // Poll every 2 minutes to keep it live
   });
 
-  const fetchError = error ? (error as any)?.response?.data?.message || 'Failed to load your orders.' : '';
+  const fetchError = error ? apiErrorMessage(error, 'Failed to load your orders.') : '';
 
   if (authLoading || isFetching) return <TableSkeleton />;
 
@@ -203,7 +170,7 @@ export const OrderStatusPage: React.FC = () => {
                 <p className="text-xs font-black uppercase tracking-widest text-orange-600 mb-1">📍 Track Your Order</p>
                 <h2 className="text-xl font-black text-orange-900 mb-2">Your order is {STATUS_CONFIG[latestNonDeliveredOrder.orderStatus]?.label || 'processing'}!</h2>
                 <p className="text-sm text-orange-800">
-                  Order <span className="font-bold">#{latestNonDeliveredOrder.orderCode}</span> • {latestNonDeliveredOrder.items.length} {latestNonDeliveredOrder.items.length === 1 ? 'item' : 'items'} • ₨{latestNonDeliveredOrder.totalAmount.toFixed(2)}
+                  Order <span className="font-bold">#{latestNonDeliveredOrder.orderCode}</span> • {latestNonDeliveredOrder.items.length} {latestNonDeliveredOrder.items.length === 1 ? 'item' : 'items'} • {formatOrderMoney(latestNonDeliveredOrder.totalAmount, latestNonDeliveredOrder.currency)}
                 </p>
               </div>
               <button
@@ -233,7 +200,7 @@ export const OrderStatusPage: React.FC = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {sortedOrders.map((order) => {
-                    const status = STATUS_CONFIG[order.orderStatus] || STATUS_CONFIG.pending;
+                    const status = STATUS_CONFIG[order.orderStatus] || STATUS_CONFIG.CREATED;
                     const StatusIcon = status.Icon;
                     const isNonDelivered = order.orderStatus !== 'COMPLETED' && order.orderStatus !== 'DELIVERED' && order.orderStatus !== 'CANCELLED';
 
@@ -241,14 +208,14 @@ export const OrderStatusPage: React.FC = () => {
                       <tr key={order._id} className="hover:bg-slate-50/50 transition-colors group">
                         <td className="px-6 py-5">
                           <div className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-black tracking-wide border transition-all ${status.color}`}>
-                            <StatusIcon size={12} className={order.orderStatus !== 'delivered' && order.orderStatus !== 'cancelled' ? 'animate-pulse' : ''} />
+                            <StatusIcon size={12} className={isNonDelivered ? 'animate-pulse' : ''} />
                             {status.label.toUpperCase()}
                           </div>
                         </td>
                         <td className="px-6 py-5">
                           <div className="flex flex-col max-w-[200px]">
                             <span className="text-sm font-bold text-slate-800 line-clamp-1 truncate">
-                              {order.items.map((i: IOrderItem) => i.name).join(', ')}
+                              {order.items.map(i => i.name).join(', ')}
                             </span>
                             <span className="text-[10px] text-slate-400 font-medium">
                               {order.items.length} {order.items.length === 1 ? 'item' : 'items'}
@@ -256,7 +223,7 @@ export const OrderStatusPage: React.FC = () => {
                           </div>
                         </td>
                         <td className="px-6 py-5">
-                          <span className="text-sm font-black text-slate-900">₨{order.totalAmount.toFixed(2)}</span>
+                          <span className="text-sm font-black text-slate-900">{formatOrderMoney(order.totalAmount, order.currency)}</span>
                         </td>
                         <td className="px-6 py-5">
                           <span className="text-[11px] font-mono font-bold bg-slate-100 text-slate-600 px-2 py-1 rounded-md tracking-tighter">

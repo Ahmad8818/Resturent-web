@@ -31,7 +31,7 @@ const tableBookingSchema = new Schema<ITableBooking>(
         },
         user: {
             type: Schema.Types.ObjectId,
-            ref: 'User',
+            ref: 'ResturentUser',
             // Optional: allows unauthenticated / guest reservations
         },
         table: {

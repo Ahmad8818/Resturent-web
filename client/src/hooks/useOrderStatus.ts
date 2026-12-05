@@ -1,61 +1,54 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import { orderService } from '@/services/order.service';
+import type { OrderStatus } from '@/types/order';
 
-/**
- * useOrderStatus - Universal hook for polling order status.
- * Replaces complex socket logic with reliable, production-ready REST polling.
- */
-export const useOrderStatus = (orderCode: string | null) => {
-    const [status, setStatus] = useState<string>('CREATED');
-    const [isPaid, setIsPaid] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const [isPolling, setIsPolling] = useState(false);
+interface ReceiptState {
+    orderCode: string | null;
+    status: OrderStatus;
+    isPaid: boolean;
+    error: string | null;
+    isPolling: boolean;
+}
 
-    const pollStatus = useCallback(async () => {
-        if (!orderCode) return;
+function initialState(orderCode: string | null): ReceiptState {
+    return { orderCode, status: 'CREATED', isPaid: false, error: null, isPolling: Boolean(orderCode) };
+}
 
-        try {
-            const response = await orderService.getOrderStatus(orderCode);
-            if (response.success && response.data) {
-                const newStatus = response.data.orderStatus;
-                const paid = response.data.isPaid || newStatus === 'paid' || newStatus === 'CONFIRMED' || newStatus === 'PREPARING';
-
-                setStatus(newStatus);
-                setIsPaid(paid);
-
-                // Stop polling if order reaching a 'confirmed' or 'paid' state
-                if (paid) {
-                    setIsPolling(false);
-                }
-            }
-        } catch (err: any) {
-            console.error('[useOrderStatus] Poll failed:', err);
-            setError('Failed to fetch order status');
-        }
-    }, [orderCode]);
+export function useOrderStatus(orderCode: string | null) {
+    const [state, setState] = useState(() => initialState(orderCode));
+    if (state.orderCode !== orderCode) setState(initialState(orderCode));
 
     useEffect(() => {
         if (!orderCode) return;
-
-        setIsPolling(true);
-        const interval = setInterval(pollStatus, 3000); // Poll every 3 seconds
-
-        // Stop polling after 60 seconds (safety timeout)
-        const timeout = setTimeout(() => {
-            clearInterval(interval);
-            setIsPolling(false);
+        const controller = new AbortController();
+        let retry: ReturnType<typeof setTimeout>;
+        const deadline = setTimeout(() => {
+            controller.abort();
+            clearTimeout(retry);
+            setState(previous => ({...previous, isPolling: false}));
         }, 60000);
 
+        async function poll(code: string) {
+            try {
+                const { data } = await orderService.getOrderStatus(code, controller.signal);
+                if (controller.signal.aborted) return;
+                setState({ orderCode: code, status: data.orderStatus, isPaid: data.isPaid, isPolling: !data.isPaid, error: null });
+                if (data.isPaid) {
+                    clearTimeout(deadline);
+                    return;
+                }
+            } catch {
+                if (controller.signal.aborted) return;
+                setState(previous => ({...previous, error: 'Failed to fetch order status'}));
+            }
+            retry = setTimeout(() => void poll(code), 3000);
+        }
+        void poll(orderCode);
         return () => {
-            clearInterval(interval);
-            clearTimeout(timeout);
+            controller.abort();
+            clearTimeout(deadline);
+            clearTimeout(retry);
         };
-    }, [orderCode, pollStatus]);
-
-    // Manual stop if status reaches desired state
-    useEffect(() => {
-        if (!isPolling) return;
-    }, [isPolling]);
-
-    return { status, isPaid, error, isPolling };
-};
+    }, [orderCode]);
+    return state;
+}

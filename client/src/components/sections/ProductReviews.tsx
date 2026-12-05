@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Star, Send, User as UserIcon } from 'lucide-react';
 import { IReview, ICreateReview } from '@/types/review';
 import api from '@/config/api';
+import { useBranchContext } from '@/context/BranchContext';
 import { useAuth } from '@/hooks/useAuth';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -15,6 +17,8 @@ interface ProductReviewsProps {
 
 export const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, productName, isDeal = false }) => {
     const { user, isAuthenticated } = useAuth();
+    const { selectedBranch } = useBranchContext();
+    const branchId = selectedBranch?._id;
     const queryClient = useQueryClient();
     const [reviews, setReviews] = useState<IReview[]>([]);
     const [rating, setRating] = useState(5);
@@ -22,26 +26,27 @@ export const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, produ
     const [comment, setComment] = useState('');
     const [submitting, setSubmitting] = useState(false);
 
-    // Fetch reviews
-    useEffect(() => {
-        fetchReviews();
-    }, [productId]);
-
-    const fetchReviews = async () => {
+    const fetchReviews = useCallback(async (signal?: AbortSignal) => {
         try {
             const endpoint = isDeal 
                 ? `/api/reviews/deal/${productId}` 
                 : `/api/reviews/menu-item/${productId}`;
-            const response = await api.get(endpoint);
-            if (response.data.success) {
+            const response = await api.get(endpoint, { params: { branchId }, signal });
+            if (!signal?.aborted && response.data.success) {
                 // API returns { reviews, total, totalPages, currentPage, results }
                 const allReviews = response.data.data?.reviews || [];
                 setReviews(Array.isArray(allReviews) ? allReviews : []);
             }
         } catch (error) {
-            console.error('Error fetching reviews:', error);
+            if (!signal?.aborted) console.error('Error fetching reviews:', error);
         }
-    };
+    }, [isDeal, productId, branchId]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        void fetchReviews(controller.signal);
+        return () => controller.abort();
+    }, [fetchReviews]);
 
     const handleSubmitReview = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -64,7 +69,7 @@ export const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, produ
                 review: comment.trim(),
             };
 
-            const response = await api.post('/api/reviews', reviewData);
+            const response = await api.post('/api/reviews', reviewData, { params: { branchId } });
             
             if (response.data.success) {
                 toast.success('Review added successfully!');
@@ -78,8 +83,8 @@ export const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, produ
                     queryClient.invalidateQueries({ queryKey: ['menu', 'featured'] });
                 }
             }
-        } catch (error: any) {
-            const errorMsg = error.response?.data?.message || 'Failed to add review';
+        } catch (error) {
+            const errorMsg = apiErrorMessage(error, 'Failed to add review');
             toast.error(errorMsg);
         } finally {
             setSubmitting(false);

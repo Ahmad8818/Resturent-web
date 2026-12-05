@@ -13,7 +13,6 @@ import {
   generatePayrollSchema,
   payrollIdParamSchema,
 } from './payroll.schema';
-import StaffProfileModel from '../staff/staff.model';
 
 function parsePage(value: unknown, fallback = 1) {
   const n = parseInt(String(value ?? fallback), 10);
@@ -52,14 +51,6 @@ export const createSalaryProfile = asyncHandler<AuthenticatedRequest>(
 
     const input = createSalaryProfileSchema.parse(req.body);
 
-    const staff = await StaffProfileModel.findOne({
-      _id: input.staffProfileId,
-      restaurantId: req.restaurantId,
-      branchId: req.branchId,
-    }).lean();
-
-    if (!staff) throw new AppError('Staff profile not found in this branch', 404);
-
     const profile = await payrollService.createSalaryProfile(
       {
         salaryType: input.salaryType,
@@ -74,7 +65,6 @@ export const createSalaryProfile = asyncHandler<AuthenticatedRequest>(
       req.restaurantId,
       req.branchId,
       input.staffProfileId,
-      staff.userId,
       req.user._id,
     );
 
@@ -93,7 +83,7 @@ export const updateSalaryProfile = asyncHandler<AuthenticatedRequest>(
       id,
       req.restaurantId,
       req.branchId,
-      input as any,
+      input,
       req.user._id,
     );
 
@@ -147,21 +137,12 @@ export const requestAdvance = asyncHandler<AuthenticatedRequest>(
 
     const input = requestAdvanceSchema.parse(req.body);
 
-    const staff = await StaffProfileModel.findOne({
-      _id: input.staffProfileId,
-      restaurantId: req.restaurantId,
-      branchId: req.branchId,
-    }).lean();
-
-    if (!staff) throw new AppError('Staff profile not found in this branch', 404);
-
     const advance = await payrollService.requestAdvance(
       input.staffProfileId,
       req.restaurantId,
       req.branchId,
       input.amount,
       input.reason,
-      staff.userId,
     );
 
     res.status(201).json(new ApiResponse('Advance request created', advance));
@@ -235,14 +216,6 @@ export const addStaffDue = asyncHandler<AuthenticatedRequest>(
     if (!req.branchId || !req.restaurantId) throw new AppError('Branch context is required', 400);
 
     const input = addStaffDueSchema.parse(req.body);
-    const staff = await StaffProfileModel.findOne({
-      _id: input.staffProfileId,
-      restaurantId: req.restaurantId,
-      branchId: req.branchId,
-    }).lean();
-
-    if (!staff) throw new AppError('Staff profile not found in this branch', 404);
-
     const due = await payrollService.createStaffDue(
       input.staffProfileId,
       req.restaurantId,
@@ -251,7 +224,6 @@ export const addStaffDue = asyncHandler<AuthenticatedRequest>(
       input.description,
       input.totalAmount,
       req.user._id,
-      staff.userId,
     );
 
     res.status(201).json(new ApiResponse('Staff due created', due));
@@ -324,7 +296,8 @@ export const getPayrollSummary = asyncHandler<AuthenticatedRequest>(
     if (!period) throw new AppError('period query parameter is required', 400);
 
     const summary = await payrollService.getPayrollSummary(req.restaurantId, req.branchId, period);
-    res.json(new ApiResponse('Payroll summary retrieved', { period, summary }));
+    const canManage = req.user.role === 'admin' || req.scope.permissions.includes('payroll.manage');
+    res.json(new ApiResponse('Payroll summary retrieved', { period, summary: { ...summary, canManage } }));
   },
 );
 

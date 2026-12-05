@@ -131,9 +131,6 @@ restaurantSchema.index({
  isActive:1
 });
 
-restaurantSchema.index({
-slug:1
-});
 
 const RestaurantModel =
 mongoose.model<IRestaurant>(

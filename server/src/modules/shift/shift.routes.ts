@@ -9,7 +9,6 @@ import {
   getStaffCurrentShift,
   getStaffShiftHistory,
   getShiftStaffAssignments,
-  getCurrentStaffShift,
 } from './shift.controller';
 import { authenticateAndAuthorize, requireRole } from '../../middleware/authenticateAndAuthorize';
 
@@ -21,11 +20,6 @@ router.use(requireRole('admin', 'manager'));
 router.get('/staff/:staffId/current', getStaffCurrentShift);
 router.get('/staff/:staffId/history', getStaffShiftHistory);
 router.get('/:id/staff', getShiftStaffAssignments);
-router.get(
- "/staff/:staffProfileId/current",
- authenticateAndAuthorize,
- getCurrentStaffShift
-);
 
 router.post('/', createShift);
 router.get('/', listShifts);

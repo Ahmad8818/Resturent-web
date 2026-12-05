@@ -254,13 +254,17 @@ export const createBookingSchema = z.object({
         .optional(),
 });
 
+export const editBookingSchema = createBookingSchema.pick({
+    date: true, time: true, guests: true, tableId: true, duration: true, specialRequest: true,
+}).partial();
+
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
 
 /**
  * Updating booking status
  */
 export const updateBookingStatusSchema = z.object({
-    status: z.enum(['pending', 'confirmed', 'seated', 'completed', 'cancelled']),
+    status: z.enum(['pending', 'confirmed', 'seated', 'completed', 'cancelled', 'no_show']),
 });
 
 export type UpdateBookingStatusInput = z.infer<typeof updateBookingStatusSchema>;

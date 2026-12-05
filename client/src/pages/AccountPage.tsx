@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import React, { useState, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -125,8 +126,8 @@ const AccountPage: React.FC = () => {
       });
       setSaveState('success');
       setTimeout(() => setSaveState('idle'), 3000);
-    } catch (err: any) {
-      setSaveError(err?.response?.data?.message || 'Failed to save changes');
+    } catch (err) {
+      setSaveError(apiErrorMessage(err, 'Failed to save changes'));
       setSaveState('error');
     }
   };

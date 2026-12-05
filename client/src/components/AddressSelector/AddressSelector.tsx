@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import React, { useState } from 'react';
 import { useCustomer } from '@/hooks/useCustomer';
 import { useAuth } from '@/hooks/useAuth';
@@ -43,8 +44,8 @@ export const AddressSelector: React.FC = () => {
       setZipCode('');
       setShowAddNew(false);
       toast.success('Address saved to your profile!');
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to save address. Please try again.');
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Failed to save address. Please try again.'));
     } finally {
       setIsSaving(false);
     }

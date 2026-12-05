@@ -5,18 +5,11 @@ import { InventoryService } from './inventory.service';
 import InventoryItemModel from './inventory.model';
 
 export const addInventoryItem = asyncHandler(async (req: Request, res: Response) => {
-  // Get restaurantId from user or fallback to header
-  let restaurantId = req.user?.restaurantId?.toString();
-  if (!restaurantId) {
-    const restaurantIdFromHeader = (req.headers['x-restaurant-id'] as string) || '';
-    if (restaurantIdFromHeader) {
-      restaurantId = restaurantIdFromHeader;
-    }
+  const restaurantId = req.scope?.restaurantId;
+  const branchId = req.scope?.selectedBranchId;
+  if (!restaurantId || !branchId) {
+    throw new Error('Verified restaurant and branch scope are required');
   }
-  
-  // Get branchId from header first, then user fallback
-  const branchIdFromHeader = (req.headers['x-branch-id'] as string) || '';
-  const branchId = branchIdFromHeader || req.user?.branchId?.toString() || process.env.DEFAULT_BRANCH_ID;
 
   const item = await InventoryService.addInventoryItem({
     ...req.body,
@@ -28,10 +21,13 @@ export const addInventoryItem = asyncHandler(async (req: Request, res: Response)
 });
 
 export const restockItem = asyncHandler(async (req: Request, res: Response) => {
-  const branchId = req.user?.branchId || process.env.DEFAULT_BRANCH_ID;
+  const branchId = req.scope?.selectedBranchId;
+  const restaurantId = req.scope?.restaurantId;
+  if (!branchId || !restaurantId) throw new Error('Verified restaurant and branch scope are required');
 
   const item = await InventoryService.restockItem(
     req.params.id as string,
+    restaurantId,
     branchId as string,
     req.body.addedQuantity,
     req.body.inputUnit,
@@ -54,18 +50,22 @@ export const getInventoryItems = asyncHandler(async (req: Request, res: Response
 
 
 export const getLowStockItems = asyncHandler(async (req: Request, res: Response) => {
-  const branchId = req.user?.branchId || process.env.DEFAULT_BRANCH_ID;
+  const branchId = req.scope?.selectedBranchId;
+  if (!branchId) throw new Error('Verified branch scope is required');
 
   const items = await InventoryService.getLowStockItems(branchId as string);
   res.status(200).json(new ApiResponse('Low stock items retrieved', items));
 });
 
 export const deductItem = asyncHandler(async (req: Request, res: Response) => {
-  const branchId = req.user?.branchId || process.env.DEFAULT_BRANCH_ID;
+  const branchId = req.scope?.selectedBranchId;
+  const restaurantId = req.scope?.restaurantId;
+  if (!branchId || !restaurantId) throw new Error('Verified restaurant and branch scope are required');
   const userId = req.user?._id.toString();
 
   const item = await InventoryService.deductItem(
     req.params.id as string,
+    restaurantId,
     branchId as string,
     req.body.deductedQuantity,
     req.body.inputUnit,
@@ -76,10 +76,13 @@ export const deductItem = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const updateInventoryItem = asyncHandler(async (req: Request, res: Response) => {
-  const branchId = req.user?.branchId || process.env.DEFAULT_BRANCH_ID;
+  const branchId = req.scope?.selectedBranchId;
+  const restaurantId = req.scope?.restaurantId;
+  if (!branchId || !restaurantId) throw new Error('Verified restaurant and branch scope are required');
 
   const item = await InventoryService.updateInventoryItem(
     req.params.id as string,
+    restaurantId,
     branchId as string,
     req.body,
   );
@@ -88,10 +91,13 @@ export const updateInventoryItem = asyncHandler(async (req: Request, res: Respon
 });
 
 export const deleteInventoryItem = asyncHandler(async (req: Request, res: Response) => {
-  const branchId = req.user?.branchId || process.env.DEFAULT_BRANCH_ID;
+  const branchId = req.scope?.selectedBranchId;
+  const restaurantId = req.scope?.restaurantId;
+  if (!branchId || !restaurantId) throw new Error('Verified restaurant and branch scope are required');
 
   await InventoryService.deleteInventoryItem(
     req.params.id as string,
+    restaurantId,
     branchId as string,
   );
 
@@ -99,11 +105,14 @@ export const deleteInventoryItem = asyncHandler(async (req: Request, res: Respon
 });
 
 export const restockItemBatch = asyncHandler(async (req: Request, res: Response) => {
-  const branchId = req.user?.branchId || process.env.DEFAULT_BRANCH_ID;
+  const branchId = req.scope?.selectedBranchId;
+  const restaurantId = req.scope?.restaurantId;
+  if (!branchId || !restaurantId) throw new Error('Verified restaurant and branch scope are required');
   const userId = req.user?._id.toString();
 
   const item = await InventoryService.restockItemBatch({
     ...req.body,
+    restaurantId,
     branchId: branchId as string,
     userId: userId as string,
   });
@@ -112,11 +121,14 @@ export const restockItemBatch = asyncHandler(async (req: Request, res: Response)
 });
 
 export const reportWastage = asyncHandler(async (req: Request, res: Response) => {
-  const branchId = req.user?.branchId || process.env.DEFAULT_BRANCH_ID;
+  const branchId = req.scope?.selectedBranchId;
+  const restaurantId = req.scope?.restaurantId;
+  if (!branchId || !restaurantId) throw new Error('Verified restaurant and branch scope are required');
   const userId = req.user?._id.toString();
 
   const item = await InventoryService.reportWastage({
     ...req.body,
+    restaurantId,
     branchId: branchId as string,
     userId: userId as string,
   });
@@ -125,31 +137,38 @@ export const reportWastage = asyncHandler(async (req: Request, res: Response) =>
 });
 
 export const expireBatch = asyncHandler(async (req: Request, res: Response) => {
-  const branchId = req.user?.branchId || process.env.DEFAULT_BRANCH_ID;
+  const branchId = req.scope?.selectedBranchId;
+  const restaurantId = req.scope?.restaurantId;
+  if (!branchId || !restaurantId) throw new Error('Verified restaurant and branch scope are required');
   const userId = req.user?._id.toString();
 
   const item = await InventoryService.manuallyExpireBatch(
     req.params.batchId as string,
     branchId as string,
     userId as string,
+    restaurantId,
   );
 
   res.status(200).json(new ApiResponse('Batch expired successfully', item));
 });
 
 export const deleteBatch = asyncHandler(async (req: Request, res: Response) => {
-  const branchId = req.user?.branchId || process.env.DEFAULT_BRANCH_ID;
+  const branchId = req.scope?.selectedBranchId;
+  const restaurantId = req.scope?.restaurantId;
+  if (!branchId || !restaurantId) throw new Error('Verified restaurant and branch scope are required');
 
   const item = await InventoryService.softDeleteBatch(
     req.params.batchId as string,
     branchId as string,
+    restaurantId,
   );
 
   res.status(200).json(new ApiResponse('Batch deleted successfully', item));
 });
 
 export const getExpiringItems = asyncHandler(async (req: Request, res: Response) => {
-  const branchId = req.user?.branchId || process.env.DEFAULT_BRANCH_ID;
+  const branchId = req.scope?.selectedBranchId;
+  if (!branchId) throw new Error('Verified branch scope is required');
   const days = Number(req.query.days || 7);
 
   const items = await InventoryService.getExpiringItems(branchId as string, days);

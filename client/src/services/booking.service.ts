@@ -1,4 +1,4 @@
-import axios from 'axios';
+import api from '@/config/api';
 import {
   IBranch,
   IPublicBranch,
@@ -13,23 +13,6 @@ import {
   BookingsResponse,
 } from '@/types/booking';
 
-const baseURL = import.meta.env.VITE_API_URL 
-// || 'http://localhost:3000';
-
-const api = axios.create({
-  baseURL,
-  withCredentials: true,
-});
-
-// Add auth token if available
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('accessToken');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
 // ─── Branch API ─────────────────────────────────────────────────────────────
 export const branchService = {
   /**
@@ -37,7 +20,7 @@ export const branchService = {
    * This keeps branch selection available to customers without auth.
    */
   getAllBranches: async (): Promise<IPublicBranch[]> => {
-    const { data } = await api.get<{ success: boolean; data: IPublicBranch[] }>('/public/branches');
+    const { data } = await api.get<{ success: boolean; data: IPublicBranch[] }>('/api/public/branches');
     return data.data;
   },
 
@@ -45,7 +28,7 @@ export const branchService = {
    * Get branch by ID from the public branch endpoint.
    */
   getBranchById: async (branchId: string): Promise<IBranch> => {
-    const { data } = await api.get<{ success: boolean; data: IBranch }>(`/public/branches/${branchId}`);
+    const { data } = await api.get<{ success: boolean; data: IBranch }>(`/api/public/branches/${branchId}`);
     return data.data;
   },
 };

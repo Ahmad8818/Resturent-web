@@ -48,7 +48,7 @@ export const LoginDrawer: React.FC<LoginDrawerProps> = ({ isOpen, onClose }) => 
         });
         toast.success('Successfully authenticated!');
         onClose();
-      } catch (err) {
+      } catch {
         toast.error('Authentication failed');
       }
     }, 1200);

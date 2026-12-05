@@ -180,7 +180,6 @@ const shiftAssignmentSchema = new Schema<IShiftAssignment>(
   { timestamps: true },
 );
 
-shiftAssignmentSchema.index({ staffProfileId: 1, isActive: 1 });
 shiftAssignmentSchema.index({ restaurantId: 1, branchId: 1, shiftId: 1 });
 shiftAssignmentSchema.index(
   { staffProfileId: 1, isActive: 1 },

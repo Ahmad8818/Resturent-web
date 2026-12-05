@@ -1,10 +1,13 @@
+import { formatOrderMoney } from '@/utils/formatOrderMoney';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Star, ArrowLeft } from 'lucide-react';
 import { reviewService } from '@/services/review.service';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'react-hot-toast';
-import { getOrderById } from '@/config/api';
+import { orderService } from '@/services/order.service';
+import type { CustomerReceipt } from '@/types/order';
 
 const OrderReviewPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -12,7 +15,7 @@ const OrderReviewPage: React.FC = () => {
   const { isAuthenticated, isLoading } = useAuth();
   const [rating, setRating] = useState(5);
   const [review, setReview] = useState('');
-  const [order, setOrder] = useState<any | null>(null);
+  const [order, setOrder] = useState<CustomerReceipt | null>(null);
   const [isLoadingOrder, setIsLoadingOrder] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -28,9 +31,9 @@ const OrderReviewPage: React.FC = () => {
     const fetchOrder = async () => {
       setIsLoadingOrder(true);
       try {
-        const response = await getOrderById(id);
-        if (response.data.success) {
-          setOrder(response.data.data);
+        const response = await orderService.getOrderByCode(id);
+        if (response.success) {
+          setOrder(response.data);
         }
       } catch (error) {
         console.error('[OrderReviewPage] Failed to load order details:', error);
@@ -59,8 +62,8 @@ const OrderReviewPage: React.FC = () => {
       });
       toast.success('Thank you! Your review has been submitted.');
       navigate('/');
-    } catch (error: any) {
-      const message = error?.response?.data?.message || 'Failed to submit review.';
+    } catch (error) {
+      const message = apiErrorMessage(error, 'Failed to submit review.');
       toast.error(message);
     } finally {
       setIsSubmitting(false);
@@ -89,7 +92,7 @@ const OrderReviewPage: React.FC = () => {
               </div>
             ) : (
               <>
-                {order?.items?.length > 0 && (
+                {order && order.items.length > 0 && (
                   <div className="space-y-4 mb-8 rounded-3xl border border-slate-200 bg-slate-50 p-5">
                     <div className="flex items-center justify-between">
                       <div>
@@ -98,17 +101,17 @@ const OrderReviewPage: React.FC = () => {
                       </div>
                       <div className="text-right">
                         <p className="text-sm uppercase tracking-[0.24em] text-slate-400">Total</p>
-                        <p className="font-semibold text-slate-900">₨{order.totalAmount?.toFixed(2) ?? '0.00'}</p>
+                        <p className="font-semibold text-slate-900">{formatOrderMoney(order.totalAmount, order.currency)}</p>
                       </div>
                     </div>
                     <div className="space-y-3">
-                      {order.items.map((item: any) => (
-                        <div key={item._id || `${item.menuItemId?._id}-${item.quantity}`} className="flex items-center justify-between rounded-3xl bg-white px-4 py-3 shadow-sm">
+                      {order.items.map((item, index) => (
+                        <div key={`${item.dealId ?? item.menuItem}-${index}`} className="flex items-center justify-between rounded-3xl bg-white px-4 py-3 shadow-sm">
                           <div>
-                            <p className="font-semibold text-slate-900">{item.menuItemId?.name || item.name || 'Menu item'}</p>
+                            <p className="font-semibold text-slate-900">{item.name || 'Menu item'}</p>
                             <p className="text-xs text-slate-500">Quantity: {item.quantity}</p>
                           </div>
-                          <p className="font-semibold text-slate-900">₨{(item.menuItemId?.price || item.price || 0).toFixed(2)}</p>
+                          <p className="font-semibold text-slate-900">{formatOrderMoney(item.price, order.currency)}</p>
                         </div>
                       ))}
                     </div>

@@ -1,3 +1,4 @@
+import { formatOrderMoney } from '@/utils/formatOrderMoney';
 import { useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -19,6 +20,7 @@ export interface ReceiptItem {
 }
 
 export interface ReceiptData {
+  currency?: string;
   id: string;
   date: string;
   type: 'dinein' | 'online' | 'takeaway' | 'booking';
@@ -36,6 +38,7 @@ export interface ReceiptData {
   items?: ReceiptItem[];
   subtotal?: number;
   tax?: number;
+  deliveryFee?: number;
   total?: number;
   tableNumber?: string;
 
@@ -196,7 +199,7 @@ if (!isOpen || !data) return null;
                             <td className="py-3 font-medium">{item.name}</td>
                             <td className="py-3 text-center text-zinc-500">{item.quantity}</td>
                             <td className="py-3 text-right font-bold">
-                              ₨{(item.price * item.quantity).toFixed(2)}
+                              {formatOrderMoney(item.price * item.quantity, data.currency)}
                             </td>
                           </tr>
                         ))}
@@ -206,15 +209,18 @@ if (!isOpen || !data) return null;
                     <div className="space-y-2 pt-4 border-t border-zinc-50">
                       <div className="flex justify-between text-xs text-zinc-500">
                         <span>Subtotal</span>
-                        <span className="font-bold">₨{data.subtotal?.toFixed(2)}</span>
+                        <span className="font-bold">{formatOrderMoney(data.subtotal, data.currency)}</span>
                       </div>
                       <div className="flex justify-between text-xs text-zinc-500">
-                        <span>Tax (15%)</span>
-                        <span className="font-bold">₨{data.tax?.toFixed(2)}</span>
+                        <span>Tax</span>
+                        <span className="font-bold">{formatOrderMoney(data.tax, data.currency)}</span>
                       </div>
+                      {!!data.deliveryFee && <div className="flex justify-between text-xs text-zinc-500">
+                        <span>Delivery fee</span><span>{formatOrderMoney(data.deliveryFee, data.currency)}</span>
+                      </div>}
                       <div className="flex justify-between text-xl font-black text-secondary pt-2">
                         <span>Total</span>
-                        <span className="text-primary">₨{data.total?.toFixed(2)}</span>
+                        <span className="text-primary">{formatOrderMoney(data.total, data.currency)}</span>
                       </div>
                     </div>
                   </div>

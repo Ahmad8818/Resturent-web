@@ -24,25 +24,11 @@ export function RootLayout({ children }: RootLayoutProps) {
 
     const location = useLocation();
 
+    const [promptOnArrival, setPromptOnArrival] = useState(() => !sessionStorage.getItem(SESSION_BRANCH_PROMPTED_KEY));
+    const promptForBranch = promptOnArrival && isBranchHydrated && !selectedBranch;
     useEffect(() => {
-        // Guard 1: Wait until BranchContext has finished loading from localStorage.
-        // selectedBranch is null during the async load — we must not act on that.
-        if (!isBranchHydrated) return;
-
-        // Guard 2: If user already has a branch selected (restored from localStorage), done.
-        if (selectedBranch) return;
-
-        // Guard 3: We only prompt once per browser session (survives SPA navigation,
-        // resets on tab/browser close). This prevents the selector from re-opening
-        // if user dismisses it or navigates around.
-        const alreadyPrompted = sessionStorage.getItem(SESSION_BRANCH_PROMPTED_KEY);
-        if (alreadyPrompted) return;
-
-        // First time this session with no branch — show the selector
-        sessionStorage.setItem(SESSION_BRANCH_PROMPTED_KEY, '1');
-        setIsBranchSelectorOpen(true);
-
-    }, [isBranchHydrated, selectedBranch]);
+        if (promptForBranch) sessionStorage.setItem(SESSION_BRANCH_PROMPTED_KEY, '1');
+    }, [promptForBranch]);
 
     useEffect(() => {
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -50,11 +36,11 @@ export function RootLayout({ children }: RootLayoutProps) {
 
     return (
         <div className="min-h-screen flex flex-col">
-            <Navbar onChangeBranch={() => setIsBranchSelectorOpen(true)} />
+            <Navbar key={location.pathname} onChangeBranch={() => setIsBranchSelectorOpen(true)} />
 
             <BranchSelector
-                isOpen={isBranchSelectorOpen}
-                onClose={() => setIsBranchSelectorOpen(false)}
+                isOpen={isBranchSelectorOpen || promptForBranch}
+                onClose={() => { setIsBranchSelectorOpen(false); setPromptOnArrival(false); }}
                 canDismiss={!!selectedBranch}
             />
 

@@ -163,6 +163,7 @@ export interface GeneratePayrollInput {
 }
 
 export interface PayrollSummaryResponse {
+  canManage?: boolean;
   totalPayable: number;
   paidCount: number;
   pendingCount: number;

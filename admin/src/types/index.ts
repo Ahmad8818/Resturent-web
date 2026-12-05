@@ -32,6 +32,9 @@ export interface OrderItem {
 }
 
 export interface Order {
+  currency?: string;
+  taxRate?: number;
+  customerPricing?: { currency: string; totalAmount: number; subTotal: number; tax: number; deliveryFee: number; unitPrices: number[] };
   _id: string;
   orderCode: string;
   user?: {
@@ -255,6 +258,8 @@ export interface IAddress {
 }
 
 export interface UserData {
+  restaurantId?: string;
+  managerScope?: 'branch' | 'restaurant';
   _id: string;
   name: string;
   email: string;

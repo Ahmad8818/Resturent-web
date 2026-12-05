@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate, Link, useLocation } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import {
     ShoppingCart, X, ChevronRight,
     User, Package, LogOut, ChevronDown, Settings,
@@ -14,7 +14,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/hooks/useAuth';
 import { useOrderTypeStore } from '@/stores/useOrderTypeStore';
 import { useQuery } from '@tanstack/react-query';
-import api from '@/config/api';
+import { orderService } from '@/services/order.service';
 import { useBranch } from '@/hooks/useBranch';
 
 const navLinks = [
@@ -23,7 +23,7 @@ const navLinks = [
     { name: 'About', href: '/about' },
 ];
 
-const typeIcons: Record<string, any> = {
+const typeIcons: Record<string, typeof Utensils> = {
     dinein: Utensils,
     online: Truck,
     tailwind: ShoppingBag,
@@ -55,17 +55,14 @@ export function Navbar({ onChangeBranch }: { onChangeBranch?: () => void }) {
     const { selectedBranch } = useBranch();
     const cartCount = items.length;
     const navigate = useNavigate();
-    const location = useLocation();
     const dropdownRef = useRef<HTMLDivElement>(null);
 
     // Fetch undelivered orders
     const { data: orders = [] } = useQuery({
         queryKey: ['undeliveredOrders', user?._id],
         queryFn: async () => {
-            const response = await api.get<{ success: boolean; data: any[] }>(
-                `/api/orders/my-orders?limit=100`
-            );
-            return Array.isArray(response.data.data) ? response.data.data : [];
+            const { data } = await orderService.getMyOrders({limit: 100});
+            return Array.isArray(data) ? data : data.orders;
         },
         enabled: !!user && isAuthenticated,
         refetchInterval: 60000, 
@@ -73,7 +70,7 @@ export function Navbar({ onChangeBranch }: { onChangeBranch?: () => void }) {
 
     const undeliveredCount = orders.filter(
         order => order.orderStatus &&
-            !['delivered', 'cancelled'].includes(order.orderStatus)
+            !['DELIVERED', 'COMPLETED', 'CANCELLED'].includes(order.orderStatus)
     ).length;
 
     useEffect(() => {
@@ -86,11 +83,6 @@ export function Navbar({ onChangeBranch }: { onChangeBranch?: () => void }) {
         document.body.style.overflow = isMobileMenuOpen ? 'hidden' : 'unset';
         return () => { document.body.style.overflow = 'unset'; };
     }, [isMobileMenuOpen]);
-
-    useEffect(() => {
-        setIsMobileMenuOpen(false);
-        setIsDropdownOpen(false);
-    }, [location.pathname]);
 
     useEffect(() => {
         const handleClickOutside = (e: MouseEvent) => {

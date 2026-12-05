@@ -1,14 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { isAxiosError } from 'axios';
+import { authApiService } from '../services/authApi';
 import { Mail, AlertCircle, CheckCircle } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 
 const VerifyEmailPage: React.FC = () => {
     const navigate = useNavigate();
     const location = useLocation();
-    const { verifyEmail, isLoading, error, clearError } = useAuth();
+    const { verifyStaffLogin, isLoading, clearError } = useAuth();
 
-    const [email, setEmail] = useState(location.state?.email || '');
+    const { email, challenge } = location.state ?? {};
     const [otp, setOtp] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errorMsg, setErrorMsg] = useState('');
@@ -17,6 +19,32 @@ const VerifyEmailPage: React.FC = () => {
     useEffect(() => {
         return () => clearError();
     }, [clearError]);
+
+    if (typeof email !== 'string' || typeof challenge !== 'string') return <Navigate to="/login" replace />;
+
+    const handleFailure = (err: unknown) => {
+        if (isAxiosError(err) && err.response?.data?.code === 'STAFF_ACCESS_DENIED') {
+            navigate('/unauthorized', { replace: true });
+        } else {
+            setErrorMsg(isAxiosError(err) ? err.response?.data?.message || 'Verification failed. Please try again.' : 'Verification failed. Please sign in again.');
+        }
+    };
+
+    const resend = async () => {
+        setIsSubmitting(true);
+        setSuccessMsg('');
+        setErrorMsg('');
+        try {
+            const nextChallenge = await authApiService.resendStaffCode(email, challenge);
+            navigate('/verify-email', { replace: true, state: { email, challenge: nextChallenge } });
+            setOtp('');
+            setSuccessMsg('A new code has been sent. Enter the most recent code.');
+        } catch (err) {
+            handleFailure(err);
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -35,11 +63,10 @@ const VerifyEmailPage: React.FC = () => {
 
         try {
             setIsSubmitting(true);
-            await verifyEmail(email, otp);
-            setSuccessMsg('Email verified successfully! Redirecting to dashboard...');
-            setTimeout(() => navigate('/'), 2000);
+            await verifyStaffLogin(email, challenge, otp);
+            navigate('/', { replace: true });
         } catch (err) {
-            setErrorMsg(error || 'Verification failed');
+            handleFailure(err);
         } finally {
             setIsSubmitting(false);
         }
@@ -64,7 +91,7 @@ const VerifyEmailPage: React.FC = () => {
                         </div>
 
                         {errorMsg && (
-                            <div className="mb-6 p-4 bg-red-500/20 border border-red-500/50 rounded-lg flex gap-3">
+                            <div role="alert" className="mb-6 p-4 bg-red-500/20 border border-red-500/50 rounded-lg flex gap-3">
                                 <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
                                 <p className="text-red-200 text-sm">{errorMsg}</p>
                             </div>
@@ -83,7 +110,7 @@ const VerifyEmailPage: React.FC = () => {
                                 <input
                                     type="email"
                                     value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
+                                    readOnly
                                     className="w-full px-4 py-3 bg-white/5 border border-white/20 rounded-lg outline-none placeholder-gray-500 text-white focus:border-blue-500/50 focus:bg-white/10"
                                 />
                             </div>
@@ -96,6 +123,8 @@ const VerifyEmailPage: React.FC = () => {
                                     onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                                     placeholder="000000"
                                     maxLength={6}
+                                    autoComplete="one-time-code"
+                                    inputMode="numeric"
                                     className="w-full px-4 py-3 bg-white/5 border border-white/20 rounded-lg outline-none placeholder-gray-500 text-white focus:border-blue-500/50 focus:bg-white/10 text-center text-2xl tracking-widest font-mono"
                                 />
                             </div>
@@ -118,8 +147,9 @@ const VerifyEmailPage: React.FC = () => {
 
                         <p className="text-center text-gray-400 text-sm mt-6">
                             Didn't receive the code?{' '}
-                            <button className="text-blue-400 hover:text-blue-300 font-semibold">Resend</button>
+                            <button type="button" disabled={isSubmitting} onClick={resend} className="text-blue-400 hover:text-blue-300 font-semibold">Resend</button>
                         </p>
+                        <Link to="/login" replace className="block text-center text-blue-300 text-sm mt-3">Back to sign in</Link>
                     </div>
                 </div>
             </div>

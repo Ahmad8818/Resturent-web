@@ -17,11 +17,12 @@ export interface ICloudinaryResponse {
  * @param folder The folder path in Cloudinary
  * @returns Object containing secure_url, url, and public_id
  */
-export const uploadImage = (buffer: Buffer, folder: string): Promise<ICloudinaryResponse> => {
+export const uploadImage = (buffer: Buffer, folder: string, publicId?: string): Promise<ICloudinaryResponse> => {
     return new Promise((resolve, reject) => {
         const uploadStream = cloudinary.uploader.upload_stream(
             {
                 folder,
+                ...(publicId && { public_id: publicId, overwrite: true }),
                 use_filename: true,
                 unique_filename: true,
                 resource_type: 'auto',

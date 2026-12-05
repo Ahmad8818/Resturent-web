@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Utensils, ShoppingBag, Truck, Calendar, Sparkles } from 'lucide-react';
 import { useOrderTypeStore, OrderType } from '@/stores/useOrderTypeStore';
 
-const options: { id: OrderType; title: string; description: string; icon: any; color: string }[] = [
+const options: { id: OrderType; title: string; description: string; icon: typeof Utensils; color: string }[] = [
     {
         id: 'dinein',
         title: 'Dine-In',

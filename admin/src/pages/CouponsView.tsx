@@ -121,7 +121,6 @@ export const CouponsView: React.FC = () => {
     if (!selectedCoupon) return;
     try {
       const data = {
-        code: code.trim().toUpperCase(),
         discountType,
         discountValue,
         minOrderAmount,

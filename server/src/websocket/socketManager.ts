@@ -1,24 +1,15 @@
 import { Server as HTTPServer } from 'http';
 import { Server, Socket } from 'socket.io';
-import { verifyToken } from '../utils/generateToken';
-
-export interface AuthenticatedSocket extends Socket {
-    userId?: string;
-    userRole?: string;
-    branchId?: string;
-}
+import { authenticatedSession, AuthorizationScope, buildAuthorizationScope } from '../utils/authorizationScope';
 
 class SocketManager {
     private io: Server;
-    private connectedUsers: Map<string, AuthenticatedSocket> = new Map();
-    private userSockets: Map<string, Set<string>> = new Map(); // userId -> socketIds
-    private branchSockets: Map<string, Set<string>> = new Map(); // branchId -> socketIds
 
     constructor(httpServer: HTTPServer) {
         this.io = new Server(httpServer, {
             cors: {
                 origin: [
-                    process.env.CLIENT_URL || 'http://localhost:5173',
+                    process.env.CLIENT_URL || process.env.FRONTEND_URL || 'http://localhost:5173',
                     process.env.ADMIN_URL || 'http://localhost:5174',
                 ],
                 credentials: true,
@@ -32,114 +23,71 @@ class SocketManager {
         this.setupEventHandlers();
     }
 
-    /**
-     * Middleware for authentication
-     */
+    private async identity(socket: Socket) {
+        const { token, branchId, restaurantId } = socket.handshake.auth;
+        if (typeof token !== 'string') throw new Error('Authentication required');
+        const { user, tokenPayload } = await authenticatedSession(token);
+        if (typeof tokenPayload.exp !== 'number') throw new Error('Session expiry required');
+        const scope = await buildAuthorizationScope({ query: {}, cookies: {}, body: { branchId, restaurantId }, headers: {} }, user, true);
+        const branches = scope.mode === 'customer' ? [] : scope.selectedBranchId ? [scope.selectedBranchId] : scope.allowedBranchIds;
+        const rooms = new Set(['user_' + scope.userId]);
+        if (scope.restaurantId) rooms.add('tenant_' + scope.restaurantId);
+        for (const branch of branches) {
+            rooms.add('branch_' + branch);
+            if (scope.role === 'kitchen' || scope.role === 'chef') rooms.add('kitchen_' + branch);
+            if (scope.role === 'delivery' || scope.role === 'waiter') rooms.add(scope.role + '_' + branch);
+            if (scope.role === 'admin' || scope.role === 'manager') rooms.add('admin_' + branch);
+        }
+        return { scope, rooms, expires: tokenPayload.exp * 1000 };
+    }
+
     private setupMiddleware() {
-        this.io.use(async (socket: AuthenticatedSocket, next) => {
+        this.io.use(async (socket, next) => {
             try {
-                const token = socket.handshake.auth.token;
-
-                if (!token) {
-                    return next(new Error('No authentication token provided'));
-                }
-
-                const decoded = verifyToken(token);
-                if (!decoded) {
-                    return next(new Error('Invalid or expired token'));
-                }
-
-                socket.userId = decoded._id;
-                socket.userRole = decoded.role;
-                socket.branchId = decoded.branchId;
-
+                const { scope, rooms, expires } = await this.identity(socket);
+                socket.data.scope = scope;
+                socket.data.rooms = [...rooms];
+                socket.data.expires = expires;
                 next();
-            } catch (error: any) {
-                next(new Error(`Authentication failed: ${error.message}`));
-            }
+            } catch { next(new Error('Session or branch unavailable')); }
         });
     }
 
-    /**
-     * Setup core event handlers
-     */
     private setupEventHandlers() {
-        this.io.on('connection', (socket: AuthenticatedSocket) => {
-            const userId = socket.userId || socket.id;
-            const branchId = socket.branchId || 'default';
-
-            console.log(`[WS] User ${userId} connected (Role: ${socket.userRole})`);
-
-            // Track connected users
-            this.connectedUsers.set(socket.id, socket);
-
-            // Track user sockets
-            if (!this.userSockets.has(userId)) {
-                this.userSockets.set(userId, new Set());
-            }
-            this.userSockets.get(userId)!.add(socket.id);
-
-            // Track branch sockets
-            if (!this.branchSockets.has(branchId)) {
-                this.branchSockets.set(branchId, new Set());
-            }
-            this.branchSockets.get(branchId)!.add(socket.id);
-
-            // Join rooms based on role
-            socket.join(`user_${userId}`);
-            socket.join(`branch_${branchId}`);
-
-            if (socket.userRole === 'kitchen') {
-                socket.join(`kitchen_${branchId}`);
-            }
-            if (socket.userRole === 'delivery') {
-                socket.join(`delivery_${branchId}`);
-            }
-            if (socket.userRole === 'waiter') {
-                socket.join(`waiter_${branchId}`);
-            }
-            if (['admin', 'manager'].includes(socket.userRole || '')) {
-                socket.join(`admin_${branchId}`);
-            }
-
-            // Emit connection confirmation
-            socket.emit('connected', {
-                message: 'Connected to order management system',
-                userId,
-                userRole: socket.userRole,
-                branchId,
-                timestamp: new Date(),
-            });
-
-            // Handle disconnection
-            socket.on('disconnect', () => {
-                console.log(`[WS] User ${userId} disconnected`);
-                this.connectedUsers.delete(socket.id);
-
-                // Remove from user sockets
-                const userSocketSet = this.userSockets.get(userId);
-                if (userSocketSet) {
-                    userSocketSet.delete(socket.id);
-                    if (userSocketSet.size === 0) {
-                        this.userSockets.delete(userId);
-                    }
-                }
-
-                // Remove from branch sockets
-                const branchSocketSet = this.branchSockets.get(branchId);
-                if (branchSocketSet) {
-                    branchSocketSet.delete(socket.id);
-                    if (branchSocketSet.size === 0) {
-                        this.branchSockets.delete(branchId);
-                    }
-                }
-            });
-
-            // Handle ping (keep-alive)
-            socket.on('ping', () => {
-                socket.emit('pong');
-            });
+        this.io.on('connection', socket => {
+            const scope: AuthorizationScope = socket.data.scope;
+            void socket.join(socket.data.rooms);
+            const expiry = setTimeout(() => socket.disconnect(true), Math.max(0, socket.data.expires - Date.now()));
+            expiry.unref();
+            socket.once('disconnect', () => clearTimeout(expiry));
+            socket.emit('connected', { message: 'Connected to order management system', userId: scope.userId,
+                userRole: scope.role, restaurantId: scope.restaurantId, branchId: scope.selectedBranchId, timestamp: new Date() });
+            socket.on('ping', () => socket.emit('pong'));
         });
+    }
+
+    // Recheck each recipient immediately before delivery. A reassignment or logout can occur after handshake.
+    private async send(room: string, event: string, payload: unknown, additionalRoom?: string) {
+        const candidates = this.io.sockets.adapter.rooms.get(room);
+        if (!candidates) return;
+        await Promise.all([...candidates].map(async id => {
+            const socket = this.io.sockets.sockets.get(id);
+            if (!socket) return;
+            try {
+                const { rooms, scope, expires } = await this.identity(socket);
+                const original: AuthorizationScope = socket.data.scope;
+                if (expires <= Date.now() || !rooms.has(room) || original.role !== scope.role
+                    || original.restaurantId !== scope.restaurantId || original.selectedBranchId !== scope.selectedBranchId) {
+                    socket.disconnect(true);
+                    return;
+                }
+                if (socket.connected && (!additionalRoom || rooms.has(additionalRoom))) socket.emit(event, payload);
+            } catch { socket.disconnect(true); }
+        }));
+    }
+
+    async notifyUser(userId: string, event: string, payload: unknown, branchId?: string) {
+        return this.send('user_' + userId, event, payload, branchId ? 'branch_' + branchId : undefined);
     }
 
     /**
@@ -152,7 +100,7 @@ class SocketManager {
      * Broadcast new order to kitchen staff
      */
     broadcastNewOrder(branchId: string, orderData: any) {
-        this.io.to(`kitchen_${branchId}`).emit('order:new', {
+        void this.send(`kitchen_${branchId}`, 'order:new', {
             orderId: orderData._id,
             orderCode: orderData.orderCode,
             items: orderData.items,
@@ -163,11 +111,12 @@ class SocketManager {
         });
 
         // Also notify admin/manager
-        this.io.to(`admin_${branchId}`).emit('order:created', {
+        void this.send(`admin_${branchId}`, 'order:created', {
             orderId: orderData._id,
             orderCode: orderData.orderCode,
             orderType: orderData.orderType,
-            totalAmount: orderData.totalAmount,
+            totalAmount: (orderData.customerPricing ?? orderData).totalAmount,
+            currency: (orderData.customerPricing ?? orderData).currency,
             status: orderData.orderStatus,
         });
     }
@@ -191,33 +140,33 @@ class SocketManager {
 
         // Send to customer
         if (userId) {
-            this.io.to(`user_${userId}`).emit('order:status_changed', eventData);
+            void this.send(`user_${userId}`, 'order:status_changed', eventData);
         }
 
         // Send to kitchen
         if (['PREPARING', 'READY'].includes(status)) {
-            this.io.to(`kitchen_${branchId}`).emit('order:status_changed', eventData);
+            void this.send(`kitchen_${branchId}`, 'order:status_changed', eventData);
         }
 
         // Send to waiter (dine-in orders)
         if (['READY', 'SERVED'].includes(status)) {
-            this.io.to(`waiter_${branchId}`).emit('order:status_changed', eventData);
+            void this.send(`waiter_${branchId}`, 'order:status_changed', eventData);
         }
 
         // Send to delivery driver
         if (['OUT_FOR_DELIVERY', 'DELIVERED'].includes(status)) {
-            this.io.to(`delivery_${branchId}`).emit('order:status_changed', eventData);
+            void this.send(`delivery_${branchId}`, 'order:status_changed', eventData);
         }
 
         // Send to admin/manager
-        this.io.to(`admin_${branchId}`).emit('order:status_changed', eventData);
+        void this.send(`admin_${branchId}`, 'order:status_changed', eventData);
     }
 
     /**
      * Notify customer of order ready for pickup (takeaway/online)
      */
     notifyOrderReady(orderId: string, userId: string, orderCode: string) {
-        this.io.to(`user_${userId}`).emit('order:ready_for_pickup', {
+        void this.send(`user_${userId}`, 'order:ready_for_pickup', {
             orderId,
             orderCode,
             message: `Your order ${orderCode} is ready for pickup!`,
@@ -235,17 +184,17 @@ class SocketManager {
      * Notify kitchen of new chef assignment
      */
     notifyChefAssignment(branchId: string, chefId: string, orderData: any) {
-        this.io.to(`user_${chefId}`).emit('chef:order_assigned', {
+        void this.send(`user_${chefId}`, 'chef:order_assigned', {
             orderId: orderData._id,
             orderCode: orderData.orderCode,
             items: orderData.items,
             priority: orderData.priority,
             specialInstructions: orderData.specialInstructions,
             timestamp: new Date(),
-        });
+        }, 'kitchen_' + branchId);
 
         // Also notify kitchen display
-        this.io.to(`kitchen_${branchId}`).emit('kitchen:order_assigned', {
+        void this.send(`kitchen_${branchId}`, 'kitchen:order_assigned', {
             orderId: orderData._id,
             chefId,
             timestamp: new Date(),
@@ -256,7 +205,7 @@ class SocketManager {
      * Notify kitchen staff of urgent order
      */
     alertUrgentOrder(branchId: string, orderCode: string, itemCount: number) {
-        this.io.to(`kitchen_${branchId}`).emit('kitchen:urgent_alert', {
+        void this.send(`kitchen_${branchId}`, 'kitchen:urgent_alert', {
             orderCode,
             itemCount,
             message: `⚠️ URGENT ORDER: ${orderCode} (${itemCount} items)`,
@@ -274,7 +223,7 @@ class SocketManager {
      * Notify delivery driver of new assignment
      */
     notifyDeliveryAssignment(branchId: string, driverId: string, orderData: any) {
-        this.io.to(`user_${driverId}`).emit('delivery:order_assigned', {
+        void this.send(`user_${driverId}`, 'delivery:order_assigned', {
             orderId: orderData._id,
             orderCode: orderData.orderCode,
             customerName: orderData.customerName,
@@ -282,15 +231,16 @@ class SocketManager {
             deliveryAddress: orderData.deliveryAddress,
             estimatedDeliveryTime: 30, // minutes
             totalAmount: orderData.totalAmount,
+            currency: orderData.currency,
             timestamp: new Date(),
-        });
+        }, 'delivery_' + branchId);
     }
 
     /**
      * Broadcast driver location to customer (real-time tracking)
      */
     broadcastDriverLocation(userId: string, location: { lat: number; lng: number; eta: number }) {
-        this.io.to(`user_${userId}`).emit('delivery:driver_location', {
+        void this.send(`user_${userId}`, 'delivery:driver_location', {
             location,
             timestamp: new Date(),
         });
@@ -306,10 +256,11 @@ class SocketManager {
      * Notify admin/manager of payment received
      */
     notifyPaymentReceived(branchId: string, orderData: any) {
-        this.io.to(`admin_${branchId}`).emit('admin:payment_received', {
+        void this.send(`admin_${branchId}`, 'admin:payment_received', {
             orderId: orderData._id,
             orderCode: orderData.orderCode,
-            amount: orderData.totalAmount,
+            amount: (orderData.customerPricing ?? orderData).totalAmount,
+            currency: (orderData.customerPricing ?? orderData).currency,
             method: orderData.paymentMethod,
             status: orderData.paymentStatus,
             timestamp: new Date(),
@@ -320,7 +271,7 @@ class SocketManager {
      * Notify admin of low inventory
      */
     notifyLowInventory(branchId: string, inventoryData: any) {
-        this.io.to(`admin_${branchId}`).emit('admin:low_inventory_alert', {
+        void this.send(`admin_${branchId}`, 'admin:low_inventory_alert', {
             itemName: inventoryData.name,
             currentQuantity: inventoryData.quantity,
             minThreshold: inventoryData.minThreshold,
@@ -333,10 +284,11 @@ class SocketManager {
      * Notify admin of failed payment
      */
     notifyPaymentFailed(branchId: string, orderData: any, reason: string) {
-        this.io.to(`admin_${branchId}`).emit('admin:payment_failed', {
+        void this.send(`admin_${branchId}`, 'admin:payment_failed', {
             orderId: orderData._id,
             orderCode: orderData.orderCode,
-            amount: orderData.totalAmount,
+            amount: (orderData.customerPricing ?? orderData).totalAmount,
+            currency: (orderData.customerPricing ?? orderData).currency,
             method: orderData.paymentMethod,
             reason,
             message: `❌ Payment failed for order ${orderData.orderCode}: ${reason}`,
@@ -354,21 +306,21 @@ class SocketManager {
      * Get count of connected users
      */
     getConnectedUsersCount(): number {
-        return this.connectedUsers.size;
+        return this.io.sockets.sockets.size;
     }
 
     /**
      * Get count of users in a branch
      */
     getBranchUsersCount(branchId: string): number {
-        return this.branchSockets.get(branchId)?.size || 0;
+        return this.io.sockets.adapter.rooms.get('branch_' + branchId)?.size || 0;
     }
 
     /**
      * Check if user is online
      */
     isUserOnline(userId: string): boolean {
-        return this.userSockets.has(userId);
+        return this.io.sockets.adapter.rooms.has('user_' + userId);
     }
 
     /**
@@ -388,7 +340,7 @@ class SocketManager {
      * Push a real-time fraud alert to admin dashboards
      */
     broadcastFraudAlert(branchId: string, alertData: any) {
-        this.io.to(`admin_${branchId}`).emit('report:fraud_alert', {
+        void this.send(`admin_${branchId}`, 'report:fraud_alert', {
             type: 'FRAUD_ALERT',
             severity: alertData.severity || 'HIGH',
             message: alertData.message,
@@ -401,7 +353,7 @@ class SocketManager {
      * Push real-time inventory alert to admin dashboards
      */
     broadcastInventoryAlert(branchId: string, alertData: any) {
-        this.io.to(`admin_${branchId}`).emit('report:inventory_alert', {
+        void this.send(`admin_${branchId}`, 'report:inventory_alert', {
             type: 'INVENTORY_ALERT',
             itemName: alertData.itemName,
             currentStock: alertData.currentStock,
@@ -415,7 +367,7 @@ class SocketManager {
      * Push a daily sales snapshot to all admin dashboards (end of day)
      */
     broadcastDailySalesSnapshot(branchId: string, snapshotData: any) {
-        this.io.to(`admin_${branchId}`).emit('report:daily_snapshot', {
+        void this.send(`admin_${branchId}`, 'report:daily_snapshot', {
             type: 'DAILY_SALES_SNAPSHOT',
             totalRevenue: snapshotData.totalRevenue,
             totalOrders: snapshotData.totalOrders,
@@ -428,7 +380,7 @@ class SocketManager {
      * Push a report generation notification (email sent confirmation)
      */
     notifyReportGenerated(branchId: string, reportType: string, recipientCount: number) {
-        this.io.to(`admin_${branchId}`).emit('report:generated', {
+        void this.send(`admin_${branchId}`, 'report:generated', {
             type: 'REPORT_GENERATED',
             reportType,
             recipientCount,

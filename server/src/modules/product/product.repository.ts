@@ -90,17 +90,31 @@ export class MenuRepository {
 
 
 
-    /** Plain findByIdAndUpdate for admin menu management. */
+    /** Scoped update for admin menu management. */
     static async updateById(
         id:   string,
         data: Record<string, unknown>,
+        scope?: { restaurantId: string; branchId: string },
     ): Promise<IMenuItem | null> {
-        return MenuItemModel.findByIdAndUpdate(id, data, { new: true, runValidators: true });
+        const filter: Record<string, unknown> = { _id: id };
+        if (scope) {
+            filter.restaurantId = scope.restaurantId;
+            filter.branchId = scope.branchId;
+        }
+        return MenuItemModel.findOneAndUpdate(filter, data, { new: true, runValidators: true });
     }
 
-    /** Hard-delete a menu item. */
-    static async deleteById(id: string): Promise<void> {
-        await MenuItemModel.findByIdAndDelete(id);
+    /** Scoped hard-delete for a menu item. */
+    static async deleteById(
+        id: string,
+        scope?: { restaurantId: string; branchId: string },
+    ): Promise<void> {
+        const filter: Record<string, unknown> = { _id: id };
+        if (scope) {
+            filter.restaurantId = scope.restaurantId;
+            filter.branchId = scope.branchId;
+        }
+        await MenuItemModel.findOneAndDelete(filter);
     }
 
     /** Count of all available items. */

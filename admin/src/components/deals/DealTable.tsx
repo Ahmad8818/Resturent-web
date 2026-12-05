@@ -302,9 +302,11 @@ export const DealTable: React.FC<DealTableProps> = ({
                         {deal.sellingPrice.toLocaleString()} PKR
                       </td>
                       <td className="p-4">
-                        <span className={`text-xs font-bold ${deal.profitPercentage < 15 ? 'text-amber-400' : 'text-emerald-400'}`}>
-                          {deal.profitPercentage.toFixed(0)}%
-                        </span>
+                        {deal.profitPercentage === undefined ? '—' : (
+                          <span className={`text-xs font-bold ${deal.profitPercentage < 15 ? 'text-amber-400' : 'text-emerald-400'}`}>
+                            {deal.profitPercentage.toFixed(0)}%
+                          </span>
+                        )}
                       </td>
                       <td className="p-4 text-center text-zinc-300 text-sm font-bold">{deal.totalUsed}</td>
                       <td className="p-4">

@@ -1,558 +1,178 @@
-import mongoose, { ClientSession, Types } from 'mongoose';
+import { ClientSession, Types } from 'mongoose';
 import AppError from '../../utils/AppError';
-import InventoryItemModel from '../inventory/inventory.model';
-import RecipeModel from '../recipe/recipe.model';
-import StockLogModel from './stockLog.model';
-import StockReservationModel from './stockReservation.model';
+import Branch from '../../models/Branch';
+import Inventory from '../inventory/inventory.model';
+import Recipe from '../recipe/recipe.model';
+import Reservation, { IStockReservationItem } from './stockReservation.model';
 import { ProductService } from '../product/product.service';
-import InventoryLogModel from '../inventory/inventoryLog.model';
-import DealModel from '../deal/deal.model';
+import Product from '../product/product.model';
+import InventoryLog from '../inventory/inventoryLog.model';
+import Deal from '../deal/deal.model';
+import type { IOrder } from '../order/order.model';
+import { runTransactionWithRetry } from '../../utils/transaction';
+
+type Line = { menuItem: Types.ObjectId | string; quantity: number; isDeal?: boolean; dealId?: Types.ObjectId | string };
+type BranchScope = { restaurantId: Types.ObjectId; branchId: Types.ObjectId };
+type Allocation = IStockReservationItem & { menuItemId: Types.ObjectId };
+
+function totals(items: IStockReservationItem[]) {
+    const result = new Map<string, number>();
+    for (const item of items) {
+        const id = String(item.inventoryItemId);
+        result.set(id, (result.get(id) ?? 0) + item.quantity);
+    }
+    return result;
+}
 
 export class StockService {
-
-    static async validateStockAvailability(
-        items: Array<{ menuItem: Types.ObjectId | string; quantity: number; isDeal?: boolean; dealId?: Types.ObjectId | string }>,
-        branchId: string | Types.ObjectId
-    ): Promise<void> {
-        const requirements = await this.getIngredientRequirements(items, branchId);
-        if (requirements.size === 0) return;
-
-        const inventoryItems = await InventoryItemModel.find({
-            _id: { $in: Array.from(requirements.keys()).map((id) => new Types.ObjectId(id)) },
-            branchId: new Types.ObjectId(branchId),
-        }).select('_id availableQuantity');
-        const availableById = new Map(inventoryItems.map((item) => [item._id.toString(), item.availableQuantity]));
-
-        for (const [inventoryItemId, requiredQuantity] of requirements) {
-            if ((availableById.get(inventoryItemId) ?? 0) < requiredQuantity) {
-                throw new AppError('This item is out of stock at the selected branch.', 409, 'OUT_OF_STOCK');
-            }
-        }
+    private static async scope(branchId: Types.ObjectId | string, restaurantId?: Types.ObjectId, session?: ClientSession): Promise<BranchScope> {
+        const branch = await Branch.findOne({ _id: branchId, ...(restaurantId && { restaurantId }) })
+            .select('restaurantId').session(session ?? null).lean();
+        if (!branch) throw new AppError('Order branch ownership mismatch.', 409);
+        return { restaurantId: branch.restaurantId, branchId: branch._id };
     }
 
-    /**
-     * Helper to calculate raw material requirements for order items.
-     * Fetches all recipes in a single query and aggregates ingredients.
-     */
-    static async getIngredientRequirements(
-        items: Array<{ menuItem: Types.ObjectId | string; quantity: number; isDeal?: boolean; dealId?: Types.ObjectId | string }>,
-        branchId: string | Types.ObjectId,
-        session?: ClientSession
-    ): Promise<Map<string, number>> {
-        const orderRequirements = new Map<string, number>();
-        const dealIds = new Set<string>();
-        const dealQuantities = new Map<string, number>();
-
-        for (const item of items) {
-            const menuItemId = item.menuItem?.toString();
-            if (!menuItemId) continue;
-
-            if (item.isDeal || item.dealId) {
-                dealIds.add(menuItemId);
-                dealQuantities.set(menuItemId, (dealQuantities.get(menuItemId) || 0) + item.quantity);
-                continue;
-            }
-
-            const existingQty = orderRequirements.get(menuItemId) || 0;
-            orderRequirements.set(menuItemId, existingQty + item.quantity);
+    private static async allocations(lines: Line[], scope: BranchScope, session?: ClientSession) {
+        const result: Allocation[] = [];
+        const products: { parent: Types.ObjectId; product: Types.ObjectId; units: number }[] = [];
+        const dealIds = lines.filter(l => l.isDeal || l.dealId).map(l => l.dealId ?? l.menuItem);
+        const deals = await Deal.find({ _id: { $in: dealIds }, restaurantId: scope.restaurantId, branchIds: scope.branchId,
+            isDeleted: false }).select('items').session(session ?? null).lean();
+        for (const line of lines) {
+            const parent = new Types.ObjectId(line.dealId ?? line.menuItem);
+            if (!Number.isSafeInteger(line.quantity) || line.quantity < 1) throw new AppError('Invalid order quantity.', 400);
+            if (line.isDeal || line.dealId) {
+                const deal = deals.find(d => d._id.equals(parent));
+                if (!deal) throw new AppError('Ordered deal unavailable.', 409);
+                for (const item of deal.items) products.push({ parent, product: item.productId, units: line.quantity * item.quantity });
+            } else products.push({ parent, product: parent, units: line.quantity });
         }
-
-        const productIds = Array.from(orderRequirements.keys());
-
-        const recipes = productIds.length > 0
-            ? await RecipeModel.find({
-                productId: { $in: productIds },
-                branchId: new Types.ObjectId(branchId)
-            }).session(session || null as any)
-            : [];
-
-        const recipeMap = new Map(recipes.map(recipe => [recipe.productId.toString(), recipe]));
-
-        const ingredientRequirements = new Map<string, number>();
-
-        for (const [productId, orderQty] of orderRequirements.entries()) {
-            const recipe = recipeMap.get(productId);
-            if (!recipe) {
-                continue;
-            }
-
-            for (const ingredient of recipe.ingredients) {
-                if (ingredient.isOptional) continue;
-                const invId = ingredient.inventoryItemId.toString();
-                const requiredBaseUnit = ingredient.quantityRequired * orderQty;
-
-                const existingReq = ingredientRequirements.get(invId) || 0;
-                ingredientRequirements.set(invId, existingReq + requiredBaseUnit);
+        const ids = [...new Set(products.map(p => String(p.product)))];
+        if (await Product.countDocuments({ _id: { $in: ids }, ...scope }).session(session ?? null) !== ids.length)
+            throw new AppError('Ordered product ownership mismatch.', 409);
+        const recipes = await Recipe.find({ ...scope, productId: { $in: ids } }).session(session ?? null).lean();
+        const byProduct = new Map(recipes.map(r => [String(r.productId), r]));
+        for (const product of products) {
+            for (const ing of byProduct.get(String(product.product))?.ingredients ?? []) {
+                if (!ing.isOptional) result.push({ menuItemId: product.parent, inventoryItemId: ing.inventoryItemId,
+                    quantity: product.units * ing.quantityRequired });
             }
         }
-
-        if (dealIds.size > 0) {
-            const deals = await DealModel.find({
-                _id: { $in: Array.from(dealIds).map(id => new Types.ObjectId(id)) },
-                isDeleted: false
-            }).session(session || null as any);
-
-            for (const deal of deals) {
-                if (!deal.items || deal.items.length === 0) continue;
-
-                const dealQuantity = dealQuantities.get(deal._id.toString()) || 1;
-
-            for (const dealItem of deal.items) {
-                    const productId = dealItem.productId?.toString();
-                    if (!productId) continue;
-
-                    const recipe = await RecipeModel.findOne({
-                        productId: new Types.ObjectId(productId),
-                        branchId: new Types.ObjectId(branchId)
-                    }).session(session || null as any);
-
-                    if (!recipe) continue;
-
-                    for (const ingredient of recipe.ingredients) {
-                        if (ingredient.isOptional) continue;
-                        const invId = ingredient.inventoryItemId.toString();
-                        const requiredBaseUnit = ingredient.quantityRequired * dealItem.quantity * dealQuantity;
-
-                        const existingReq = ingredientRequirements.get(invId) || 0;
-                        ingredientRequirements.set(invId, existingReq + requiredBaseUnit);
-                    }
-                }
-            }
-        }
-
-        return ingredientRequirements;
+        return result;
     }
 
-    /**
-     * STEP 1: reserveStock()
-     * Atomically reserves stock for an entire order using per-document
-     * findOneAndUpdate (Saga/compensation pattern). This approach eliminates
-     * WriteConflict errors under high concurrency because each update is a
-     * single-document atomic operation — no multi-document transaction needed.
-     *
-     * If any ingredient fails the availability check, all previously reserved
-     * ingredients are compensated (rolled back) individually.
-     */
-    static async reserveStock(
-        order: any, // IOrder type
-        _session?: ClientSession, // Kept for API compatibility; NOT used internally
-        ttlMinutes = 10
-    ): Promise<void> {
-        const branchId = order.branchId.toString();
-
-        // 1. Calculate ingredient requirements (no session — read-only, no contention)
-        const ingredientRequirements = await this.getIngredientRequirements(order.items, branchId);
-        if (ingredientRequirements.size === 0) return; // Digital items or empty recipe configuration
-
-        // 2. Reserve each ingredient atomically with findOneAndUpdate + compensation
-        const reservedItems: Array<{ inventoryItemId: Types.ObjectId; quantity: number }> = [];
-
-        for (const [inventoryItemId, totalRequired] of ingredientRequirements.entries()) {
-            const result = await InventoryItemModel.findOneAndUpdate(
-                {
-                    _id: new Types.ObjectId(inventoryItemId),
-                    branchId: new Types.ObjectId(branchId),
-                    availableQuantity: { $gte: totalRequired } // Atomic concurrency guard
-                },
-                {
-                    $inc: {
-                        reservedQuantity: totalRequired,
-                        availableQuantity: -totalRequired
-                    }
-                },
-                { new: true }
-            );
-
-            if (!result) {
-                // COMPENSATION: reverse all previously reserved ingredients
-                await this.compensateReservations(reservedItems, branchId);
-                throw new AppError('This item is out of stock at the selected branch.', 409, 'OUT_OF_STOCK');
-            }
-
-            reservedItems.push({
-                inventoryItemId: new Types.ObjectId(inventoryItemId),
-                quantity: totalRequired
-            });
-        }
-
-        // 3. Create StockReservation document (idempotency key based on orderId)
-        const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
-        await StockReservationModel.findOneAndUpdate(
-            { orderId: order._id },
-            {
-                orderId: order._id,
-                branchId: new Types.ObjectId(branchId),
-                items: reservedItems,
-                status: 'RESERVED',
-                expiresAt,
-                idempotencyKey: order._id.toString()
-            },
-            { upsert: true, new: true }
-        );
-
-        // 4. Trigger product availability recalculation (async fire & forget)
-        for (const [inventoryItemId] of ingredientRequirements.entries()) {
-            ProductService.recalculateAvailabilityForIngredient(inventoryItemId, branchId).catch(console.error);
-        }
+    static async validateStockAvailability(items: Line[], branchId: string | Types.ObjectId) {
+        const scope = await this.scope(branchId);
+        const required = totals(await this.allocations(items, scope));
+        const inventory = await Inventory.find({ ...scope, isActive: true, _id: { $in: [...required.keys()] } }).select('availableQuantity').lean();
+        if (inventory.length !== required.size || inventory.some(i => i.availableQuantity < required.get(String(i._id))!))
+            throw new AppError('Insufficient stock at the selected branch.', 409, 'OUT_OF_STOCK');
     }
 
-    /**
-     * Compensation helper: reverses successful reservations when a later
-     * ingredient fails the availability check. Each reversal is a single
-     * atomic findOneAndUpdate — no transaction needed.
-     */
-    private static async compensateReservations(
-        reservedItems: Array<{ inventoryItemId: Types.ObjectId; quantity: number }>,
-        branchId: string
-    ): Promise<void> {
-        for (const item of reservedItems) {
-            try {
-                await InventoryItemModel.findOneAndUpdate(
-                    {
-                        _id: item.inventoryItemId,
-                        branchId: new Types.ObjectId(branchId)
-                    },
-                    {
-                        $inc: {
-                            reservedQuantity: -item.quantity,
-                            availableQuantity: item.quantity
-                        }
-                    }
-                );
-            } catch (err) {
-                console.error(`[StockService] CRITICAL: Failed to compensate reservation for ingredient ${item.inventoryItemId}:`, err);
-                // Log but don't throw — best-effort compensation. Cleanup cron will fix any drift.
-            }
-        }
-    }
-
-    /**
-     * STEP 2: confirmStock()
-     * Converts a temporary reservation into a permanent stock deduction.
-     * Hardened: performs strict FIFO batch-wise stock consumption and records cost breakdown & net profit.
-     */
-    static async confirmStock(
-        order: any, // IOrder type
-        session: ClientSession
-    ): Promise<void> {
-        const branchId = order.branchId.toString();
-
-        // 1. Fetch the reservation
-        const reservation = await StockReservationModel.findOne({
-            orderId: order._id,
-            branchId: new Types.ObjectId(branchId)
-        }).session(session);
-
-        if (!reservation) {
-            throw new AppError('Stock reservation not found for this order.', 404);
-        }
-
-        // Idempotency: if already confirmed, do nothing
-        if (reservation.status === 'CONFIRMED') {
-            console.log(`[StockService] Reservation for order ${order.orderCode} already confirmed.`);
+    static async reserveStock(order: IOrder, session?: ClientSession, ttlMinutes = 10): Promise<void> {
+        if (!session) return runTransactionWithRetry(s => this.reserveStock(order, s, ttlMinutes));
+        const scope = await this.scope(order.branchId, order.restaurantId, session);
+        const key = { orderId: order._id, branchId: scope.branchId };
+        const existing = await Reservation.findOne(key).session(session);
+        if (existing) {
+            if (existing.status === 'RELEASED') throw new AppError('Reservation was released.', 409);
             return;
         }
-
-        if (reservation.status === 'RELEASED') {
-            throw new AppError('Cannot confirm a reservation that has already been released.', 400);
+        const items = await this.allocations(order.items, scope, session);
+        // Insert the unique order claim before changing counters, including orders without recipe ingredients.
+        await Reservation.create([{ ...key, items, status: 'RESERVED', expiresAt: new Date(Date.now()+ttlMinutes*60000),
+            idempotencyKey: String(order._id) }], { session });
+        for (const [id, quantity] of totals(items)) {
+            const result = await Inventory.updateOne({ _id: id, ...scope, isActive: true, availableQuantity: { $gte: quantity } },
+                { $inc: { reservedQuantity: quantity, availableQuantity: -quantity } }, { session });
+            if (!result.modifiedCount) throw new AppError('Insufficient stock at the selected branch.', 409, 'OUT_OF_STOCK');
         }
+        await this.refresh(items, scope, session);
+    }
 
-        // 2. Perform FIFO deduction by looping through order items and their recipes
-        const costBreakdown: any[] = [];
-        const inventoryLogs: any[] = [];
+    private static async refresh(items: IStockReservationItem[], scope: BranchScope, session: ClientSession) {
+        for (const id of totals(items).keys()) await ProductService.recalculateAvailabilityForIngredient(id, String(scope.branchId), session);
+    }
 
-        const consumeIngredient = async (
-            ingredient: any,
-            multiplier: number,
-            menuItemId: Types.ObjectId | string
-        ) => {
-            if (ingredient.isOptional) return;
-
-            const neededQty = ingredient.quantityRequired * multiplier;
-
-            const itemDoc = await InventoryItemModel.findOne({
-                _id: ingredient.inventoryItemId,
-                branchId: new Types.ObjectId(branchId)
-            }).session(session);
-
-            if (!itemDoc) {
-                throw new AppError(`Ingredient ${ingredient.inventoryItemId} not found in inventory`, 404);
-            }
-
-            if (itemDoc.quantity < neededQty) {
-                throw new AppError(`Insufficient stock for ingredient ${itemDoc.name}. Available: ${itemDoc.quantity}, Needed: ${neededQty}`, 409);
-            }
-
-            let remainingToDeduct = neededQty;
-
-            const sortedBatches = itemDoc.stockBatches
-                .filter(b => !b.isDeleted && b.status === 'ACTIVE')
-                .sort((a, b) => {
-                    const dateA = a.expiryDate ? new Date(a.expiryDate).getTime() : Infinity;
-                    const dateB = b.expiryDate ? new Date(b.expiryDate).getTime() : Infinity;
-                    if (dateA !== dateB) {
-                        return dateA - dateB;
-                    }
-                    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-                });
-
-            for (const batch of sortedBatches) {
-                if (remainingToDeduct <= 0) break;
-
-                const dbBatch = itemDoc.stockBatches.find(b => b._id.toString() === batch._id.toString());
-                if (!dbBatch) continue;
-
-                if (dbBatch.remainingQty >= remainingToDeduct) {
-                    dbBatch.remainingQty -= remainingToDeduct;
-                    costBreakdown.push({
-                        menuItemId,
-                        inventoryItemId: itemDoc._id,
-                        batchId: dbBatch._id,
-                        quantityUsed: remainingToDeduct,
-                        costPrice: dbBatch.costPrice
-                    });
-                    inventoryLogs.push({
-                        type: 'CONSUME',
-                        inventoryItemId: itemDoc._id,
-                        batchId: dbBatch._id,
-                        quantity: -remainingToDeduct,
-                        costPrice: dbBatch.costPrice,
-                        referenceId: order._id,
-                        performedBy: order.createdBy || order.user || new Types.ObjectId(process.env.DEFAULT_RESTAURANT_ID as string),
-                        branchId: new Types.ObjectId(branchId)
-                    });
-                    if (dbBatch.remainingQty === 0) {
-                        dbBatch.status = 'DEPLETED';
-                    }
-                    remainingToDeduct = 0;
-                } else {
-                    const consumed = dbBatch.remainingQty;
-                    dbBatch.remainingQty = 0;
-                    dbBatch.status = 'DEPLETED';
-                    costBreakdown.push({
-                        menuItemId,
-                        inventoryItemId: itemDoc._id,
-                        batchId: dbBatch._id,
-                        quantityUsed: consumed,
-                        costPrice: dbBatch.costPrice
-                    });
-                    inventoryLogs.push({
-                        type: 'CONSUME',
-                        inventoryItemId: itemDoc._id,
-                        batchId: dbBatch._id,
-                        quantity: -consumed,
-                        costPrice: dbBatch.costPrice,
-                        referenceId: order._id,
-                        performedBy: order.createdBy || order.user || new Types.ObjectId(process.env.DEFAULT_RESTAURANT_ID as string),
-                        branchId: new Types.ObjectId(branchId)
-                    });
-                    remainingToDeduct -= consumed;
-                }
-            }
-
-            if (remainingToDeduct > 0) {
-                throw new AppError('FIFO deduction engine mismatch with available quantity.', 500);
-            }
-
-            await itemDoc.save({ session });
-        };
-
-        for (const orderItem of order.items) {
-            if (orderItem.isDeal || orderItem.dealId) {
-                const dealId = orderItem.dealId ? orderItem.dealId : orderItem.menuItem;
-                const deal = await DealModel.findOne({ _id: dealId, isDeleted: false }).session(session);
-                if (!deal) {
-                    throw new AppError(`Deal ${dealId} not found while confirming stock.`, 404);
-                }
-
-                for (const dealItem of deal.items) {
-                    const recipe = await RecipeModel.findOne({
-                        productId: dealItem.productId,
-                        branchId: new Types.ObjectId(branchId)
-                    }).session(session);
-                    if (!recipe) continue;
-
-                    const multiplier = orderItem.quantity * dealItem.quantity;
-                    for (const ingredient of recipe.ingredients) {
-                        await consumeIngredient(ingredient, multiplier, orderItem.menuItem);
-                    }
-                }
-            } else {
-                const recipe = await RecipeModel.findOne({
-                    productId: orderItem.menuItem,
-                    branchId: new Types.ObjectId(branchId)
-                }).session(session);
-                if (!recipe) continue;
-
-                for (const ingredient of recipe.ingredients) {
-                    await consumeIngredient(ingredient, orderItem.quantity, orderItem.menuItem);
-                }
-            }
+    static async confirmStock(order: IOrder, session: ClientSession) {
+        const scope = await this.scope(order.branchId, order.restaurantId, session);
+        const reservation = await Reservation.findOne({ orderId: order._id, branchId: scope.branchId }).session(session);
+        if (!reservation || reservation.status === 'RELEASED') throw new AppError('No active reservation for this order.', 409);
+        if (reservation.status === 'CONFIRMED') return;
+        let items = reservation.items;
+        if (items.some(i => !i.menuItemId)) {
+            const current = await this.allocations(order.items, scope, session);
+            const expected = totals(items), actual = totals(current);
+            if (actual.size !== expected.size || [...expected].some(([id,q]) => Math.abs((actual.get(id) ?? 0) - q) > 1e-8))
+                throw new AppError('Legacy reservation differs from current recipe. Reconciliation required.', 409);
+            items = current;
         }
-
-        // Decrement reservedQuantity for all reservation ingredients once after physical deduction
-        for (const reservedItem of reservation.items) {
-            const itemDoc = await InventoryItemModel.findOne({
-                _id: reservedItem.inventoryItemId,
-                branchId: new Types.ObjectId(branchId)
-            }).session(session);
-
-            if (!itemDoc) continue;
-            itemDoc.reservedQuantity = Math.max(0, itemDoc.reservedQuantity - reservedItem.quantity);
-            await itemDoc.save({ session });
+        const breakdown: NonNullable<IOrder['costBreakdown']> = [];
+        for (const line of items) {
+            const item = await Inventory.findOne({ _id: line.inventoryItemId, ...scope }).session(session);
+            if (!item || item.reservedQuantity + 1e-8 < line.quantity) throw new AppError('Reserved stock mismatch.', 409);
+            let remaining = line.quantity;
+            const batches = item.stockBatches.filter(b => !b.isDeleted && b.status === 'ACTIVE' && (!b.expiryDate || b.expiryDate > new Date()))
+                .sort((a,b) => (a.expiryDate?.getTime() ?? Infinity) - (b.expiryDate?.getTime() ?? Infinity) || +a.createdAt - +b.createdAt);
+            for (const batch of batches) {
+                const used = Math.min(remaining, batch.remainingQty);
+                if (used <= 0) continue;
+                breakdown.push({ menuItemId: line.menuItemId!, inventoryItemId: line.inventoryItemId,
+                    batchId: batch._id, quantityUsed: used, costPrice: batch.costPrice });
+                batch.remainingQty -= used;
+                if (batch.remainingQty === 0) batch.status = 'DEPLETED';
+                remaining -= used;
+                if (remaining <= 1e-8) break;
+            }
+            if (remaining > 1e-8) throw new AppError('Reserved batches cannot fulfill this order.', 409);
+            item.reservedQuantity = Math.max(0, item.reservedQuantity - line.quantity);
+            await item.save({ session });
         }
-
-        // 3. Write all InventoryLogs
-        if (inventoryLogs.length > 0) {
-            await InventoryLogModel.insertMany(inventoryLogs, { session });
-        }
-
-        // 4. Update the order with cost and profit details
-        const totalCost = costBreakdown.reduce((sum, item) => sum + (item.quantityUsed * item.costPrice), 0);
-        order.costBreakdown = costBreakdown;
-        order.totalCost = totalCost;
-
-        // profit = totalAmount - totalCost - tax - deliveryFee - discount
-        const tax = order.tax || 0;
-        const deliveryFee = order.deliveryFee || 0;
-        const discount = order.discountAmount || 0;
-        
-        order.profit = Math.max(0, order.totalAmount - totalCost - tax - deliveryFee - discount);
-
+        if (breakdown.length) await InventoryLog.insertMany(breakdown.map(l => ({ type: 'CONSUME', inventoryItemId: l.inventoryItemId,
+            batchId: l.batchId, quantity: -l.quantityUsed, costPrice: l.costPrice, referenceId: order._id,
+            performedBy: order.createdBy ?? order.user, branchId: scope.branchId })), { session });
+        order.costBreakdown = breakdown;
+        order.totalCost = breakdown.reduce((sum,l) => sum + l.quantityUsed*l.costPrice, 0);
+        const otherDiscounts = (order.discountAmount ?? 0) - (order.loyaltyDiscountAmount ?? 0);
+        order.profit = Math.max(0, order.totalAmount - order.totalCost - order.tax - order.deliveryFee - otherDiscounts);
         await order.save({ session });
-
-        // 5. Mark reservation as CONFIRMED
         reservation.status = 'CONFIRMED';
         await reservation.save({ session });
-
-        // 6. Recalculate availability
-        for (const item of reservation.items) {
-            ProductService.recalculateAvailabilityForIngredient(item.inventoryItemId.toString(), branchId).catch(console.error);
-        }
+        await this.refresh(items, scope, session);
     }
 
-    /**
-     * STEP 3: releaseStock()
-     * Safely restores inventory when an order fails or is cancelled.
-     */
-    static async releaseStock(
-        order: any, // IOrder type
-        session: ClientSession
-    ): Promise<void> {
-        const branchId = order.branchId.toString();
-        await this.releaseStockForOrderId(order._id, branchId, order.createdBy || order.user, session);
-    }
-
-    /**
-     * Shared helper to release stock reservation by orderId.
-     * Handles both RESTORE (if already CONFIRMED) and RELEASE (if RESERVED).
-     * Production Upgrade: returns stock back to the original batches and logs a REFUND inventory transaction log.
-     */
-    static async releaseStockForOrderId(
-        orderId: Types.ObjectId | string,
-        branchId: string,
-        userId: any,
-        session: ClientSession
-    ): Promise<void> {
-        const reservation = await StockReservationModel.findOne({
-            orderId: new Types.ObjectId(orderId),
-            branchId: new Types.ObjectId(branchId)
-        }).session(session);
-
-        if (!reservation) {
-            console.log(`[StockService] No reservation found for order ${orderId}. Nothing to release.`);
-            return;
-        }
-
-        // Idempotency: if already released, do nothing
-        if (reservation.status === 'RELEASED') {
-            console.log(`[StockService] Reservation for order ${orderId} already released.`);
-            return;
-        }
-
-        // Load the order to get the cost breakdown for restoration
-        const OrderModel = (await import('../order/order.model')).default;
-        const order = await OrderModel.findById(orderId).session(session);
-
+    static async releaseStock(order: IOrder, session: ClientSession) {
+        const scope = await this.scope(order.branchId, order.restaurantId, session);
+        const reservation = await Reservation.findOne({ orderId: order._id, branchId: scope.branchId }).session(session);
+        if (!reservation || reservation.status === 'RELEASED') return;
         if (reservation.status === 'RESERVED') {
-            // Revert reservation hold: reduce reserved quantity and increase available quantity
-            for (const item of reservation.items) {
-                const itemDoc = await InventoryItemModel.findOne({
-                    _id: item.inventoryItemId,
-                    branchId: new Types.ObjectId(branchId)
-                }).session(session);
-                if (itemDoc) {
-                    itemDoc.reservedQuantity = Math.max(0, itemDoc.reservedQuantity - item.quantity);
-                    await itemDoc.save({ session });
-                }
+            for (const [id, quantity] of totals(reservation.items)) {
+                const changed = await Inventory.updateOne({ _id: id, ...scope, reservedQuantity: { $gte: quantity } },
+                    { $inc: { reservedQuantity: -quantity, availableQuantity: quantity } }, { session });
+                if (!changed.modifiedCount) throw new AppError('Reservation release mismatch.', 409);
             }
-        } else if (reservation.status === 'CONFIRMED' && order && order.costBreakdown && order.costBreakdown.length > 0) {
-            // Revert physical stock deduction and return to original batches
-            const logsToInsert = [];
-            for (const costItem of order.costBreakdown) {
-                const itemDoc = await InventoryItemModel.findOne({
-                    _id: costItem.inventoryItemId,
-                    branchId: new Types.ObjectId(branchId)
-                }).session(session);
-
-                if (itemDoc) {
-                    const dbBatch = itemDoc.stockBatches.find(b => b._id.toString() === costItem.batchId.toString());
-                    if (dbBatch) {
-                        dbBatch.remainingQty += costItem.quantityUsed;
-                        if (dbBatch.remainingQty > 0) {
-                            dbBatch.status = 'ACTIVE';
-                        }
-                    } else {
-                        // Fallback: if batch was somehow deleted, add it back
-                        itemDoc.stockBatches.push({
-                            _id: costItem.batchId,
-                            quantity: costItem.quantityUsed,
-                            remainingQty: costItem.quantityUsed,
-                            costPrice: costItem.costPrice,
-                            status: 'ACTIVE',
-                            isDeleted: false,
-                            createdAt: new Date()
-                        });
-                    }
-                    await itemDoc.save({ session });
-
-                    logsToInsert.push({
-                        type: 'REFUND',
-                        inventoryItemId: costItem.inventoryItemId,
-                        batchId: costItem.batchId,
-                        quantity: costItem.quantityUsed,
-                        costPrice: costItem.costPrice,
-                        referenceId: new Types.ObjectId(orderId),
-                        performedBy: userId || new Types.ObjectId(process.env.DEFAULT_RESTAURANT_ID as string),
-                        branchId: new Types.ObjectId(branchId)
-                    });
-                }
-            }
-            if (logsToInsert.length > 0) {
-                await InventoryLogModel.insertMany(logsToInsert, { session });
+        } else {
+            const costs = order.costBreakdown ?? [];
+            const held = totals(reservation.items), consumed = totals(costs.map(c => ({ inventoryItemId: c.inventoryItemId, quantity: c.quantityUsed })));
+            if (held.size !== consumed.size || [...held].some(([id,q]) => Math.abs((consumed.get(id) ?? 0) - q) > 1e-8))
+                throw new AppError('Stock restoration requires verified batch allocations.', 409);
+            for (const cost of costs) {
+                const item = await Inventory.findOne({ _id: cost.inventoryItemId, ...scope }).session(session);
+                const batch = item?.stockBatches.find(b => b._id.equals(cost.batchId));
+                if (!item || !batch || batch.isDeleted) throw new AppError('Original stock batch unavailable for restoration.', 409);
+                batch.remainingQty += cost.quantityUsed;
+                if (batch.status === 'DEPLETED') batch.status = 'ACTIVE';
+                await item.save({ session });
+                await InventoryLog.create([{ type: 'REFUND', inventoryItemId: cost.inventoryItemId, batchId: cost.batchId,
+                    quantity: cost.quantityUsed, costPrice: cost.costPrice, referenceId: order._id,
+                    performedBy: order.createdBy ?? order.user, branchId: scope.branchId }], { session });
             }
         }
-
-        // Update reservation status to RELEASED
         reservation.status = 'RELEASED';
         await reservation.save({ session });
-
-        // Trigger availability updates
-        for (const item of reservation.items) {
-            ProductService.recalculateAvailabilityForIngredient(item.inventoryItemId.toString(), branchId).catch(console.error);
-        }
+        await this.refresh(reservation.items, scope, session);
     }
 
-    /**
-     * Deprecated wrappers to preserve compatibility during code transition.
-     */
-    static async deductStockForOrder(order: any, session: ClientSession): Promise<void> {
-        console.warn('[DEPRECATED] deductStockForOrder is deprecated. Use confirmStock instead.');
-        await this.confirmStock(order, session);
-    }
-
-    static async restoreStockForOrder(order: any, session: ClientSession): Promise<void> {
-        console.warn('[DEPRECATED] restoreStockForOrder is deprecated. Use releaseStock instead.');
-        await this.releaseStock(order, session);
-    }
+    static async deductStockForOrder(order: IOrder, session: ClientSession) { return this.confirmStock(order, session); }
+    static async restoreStockForOrder(order: IOrder, session: ClientSession) { return this.releaseStock(order, session); }
 }

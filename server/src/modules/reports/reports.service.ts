@@ -1250,6 +1250,10 @@
 //         });
 
 
+import BranchModel from '../../models/Branch';
+import RestaurantModel from '../../models/Restaurant';
+import UserModel from '../../models/User';
+import AppError from '../../utils/AppError';
 import { Types } from 'mongoose';
 import OrderModel from '../order/order.model';
 import AuditLogModel from '../../models/AuditLog';
@@ -1266,12 +1270,27 @@ export interface ReportFilters {
     branchId?: string;
 }
 
+async function reportBranch(branchId: string) {
+    const branch = await BranchModel.findOne({ _id: branchId, isActive: true }).select('restaurantId').lean();
+    if (!branch) throw new AppError('Report branch unavailable.', 404);
+    return { branchId: branch._id, restaurantId: branch.restaurantId };
+}
+
+async function reportEmployees(branchId: string) {
+    const branch = await reportBranch(branchId);
+    const restaurant = await RestaurantModel.findOne({ _id: branch.restaurantId, isActive: true }).select('owner').lean();
+    if (!restaurant) throw new AppError('Report tenant unavailable.', 404);
+    return { $or: [
+        { branchId: branch.branchId, restaurantId: { $in: [branch.restaurantId, null] } },
+        { _id: restaurant.owner, role: 'admin' },
+        { restaurantId: branch.restaurantId, role: 'manager', managerScope: 'restaurant' },
+    ] };
+}
+
 export class ReportsService {
     
-    private static buildBaseMatchQuery(branchId: string, filters: ReportFilters, requirePaid: boolean = true) {
-        const query: any = {
-            branchId: new Types.ObjectId(branchId)
-        };
+    private static async buildBaseMatchQuery(branchId: string, filters: ReportFilters, requirePaid: boolean = true) {
+        const query: any = { ...await reportBranch(branchId) };
 
         if (requirePaid) {
             query.orderStatus = 'COMPLETED';
@@ -1300,7 +1319,7 @@ export class ReportsService {
     }
 
     static async getSalesReport(branchId: string, filters: ReportFilters) {
-        const matchQuery = this.buildBaseMatchQuery(branchId, filters, true);
+        const matchQuery = await this.buildBaseMatchQuery(branchId, filters, true);
 
         const salesStats = await OrderModel.aggregate([
             { $match: matchQuery },
@@ -1354,7 +1373,7 @@ export class ReportsService {
     }
 
     static async getProductReport(branchId: string, filters: ReportFilters) {
-        const matchQuery = this.buildBaseMatchQuery(branchId, filters, true);
+        const matchQuery = await this.buildBaseMatchQuery(branchId, filters, true);
 
         const productAgg = await OrderModel.aggregate([
             { $match: matchQuery },
@@ -1419,7 +1438,8 @@ export class ReportsService {
     }
 
     static async getEmployeeFinancialReport(branchId: string, filters: ReportFilters) {
-        const matchQuery = this.buildBaseMatchQuery(branchId, filters, true);
+        const employeeFilter = await reportEmployees(branchId);
+        const matchQuery = await this.buildBaseMatchQuery(branchId, filters, true);
 
         const employeeAgg = await OrderModel.aggregate([
             { $match: matchQuery },
@@ -1440,7 +1460,8 @@ export class ReportsService {
             },
             {
                 $lookup: {
-                    from: 'users', 
+                    from: UserModel.collection.name,
+                    pipeline: [{ $match: employeeFilter }, { $project: { name: 1, email: 1, role: 1 } }],
                     localField: '_id',
                     foreignField: '_id',
                     as: 'employeeDetails'
@@ -1469,6 +1490,7 @@ export class ReportsService {
     }
 
     static async getVoidRefundAnalysis(branchId: string, filters: ReportFilters) {
+        const employeeFilter = await reportEmployees(branchId);
         const matchQuery: any = { branchId: new Types.ObjectId(branchId) };
         if (filters.fromDate || filters.toDate) {
             matchQuery.timestamp = {};
@@ -1496,7 +1518,8 @@ export class ReportsService {
             },
             {
                 $lookup: {
-                    from: 'users',
+                    from: UserModel.collection.name,
+                    pipeline: [{ $match: employeeFilter }, { $project: { name: 1, email: 1, role: 1 } }],
                     localField: '_id',
                     foreignField: '_id',
                     as: 'employeeDetails'
@@ -1563,7 +1586,7 @@ export class ReportsService {
     }
 
     static async getKitchenReport(branchId: string, filters: ReportFilters) {
-        const matchQuery = this.buildBaseMatchQuery(branchId, filters, true);
+        const matchQuery = await this.buildBaseMatchQuery(branchId, filters, true);
         matchQuery['chefAssignment.readyAt'] = { $exists: true };
         matchQuery['chefAssignment.startedPreparingAt'] = { $exists: true };
 
@@ -1594,6 +1617,7 @@ export class ReportsService {
     }
 
     static async getFraudReport(branchId: string, filters: ReportFilters) {
+        const employeeFilter = await reportEmployees(branchId);
         const matchBranch = { branch: new Types.ObjectId(branchId) };
         const timeFilter: any = {};
         if (filters.fromDate || filters.toDate) {
@@ -1607,12 +1631,12 @@ export class ReportsService {
             ...timeFilter,
             resourceType: { $in: ['ORDER', 'PAYMENT'] }
         })
-        .populate('performedBy', 'name email role')
+        .populate({ path: 'performedBy', select: 'name email role', match: employeeFilter })
         .sort({ timestamp: -1 })
         .limit(100)
         .lean();
 
-        const discountMatch = this.buildBaseMatchQuery(branchId, filters, false);
+        const discountMatch = await this.buildBaseMatchQuery(branchId, filters, false);
         discountMatch.discountAmount = { $gt: 0 };
 
         const suspiciousDiscounts = await OrderModel.aggregate([
@@ -1635,7 +1659,8 @@ export class ReportsService {
             { $match: { discountRatio: { $gt: 0.40 } } },
             {
                 $lookup: {
-                    from: 'users',
+                    from: UserModel.collection.name,
+                    pipeline: [{ $match: employeeFilter }, { $project: { name: 1, email: 1, role: 1 } }],
                     localField: 'createdBy',
                     foreignField: '_id',
                     as: 'creatorDetails'
@@ -1645,7 +1670,7 @@ export class ReportsService {
             { $sort: { discountRatio: -1 } }
         ]);
 
-        const cancellationMatch = this.buildBaseMatchQuery(branchId, filters, false);
+        const cancellationMatch = await this.buildBaseMatchQuery(branchId, filters, false);
         cancellationMatch.orderStatus = 'CANCELLED';
         
         const cancellationsByUser = await OrderModel.aggregate([
@@ -1659,7 +1684,8 @@ export class ReportsService {
             },
             {
                 $lookup: {
-                    from: 'users',
+                    from: UserModel.collection.name,
+                    pipeline: [{ $match: employeeFilter }, { $project: { name: 1, email: 1, role: 1 } }],
                     localField: '_id',
                     foreignField: '_id',
                     as: 'creatorDetails'
@@ -1699,6 +1725,7 @@ export class ReportsService {
     // -------------------------------------------------------------------------
 
     static async getCashDrawerReport(branchId: string, filters: ReportFilters) {
+        const employeeFilter = await reportEmployees(branchId);
         const query: any = { branchId: new Types.ObjectId(branchId) };
         if (filters.fromDate || filters.toDate) {
             query.startTime = {};
@@ -1707,13 +1734,13 @@ export class ReportsService {
         }
 
         return CashDrawerShiftModel.find(query)
-            .populate('employeeId', 'name email role')
+            .populate({ path: 'employeeId', select: 'name email role', match: employeeFilter })
             .sort({ startTime: -1 })
             .lean();
     }
 
     static async getOrderTypeAnalysis(branchId: string, filters: ReportFilters) {
-        const matchQuery = this.buildBaseMatchQuery(branchId, filters, true);
+        const matchQuery = await this.buildBaseMatchQuery(branchId, filters, true);
         return OrderModel.aggregate([
             { $match: matchQuery },
             {
@@ -1735,29 +1762,32 @@ export class ReportsService {
     }
 
     static async getWasteReport(branchId: string, filters: ReportFilters) {
-        const query: any = { branchId: new Types.ObjectId(branchId) };
-        if (filters.fromDate || filters.toDate) {
-            query.createdAt = {};
-            if (filters.fromDate) query.createdAt.$gte = filters.fromDate;
-            if (filters.toDate) query.createdAt.$lte = filters.toDate;
-        }
-
-        return WasteLogModel.find(query)
-            .populate('itemId', 'name itemCode price')
-            .populate('reportedBy', 'name email')
-            .sort({ createdAt: -1 })
-            .lean();
+        const branch = await reportBranch(branchId);
+        const range = { ...(filters.fromDate && { $gte: filters.fromDate }), ...(filters.toDate && { $lte: filters.toDate }) };
+        return WasteLogModel.find({ branchId: branch.branchId, ...(Object.keys(range).length && { timestamp: range }) })
+            .populate({ path: 'inventoryItem', select: 'name sku unit costPerUnit', match: branch })
+            .populate({ path: 'reportedBy', select: 'name email', match: await reportEmployees(branchId) })
+            .sort({ timestamp: -1 }).lean();
     }
 
     static async getParLevelAlerts(branchId: string) {
-        return InventoryItemModel.find({
-            branchId: new Types.ObjectId(branchId),
-            $expr: { $lte: ['$currentStock', '$parLevel'] }
-        }).lean();
+        return InventoryItemModel.find({ ...await reportBranch(branchId), isActive: true,
+            $expr: { $lte: ['$availableQuantity', '$minThreshold'] },
+        }).select('name sku unit availableQuantity minThreshold costPerUnit lastRestockedAt').sort({ availableQuantity: 1 }).lean();
     }
 
-    static async getMultiBranchComparison(filters: ReportFilters) {
-        const matchQuery: any = { orderStatus: 'COMPLETED', paymentStatus: 'paid' };
+    static async getMultiBranchComparison(
+        restaurantId: string,
+        allowedBranchIds: string[],
+        filters: ReportFilters,
+    ) {
+        const branchIds = allowedBranchIds.map(id => new Types.ObjectId(id));
+        const matchQuery: any = {
+            restaurantId: new Types.ObjectId(restaurantId),
+            branchId: { $in: branchIds },
+            orderStatus: 'COMPLETED',
+            paymentStatus: 'paid',
+        };
         if (filters.fromDate || filters.toDate) {
             matchQuery.createdAt = {};
             if (filters.fromDate) matchQuery.createdAt.$gte = filters.fromDate;
@@ -1798,7 +1828,8 @@ export class ReportsService {
     }
 
     static async getEmployeePerformanceReport(branchId: string, filters: ReportFilters) {
-        const matchQuery = this.buildBaseMatchQuery(branchId, filters, true);
+        const employeeFilter = await reportEmployees(branchId);
+        const matchQuery = await this.buildBaseMatchQuery(branchId, filters, true);
         return OrderModel.aggregate([
             { $match: matchQuery },
             {
@@ -1809,7 +1840,7 @@ export class ReportsService {
                     avgProcessingTime: {
                         $avg: {
                             $cond: [
-                                { $and: [{ $not: { $type: '$chefAssignment.readyAt' } }, { $not: { $type: '$createdAt' } }] },
+                                { $and: [{ $eq: [{ $type: '$chefAssignment.readyAt' }, 'date'] }, { $eq: [{ $type: '$createdAt' }, 'date'] }] },
                                 { $divide: [{ $subtract: ['$chefAssignment.readyAt', '$createdAt'] }, 60000] },
                                 0
                             ]
@@ -1819,7 +1850,8 @@ export class ReportsService {
             },
             {
                 $lookup: {
-                    from: 'users',
+                    from: UserModel.collection.name,
+                    pipeline: [{ $match: employeeFilter }, { $project: { name: 1, email: 1, role: 1 } }],
                     localField: '_id',
                     foreignField: '_id',
                     as: 'employeeDetails'
@@ -1829,7 +1861,7 @@ export class ReportsService {
             {
                 $project: {
                     _id: 0,
-                    employeeId: '$_id',
+                    employeeId: '$employeeDetails._id',
                     name: '$employeeDetails.name',
                     role: '$employeeDetails.role',
                     totalRevenue: { $round: ['$totalRevenue', 2] },

@@ -1,4 +1,4 @@
-import { Types } from 'mongoose';
+import { FilterQuery, Types } from 'mongoose';
 import { IAttendance, AttendanceStatus } from './attendance.model';
 import attendanceRepository, { PaginationOptions } from './attendance.repository';
 import AppError from '../../utils/AppError';
@@ -166,11 +166,13 @@ export class AttendanceService {
     attendanceId: string | Types.ObjectId,
     restaurantId: string | Types.ObjectId,
     branchId: string | Types.ObjectId,
+    guard: FilterQuery<IAttendance> = {},
   ): Promise<IAttendance> {
     const attendance = await attendanceRepository.findByIdInBranch(
       attendanceId,
       restaurantId,
       branchId,
+      guard,
     );
 
     if (!attendance) {
@@ -187,6 +189,7 @@ export class AttendanceService {
     restaurantId: string | Types.ObjectId,
     branchId: string | Types.ObjectId,
     options?: PaginationOptions,
+    guard: FilterQuery<IAttendance> = {},
   ) {
     return attendanceRepository.findByStaffAndDateRange(
       staffProfileId,
@@ -195,6 +198,7 @@ export class AttendanceService {
       restaurantId,
       branchId,
       options,
+      guard,
     );
   }
 
@@ -212,9 +216,10 @@ export class AttendanceService {
     date: Date,
     restaurantId: string | Types.ObjectId,
     branchId: string | Types.ObjectId,
+    guard: FilterQuery<IAttendance> = {},
   ) {
     const [attendance, shift] = await Promise.all([
-      attendanceRepository.findByStaffAndDate(staffProfileId, date, restaurantId, branchId),
+      attendanceRepository.findByStaffAndDate(staffProfileId, date, restaurantId, branchId, guard),
       this.resolveAssignedShiftForStaff(staffProfileId, restaurantId, branchId),
     ]);
 
@@ -242,11 +247,13 @@ export class AttendanceService {
     restaurantId: string | Types.ObjectId,
     branchId: string | Types.ObjectId,
     checkInTime?: Date,
+    guard: FilterQuery<IAttendance> = {},
   ): Promise<IAttendance> {
     const attendance = await attendanceRepository.findByIdInBranch(
       attendanceId,
       restaurantId,
       branchId,
+      guard,
     );
 
     if (!attendance) {
@@ -294,10 +301,11 @@ export class AttendanceService {
         workingHours: 0,
         status,
       },
+      { ...guard, checkIn: null, checkOut: null },
     );
 
     if (!updated) {
-      throw new AppError('Failed to mark check-in', 500);
+      throw new AppError('Clock state changed.', 409);
     }
 
     return updated;
@@ -308,11 +316,13 @@ export class AttendanceService {
     restaurantId: string | Types.ObjectId,
     branchId: string | Types.ObjectId,
     checkOutTime?: Date,
+    guard: FilterQuery<IAttendance> = {},
   ): Promise<IAttendance> {
     const attendance = await attendanceRepository.findByIdInBranch(
       attendanceId,
       restaurantId,
       branchId,
+      guard,
     );
 
     if (!attendance) {
@@ -363,10 +373,11 @@ export class AttendanceService {
         workingHours: metrics.workingHours,
         status: attendance.lateMinutes > 0 || metrics.lateMinutes > 0 ? 'late' : 'present',
       },
+      { ...guard, checkIn: attendance.checkIn, checkOut: null },
     );
 
     if (!updated) {
-      throw new AppError('Failed to mark check-out', 500);
+      throw new AppError('Clock state changed.', 409);
     }
 
     return updated;

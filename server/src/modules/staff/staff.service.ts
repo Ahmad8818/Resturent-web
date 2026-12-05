@@ -1,4 +1,7 @@
 import mongoose, { Types, ClientSession } from 'mongoose';
+import type { AuthorizationScope } from '../../utils/authorizationScope';
+import { runTransactionWithRetry } from '../../utils/transaction';
+import AuditLogModel from '../../models/AuditLog';
 import StaffProfileModel, {
   IStaffProfile,
   IStaffDocument,
@@ -171,7 +174,7 @@ export class StaffService {
   paymentMethod?: 'bank_transfer' | 'cash' | 'cheque';
   isActive?: boolean;
   updatedBy: string | Types.ObjectId;
-}) {
+}, session?: ClientSession) {
   const {
     staffProfileId,
     userId,
@@ -191,7 +194,7 @@ export class StaffService {
     staffProfileId: new Types.ObjectId(staffProfileId),
     restaurantId: new Types.ObjectId(restaurantId),
     branchId: new Types.ObjectId(branchId),
-  });
+  }).session(session ?? null);
 
   if (!existing && (baseAmount === undefined || baseAmount <= 0)) {
     return null;
@@ -215,11 +218,11 @@ export class StaffService {
       existing.paymentMethod = paymentMethod;
     }
 
-    await existing.save();
+    await existing.save({ session });
     return existing;
   }
 
-  const created = await SalaryProfileModel.create({
+  const [created] = await SalaryProfileModel.create([{
     staffProfileId: new Types.ObjectId(staffProfileId),
     userId: new Types.ObjectId(userId),
     restaurantId: new Types.ObjectId(restaurantId),
@@ -231,7 +234,7 @@ export class StaffService {
     isActive: typeof isActive === 'boolean' ? isActive : true,
     createdBy: new Types.ObjectId(updatedBy),
     updatedBy: new Types.ObjectId(updatedBy),
-  });
+  }], { session });
 
   return created;
 }
@@ -356,7 +359,7 @@ export class StaffService {
             restaurantId,
             branchId,
             managerScope: role === 'manager' ? (payload.managerScope || 'branch') : undefined,
-            status: 'Active',
+            status: mapStaffStatusToUserStatus(payload.status),
             signUpWithGoogle: false,
           },
         ],
@@ -390,13 +393,13 @@ export class StaffService {
         ownSession,
       );
 
-      await UserModel.findByIdAndUpdate(
-        user._id,
+      await UserModel.findOneAndUpdate(
+        { _id: user._id, restaurantId, branchId },
         {
           staffProfileId: staff._id,
           roleRef: undefined,
           role,
-          status: 'Active',
+          status: mapStaffStatusToUserStatus(payload.status),
           branchId,
           restaurantId,
           managerScope: role === 'manager' ? (payload.managerScope || 'branch') : undefined,
@@ -508,112 +511,40 @@ export class StaffService {
   //   return updated;
   // }
 
-  async updateStaffProfile(
-  id: string | Types.ObjectId,
-  updateData: StaffUpdateInput,
-  updatedBy: string | Types.ObjectId,
-  restaurantId: string | Types.ObjectId,
-  branchId: string | Types.ObjectId,
-): Promise<IStaffProfile> {
-  const existing = await staffRepository.findByIdInBranch(id, restaurantId, branchId);
-  if (!existing) throw new AppError('Staff profile not found', 404);
-
-  const profileUpdates = buildProfileFields(updateData as any);
-
-  const updated = await staffRepository.update(
-    id,
-    restaurantId,
-    branchId,
-    profileUpdates as Partial<IStaffProfile>,
-    updatedBy,
-  );
-
-  if (!updated) throw new AppError('Failed to update staff profile', 500);
-
-  if (existing.userId) {
-    const userUpdate: any = {};
-
-    const userFields = buildUserFields(updateData as any);
-    if (userFields.name) userUpdate.name = userFields.name;
-    if (userFields.email) userUpdate.email = userFields.email;
-    if (userFields.phone) userUpdate.phone = userFields.phone;
-    if (userFields.role) userUpdate.role = userFields.role;
-
-    if (updateData.status) {
-      userUpdate.status = mapStaffStatusToUserStatus(updateData.status);
+  async updateStaffProfile(id: string, data: StaffUpdateInput, scope: AuthorizationScope, terminate = false) {
+    const { restaurantId, selectedBranchId: branchId, userId } = scope;
+    if (!restaurantId || !branchId) throw new AppError('Select a branch to manage staff.', 400);
+    if (scope.role !== 'admin' && (scope.role !== 'manager' || !scope.permissions.includes('staff.manage') || data.role === 'manager')) {
+      throw new AppError('Staff management permission required.', 403);
     }
-
-    if (Object.keys(userUpdate).length > 0) {
-      await UserModel.findByIdAndUpdate(existing.userId, userUpdate);
-    }
-  }
-
-  const shouldSyncSalary =  updateData.status !== undefined;
-
-  if (shouldSyncSalary) {
-    await this.syncPayrollSalaryProfile({
-      staffProfileId: updated._id,
-      userId: updated.userId,
-      restaurantId,
-      branchId,
-      // salary: updateData.salary !== undefined ? roundMoney(updateData.salary) : updated.salary,
-      employmentType: updateData.employmentType || updated.employmentType,
-      isActive: updated.status === 'active',
-      updatedBy,
+    return runTransactionWithRetry(async session => {
+      const profile = await StaffProfileModel.findOne({ _id: id, restaurantId, branchId }).session(session);
+      if (!profile) throw new AppError('Staff profile not found.', 404);
+      const { name, email, phone, role } = buildUserFields(data);
+      const account = await UserModel.findOneAndUpdate({
+        _id: profile.userId, restaurantId: { $in: [restaurantId, null] }, branchId,
+        role: { $in: ALLOWED_ROLES.filter(r => scope.role === 'admin' || r !== 'manager') },
+      }, { $inc: { __v: 1 }, $set: { name, email, phone, role, ...(data.status && { status: mapStaffStatusToUserStatus(data.status) }) } },
+      { runValidators: true, session }).select('role');
+      if (!account) throw new AppError('Staff account not found in management scope.', 404);
+      if ((role && account.role !== role) || (data.status && mapStaffStatusToUserStatus(data.status) !== 'Active')) {
+        await UserModel.updateOne({ _id: account._id, restaurantId: { $in: [restaurantId, null] }, branchId },
+          { $inc: { sessionVersion: 1 }, $set: { refresh_token: '' } }, { session });
+      }
+      const updated = await staffRepository.update(id, restaurantId, branchId,
+        { ...buildProfileFields(data), ...(terminate && { exitDate: new Date() }) }, userId, session);
+      if (!updated) throw new AppError('Staff profile not found.', 404);
+      if (data.status) await this.syncPayrollSalaryProfile({
+        staffProfileId: profile._id, userId: profile.userId, restaurantId, branchId,
+        employmentType: updated.employmentType, isActive: updated.status === 'active', updatedBy: userId,
+      }, session);
+      await AuditLogModel.create([{ action: terminate ? 'STAFF_DELETED' : 'STAFF_UPDATED',
+        performedBy: userId, branch: branchId, restaurantId, resourceType: 'STAFF', resourceId: profile._id,
+        details: { oldValue: { status: profile.status, role: account.role }, newValue: { status: updated.status, role: role ?? account.role } },
+      }], { session });
+      return updated;
     });
   }
-
-  return updated;
-}
-
-  // async deleteStaff(
-  //   id: string | Types.ObjectId,
-  //   restaurantId: string | Types.ObjectId,
-  //   branchId: string | Types.ObjectId,
-  // ): Promise<boolean> {
-  //   const existing = await staffRepository.findByIdInBranch(id, restaurantId, branchId);
-  //   if (!existing) throw new AppError('Staff profile not found', 404);
-
-  //   const deleted = await staffRepository.delete(id, restaurantId, branchId, true);
-
-  //   if (deleted && existing.userId) {
-  //     await UserModel.findByIdAndUpdate(existing.userId, {
-  //       status: 'Inactive',
-  //     });
-  //   }
-
-  //   return deleted;
-  // }
-
-  async deleteStaff(
-  id: string | Types.ObjectId,
-  restaurantId: string | Types.ObjectId,
-  branchId: string | Types.ObjectId,
-): Promise<boolean> {
-  const existing = await staffRepository.findByIdInBranch(id, restaurantId, branchId);
-  if (!existing) throw new AppError('Staff profile not found', 404);
-
-  const deleted = await staffRepository.delete(id, restaurantId, branchId, true);
-
-  if (deleted && existing.userId) {
-    await UserModel.findByIdAndUpdate(existing.userId, {
-      status: 'Inactive',
-    });
-
-    await this.syncPayrollSalaryProfile({
-      staffProfileId: existing._id,
-      userId: existing.userId,
-      restaurantId,
-      branchId,
-      // salary: existing.salary,
-      employmentType: existing.employmentType,
-      isActive: false,
-      updatedBy: existing.createdBy,
-    });
-  }
-
-  return deleted;
-}
 
   async addDocument(
     staffId: string | Types.ObjectId,

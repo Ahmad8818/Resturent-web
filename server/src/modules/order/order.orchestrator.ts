@@ -2,8 +2,10 @@ import mongoose, { ClientSession, Types } from 'mongoose';
 import OrderModel from './order.model';
 import { StockService } from '../stock/stock.service';
 import { DealService } from '../deal/deal.service';
+import { ChefService } from '../../services/kitchenService';
 import AuditLogModel from '../../models/AuditLog';
-import AppError from '../../utils/AppError';
+import { runTransactionWithRetry } from '../../utils/transaction';
+import LoyaltyService from '../loyalty/loyalty.service';
 import type { IOrder } from './order.model';
 
 export type OrderEvent =
@@ -31,7 +33,8 @@ export class OrderOrchestrator {
             [
                 {
                     action: event,
-                    performedBy: order.createdBy || order.user || new Types.ObjectId(process.env.DEFAULT_RESTAURANT_ID as string),
+                    performedBy: order.createdBy ?? order.user,
+                    restaurantId: order.restaurantId,
                     branch: order.branchId,
                     resourceType: 'ORDER',
                     resourceId: order._id,
@@ -48,37 +51,22 @@ export class OrderOrchestrator {
 
     /**
      * Handles initial order checkout and stock reservation.
-     * Uses Saga/compensation pattern for reserveStock (no multi-document
-     * transaction needed — eliminates WriteConflict under high concurrency).
-     * Session is optional and used only for audit log writes if provided.
+     * The reservation, order and audit events share one transaction.
      */
     static async handleOrderCreation(
         order: IOrder,
         session?: ClientSession
     ): Promise<void> {
-        // 1. Emit ORDER_CREATED
+        if (!session) return runTransactionWithRetry(s => this.handleOrderCreation(order, s));
         await this.publishEvent(order, 'ORDER_CREATED', session);
-
-        try {
-            // 2. Reserve Stock (Saga pattern — NO session, NO transaction)
-            const reservationTTL = parseInt(process.env.STOCK_RESERVATION_TTL_MINUTES || '10', 10);
-            await StockService.reserveStock(order, undefined, reservationTTL);
-
-            // 3. Emit STOCK_RESERVED
-            await this.publishEvent(order, 'STOCK_RESERVED', session);
-
-            // 4. Update order state to CREATED (initially created, stock held)
-            order.orderStatus = 'CREATED';
-            order.statusHistory.push({ status: 'CREATED', time: new Date() });
-            await order.save({ session });
-
-            // 5. Emit PAYMENT_PENDING
-            await this.publishEvent(order, 'PAYMENT_PENDING', session);
-        } catch (err) {
-            console.error(`[OrderOrchestrator] Stock reservation failed for order ${order.orderCode}:`, err);
-            // Re-throw to caller
-            throw err;
-        }
+        const ttl = order.paymentMethod === 'STRIPE' && order.expiresAt
+            ? Math.max(1, Math.ceil((order.expiresAt.getTime() - Date.now()) / 60000))
+            : Number(process.env.STOCK_RESERVATION_TTL_MINUTES) || 10;
+        await StockService.reserveStock(order, session, ttl);
+        await this.publishEvent(order, 'STOCK_RESERVED', session);
+        order.orderStatus = 'CREATED';
+        await order.save({ session });
+        await this.publishEvent(order, 'PAYMENT_PENDING', session);
     }
 
     /**
@@ -142,7 +130,9 @@ export class OrderOrchestrator {
         await this.publishEvent(order, 'ORDER_CANCELLED', session);
 
         // 2. Release Stock Reservation (STEP 3 of reservation lifecycle)
+        await ChefService.release(order, session);
         await StockService.releaseStock(order, session);
+        await LoyaltyService.reverseCancelledRedemption(order, session);
 
         // 3. Emit STOCK_RELEASED
         await this.publishEvent(order, 'STOCK_RELEASED', session);

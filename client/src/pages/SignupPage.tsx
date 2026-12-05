@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import React, { useState, ChangeEvent, FormEvent } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
@@ -116,8 +117,8 @@ const SignupPage: React.FC = () => {
 
       const redirect = searchParams.get('redirect') || '/';
       navigate('/verify-email', { state: { email: formData.email, redirect } });
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Signup failed. Please try again.');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Signup failed. Please try again.'));
     } finally {
       setIsLoading(false);
     }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Star, Send } from 'lucide-react';
@@ -22,14 +22,14 @@ interface WriteReviewFormProps {
 export const WriteReviewForm: React.FC<WriteReviewFormProps> = ({ productId }) => {
     const addReview = useProductStore((state) => state.addReview);
 
-    const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<ReviewFormData>({
+    const { register, handleSubmit, reset, setValue, control, formState: { errors } } = useForm<ReviewFormData>({
         resolver: zodResolver(reviewSchema),
         defaultValues: {
             rating: 5,
         }
     });
 
-    const currentRating = watch('rating');
+    const currentRating = useWatch({ control, name: 'rating' });
 
     const onSubmit = (data: ReviewFormData) => {
         addReview(productId, {

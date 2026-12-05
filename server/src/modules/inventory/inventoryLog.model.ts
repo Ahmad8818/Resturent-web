@@ -7,7 +7,7 @@ export interface IInventoryLog extends Document {
     quantity: number; // Positive for IN, negative for OUT
     costPrice: number;
     referenceId?: Types.ObjectId; // OrderId or WasteLogId
-    performedBy: Types.ObjectId;
+    performedBy?: Types.ObjectId;
     branchId: Types.ObjectId;
     createdAt: Date;
 }
@@ -44,7 +44,7 @@ const inventoryLogSchema = new Schema<IInventoryLog>(
         performedBy: {
             type: Schema.Types.ObjectId,
             ref: 'ResturentUser',
-            required: true,
+            required: function (this: IInventoryLog) { return !this.referenceId || !['CONSUME', 'REFUND'].includes(this.type); },
         },
         branchId: {
             type: Schema.Types.ObjectId,

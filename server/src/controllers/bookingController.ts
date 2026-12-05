@@ -1,394 +1,115 @@
-// booking.controller.ts
-import { Request, Response, NextFunction } from 'express';
+import { Request } from 'express';
+import { FilterQuery } from 'mongoose';
 import asyncHandler from '../utils/asyncHandler';
 import AppError from '../utils/AppError';
-import TableBookingModel from '../models/TableBooking';
-import {
-  findAvailableTables,
-  getAvailableTimeSlots,
-  getAvailabilityDetails,
-  createBookingWithValidation,
-  expireOldBookings,
-} from '../services/bookingService';
-import { isValidObjectId } from '../utils/mongoose';
+import TableBookingModel, { BookingStatus, ITableBooking } from '../models/TableBooking';
+import { bookingStart, createBookingWithValidation, expireOldBookings, getAvailabilityDetails,
+    getAvailableTimeSlots, reservationDate, updateReservation } from '../services/bookingService';
+import { requireRequestScope, workforceBranchFilter } from '../utils/authorizationScope';
 
-const escapeRegExp = (value: string) =>
-  value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const branchProjection = { path: 'branchId', select: 'name contact location' };
+const tableProjection = { path: 'table', select: 'branchId tableNumber capacity type',
+    match: (parent: ITableBooking) => ({ branchId: parent.branchId }) };
 
-const asString = (value: unknown): string | undefined => {
-  if (typeof value !== 'string') return undefined;
-  const trimmed = value.trim();
-  return trimmed.length ? trimmed : undefined;
+function publicBranch(req: Request) {
+    const branch = req.scope?.selectedBranchId;
+    if (!branch || !req.scope?.restaurantId || !req.scope.allowedBranchIds.includes(branch)) {
+        throw new AppError('Select a branch for the reservation.', 400);
+    }
+    return branch;
+}
+
+function detailFilter(req: Request) {
+    const scope = requireRequestScope(req);
+    return { _id: req.params.id, ...(scope.role === 'admin' ? workforceBranchFilter(scope) : { user: scope.userId }) };
+}
+
+export const getAvailableBookings = asyncHandler(async (req, res) => {
+    const { date, time, guests, duration } = req.query;
+    const data = await getAvailabilityDetails(publicBranch(req), reservationDate(String(date)), String(time ?? '18:00'),
+        Number(guests), Number(duration ?? 60));
+    res.json({ success: true, data });
+});
+
+export const getTimeSlots = asyncHandler(async (req, res) => {
+    const { date, guests, duration } = req.query;
+    const slots = await getAvailableTimeSlots(publicBranch(req), reservationDate(String(date)), Number(guests), 30, Number(duration ?? 60));
+    res.json({ success: true, data: { slots, hasAvailableSlots: slots.length > 0 } });
+});
+
+export const getBookingById = asyncHandler(async (req, res) => {
+    const booking = await TableBookingModel.findOne(detailFilter(req)).populate(tableProjection).populate(branchProjection);
+    if (!booking) throw new AppError('Booking not found.', 404);
+    res.json({ success: true, data: booking });
+});
+
+export const createBooking = asyncHandler(async (req, res) => {
+    const booking = await createBookingWithValidation(req.body, publicBranch(req), req.user?._id.toString());
+    await booking.populate(branchProjection);
+    res.status(201).json({ success: true, message: 'Table reservation created! We will confirm shortly.', data: booking });
+});
+
+export const editBooking = asyncHandler(async (req, res) => {
+    const data = await updateReservation(detailFilter(req), req.body, req.user?.role === 'admin');
+    res.json({ success: true, message: 'Booking updated successfully.', data });
+});
+
+async function bookingPage(req: Request, mine: boolean) {
+    const scope = requireRequestScope(req);
+    const page = Math.max(1, parseInt(String(req.query.page)) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit)) || 10));
+    const filter: FilterQuery<ITableBooking> = mine ? { user: scope.userId } : workforceBranchFilter(scope);
+    if (typeof req.query.status === 'string') filter.status = req.query.status;
+    if (!mine && typeof req.query.tableType === 'string') filter.tableType = req.query.tableType;
+    if (!mine && typeof req.query.search === 'string' && req.query.search.trim()) {
+        const escaped = req.query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        filter.$or = ['name', 'email', 'phone'].map(field => ({ [field]: new RegExp(escaped, 'i') }));
+    }
+    if (!mine && scope.selectedBranchId) await expireOldBookings(scope.selectedBranchId);
+    const query = TableBookingModel.find(filter).populate(tableProjection).populate(branchProjection)
+        .sort({ date: -1, _id: -1 }).skip((page - 1) * limit).limit(limit);
+    if (!mine) query.populate({ path: 'user', select: 'name email phone', match: { $or: [
+        { role: 'user' }, { restaurantId: scope.restaurantId, branchId: filter.branchId },
+        { _id: scope.userId },
+    ] } });
+    const [total, bookings] = await Promise.all([TableBookingModel.countDocuments(filter), query]);
+    return { bookings, total, totalPages: Math.ceil(total / limit), currentPage: page };
+}
+
+export const getMyBookings = asyncHandler(async (req, res) => {
+    res.json({ success: true, message: 'My bookings fetched successfully.', data: await bookingPage(req, true) });
+});
+
+export const getAllBookings = asyncHandler(async (req, res) => {
+    res.json({ success: true, message: 'All bookings fetched successfully.', data: await bookingPage(req, false) });
+});
+
+export const deleteBooking = asyncHandler(async (req, res) => {
+    const booking = await TableBookingModel.findOneAndDelete({ _id: req.params.id, ...workforceBranchFilter(requireRequestScope(req)) });
+    if (!booking) throw new AppError('Booking not found.', 404);
+    res.json({ success: true, message: 'Booking deleted successfully.', data: null });
+});
+
+const transitions: Record<BookingStatus, BookingStatus[]> = {
+    pending: ['confirmed', 'seated', 'cancelled'], confirmed: ['seated', 'completed', 'cancelled', 'no_show'],
+    seated: ['completed', 'cancelled', 'no_show'], completed: [], cancelled: [], no_show: [],
 };
 
-const resolveRequestedBranchId = (value: unknown): string | undefined => {
-  const branchId = asString(value);
-  if (!branchId || branchId === 'all') return undefined;
-  return branchId;
-};
-
-const buildBookingQuery = (req: Request) => {
-  const query: any = {};
-
-  const status = asString(req.query.status);
-  const tableType = asString(req.query.tableType);
-  const search = asString(req.query.search);
-
-  if (status) query.status = status;
-  if (tableType) query.tableType = tableType;
-
-  if (search) {
-    const safeSearch = escapeRegExp(search);
-    query.$or = [
-      { name: { $regex: safeSearch, $options: 'i' } },
-      { email: { $regex: safeSearch, $options: 'i' } },
-      { phone: { $regex: safeSearch, $options: 'i' } },
-    ];
-  }
-
-  const requestedBranchId = resolveRequestedBranchId(req.query.branchId);
-  const contextBranchId = asString(req.branchId);
-
-  // Admin can filter by any branch from the UI.
-  // Manager/staff are always locked to their current branch context.
-  if (req.user?.role === 'admin') {
-    if (requestedBranchId) {
-      if (!isValidObjectId(requestedBranchId)) {
-        throw new AppError('Invalid branchId filter.', 400);
-      }
-      query.branchId = requestedBranchId;
+export const updateBookingStatus = asyncHandler(async (req, res) => {
+    const filter = { _id: req.params.id, ...workforceBranchFilter(requireRequestScope(req)) };
+    const booking = await TableBookingModel.findOne(filter);
+    if (!booking) throw new AppError('Booking not found.', 404);
+    const status: BookingStatus = req.body.status;
+    if (!transitions[booking.status].includes(status)) throw new AppError('Invalid booking status transition.', 400);
+    if (status === 'seated') {
+        const start = bookingStart(booking.date, booking.time).getTime();
+        const now = Date.now();
+        if (now < start - 15 * 60_000 || now > start + ((booking.duration || 60) + 15) * 60_000) {
+            throw new AppError('Customer can only be seated near the reservation time.', 400);
+        }
     }
-  } else {
-    if (!contextBranchId || !isValidObjectId(contextBranchId)) {
-      throw new AppError('Branch context is required.', 400);
-    }
-    query.branchId = contextBranchId;
-  }
-
-  return query;
-};
-
-// ─── GET /api/bookings/available ───────────────────────────────────────────────
-export const getAvailableBookings = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-  const { date, time, guests, duration } = req.query;
-
-  if (!date || !guests) {
-    return next(new AppError('Missing required query parameters: date, guests', 400));
-  }
-
-  const branchId = req.branchId as string;
-
-  const bookingDate = new Date(date as string);
-  bookingDate.setHours(0, 0, 0, 0);
-
-  const guestCount = Math.max(1, parseInt(guests as string));
-  const durationMins = Math.max(30, parseInt(duration as string) || 60);
-  const timeStr = (time as string) || '18:00';
-
-  try {
-    const availability = await getAvailabilityDetails(
-      branchId,
-      bookingDate,
-      timeStr,
-      guestCount,
-      durationMins,
-    );
-
-    res.status(200).json({
-      success: true,
-      data: availability,
-    });
-  } catch (error: any) {
-    next(error);
-  }
-});
-
-// ─── GET /api/bookings/time-slots ──────────────────────────────────────────────
-export const getTimeSlots = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-  const { date, guests, duration } = req.query;
-
-  if (!date || !guests) {
-    return next(new AppError('Missing required query parameters: date, guests', 400));
-  }
-
-  const branchId = req.branchId as string;
-
-  const bookingDate = new Date(date as string);
-  bookingDate.setHours(0, 0, 0, 0);
-
-  const guestCount = Math.max(1, parseInt(guests as string));
-  const durationMins = Math.max(30, parseInt(duration as string) || 60);
-
-  try {
-    const timeSlots = await getAvailableTimeSlots(
-      branchId,
-      bookingDate,
-      guestCount,
-      30,
-      durationMins,
-    );
-
-    res.status(200).json({
-      success: true,
-      data: {
-        slots: timeSlots,
-        hasAvailableSlots: timeSlots.length > 0,
-      },
-    });
-  } catch (error: any) {
-    next(error);
-  }
-});
-
-// ─── GET /api/bookings/:id ────────────────────────────────────────────────────
-export const getBookingById = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-  const booking = await TableBookingModel.findById(req.params.id)
-    .populate('table')
-    .populate('branchId');
-
-  if (!booking) {
-    return next(new AppError('Booking not found.', 404));
-  }
-
-  if (req.user?._id?.toString() !== booking.user?.toString() && req.user?.role !== 'admin') {
-    return next(new AppError('You do not have permission to view this booking.', 403));
-  }
-
-  res.status(200).json({
-    success: true,
-    data: booking,
-  });
-});
-
-// ─── POST /api/bookings ────────────────────────────────────────────────────────
-export const createBooking = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-  const { name, email, phone, date, time, guests, tableId, tableType, specialRequest, duration } = req.body;
-  const branchId = req.branchId as string;
-
-  try {
-    const bookingDate = new Date(date);
-    bookingDate.setHours(0, 0, 0, 0);
-
-    const booking = await createBookingWithValidation({
-      branchId,
-      name,
-      email,
-      phone,
-      date: bookingDate,
-      time,
-      guests,
-      tableId,
-      tableType,
-      duration: duration || 60,
-      specialRequest,
-      userId: req.user?._id?.toString(),
-    });
-
-    const populatedBooking = await TableBookingModel.findById(booking._id).populate({
-      path: 'branchId',
-      select: 'name contact location',
-    });
-
-    res.status(201).json({
-      success: true,
-      message: 'Table reservation created! We will confirm shortly.',
-      data: populatedBooking,
-    });
-  } catch (error: any) {
-    next(error);
-  }
-});
-
-// ─── PATCH /api/bookings/:id (edit booking) ───────────────────────────────────
-export const editBooking = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-  const { date, time, guests, tableId, specialRequest, duration } = req.body;
-  const bookingId = req.params.id;
-
-  const booking = await TableBookingModel.findById(bookingId);
-  if (!booking) {
-    return next(new AppError('Booking not found.', 404));
-  }
-
-  if (booking.user?.toString() !== req.user?._id?.toString() && req.user?.role !== 'admin') {
-    return next(new AppError('You do not have permission to edit this booking.', 403));
-  }
-
-  if (['confirmed', 'completed'].includes(booking.status) && req.user?.role !== 'admin') {
-    return next(new AppError(`Cannot edit a ${booking.status} booking.`, 400));
-  }
-
-  if ((date && date !== booking.date.toISOString()) || (time && time !== booking.time)) {
-    const newDate = date ? new Date(date) : booking.date;
-    newDate.setHours(0, 0, 0, 0);
-    const newTime = time || booking.time;
-    const newDuration = duration || booking.duration;
-    const newGuests = guests || booking.guests;
-
-    try {
-      const availability = await getAvailabilityDetails(
-        booking.branchId.toString(),
-        newDate,
-        newTime,
-        newGuests,
-        newDuration,
-      );
-
-      if (!availability.canBook) {
-        return next(new AppError('No tables available for the new date/time.', 400));
-      }
-    } catch (error: any) {
-      return next(error);
-    }
-  }
-
-  if (date) booking.date = new Date(date);
-  if (time) booking.time = time;
-  if (guests) booking.guests = guests;
-  if (specialRequest !== undefined) booking.specialRequest = specialRequest;
-  if (duration) booking.duration = duration;
-
-  const updatedBooking = await booking.save();
-
-  res.status(200).json({
-    success: true,
-    message: 'Booking updated successfully.',
-    data: updatedBooking,
-  });
-});
-
-// ─── GET /api/bookings/my-bookings ────────────────────────────────────────────
-export const getMyBookings = asyncHandler(async (req: Request, res: Response) => {
-  const page = Math.max(1, parseInt(req.query.page as string) || 1);
-  const limit = Math.max(1, parseInt(req.query.limit as string) || 10);
-  const status = asString(req.query.status);
-
-  const query: any = { user: req.user?._id };
-  if (status) query.status = status;
-
-  const [total, bookings] = await Promise.all([
-    TableBookingModel.countDocuments(query),
-    TableBookingModel.find(query)
-      .populate('table')
-      .populate('branchId')
-      .sort({ date: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit),
-  ]);
-
-  res.status(200).json({
-    success: true,
-    message: 'My bookings fetched successfully.',
-    data: {
-      bookings,
-      total,
-      totalPages: Math.ceil(total / limit),
-      currentPage: page,
-    },
-  });
-});
-
-// ─── GET /api/bookings (admin/manager) ────────────────────────────────────────
-export const getAllBookings = asyncHandler(async (req: Request, res: Response) => {
-  const branchForCleanup = resolveRequestedBranchId(req.query.branchId) || asString(req.branchId);
-
-  if (branchForCleanup && isValidObjectId(branchForCleanup)) {
-    await expireOldBookings(branchForCleanup);
-  }
-
-  const page = Math.max(1, parseInt(req.query.page as string) || 1);
-  const limit = Math.max(1, parseInt(req.query.limit as string) || 10);
-
-  const query = buildBookingQuery(req);
-
-  const [total, bookings] = await Promise.all([
-    TableBookingModel.countDocuments(query),
-    TableBookingModel.find(query)
-      .populate('user', 'name email phone')
-      .populate('table')
-      .populate('branchId')
-      .sort({ date: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit),
-  ]);
-
-  res.status(200).json({
-    success: true,
-    message: 'All bookings fetched successfully.',
-    data: {
-      bookings,
-      total,
-      totalPages: Math.ceil(total / limit),
-      currentPage: page,
-    },
-  });
-});
-
-// ─── DELETE /api/bookings/:id ────────────────────────────────────────────────
-export const deleteBooking = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-  const booking = await TableBookingModel.findByIdAndDelete(req.params.id);
-  if (!booking) return next(new AppError('Booking not found.', 404));
-
-  res.status(200).json({
-    success: true,
-    message: 'Booking deleted successfully.',
-    data: null,
-  });
-});
-
-// ─── PATCH /api/bookings/:id/status ───────────────────────────────────────────
-export const updateBookingStatus = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-  const { status } = req.body;
-  const validStatuses = ['pending', 'confirmed', 'seated', 'completed', 'cancelled', 'no_show'];
-
-  if (!validStatuses.includes(status)) {
-    return next(new AppError(`Invalid status. Valid values: ${validStatuses.join(', ')}`, 400));
-  }
-
-  const booking = await TableBookingModel.findById(req.params.id);
-
-  if (!booking) {
-    return next(new AppError('Booking not found.', 404));
-  }
-
-  const currentStatus = booking.status;
-
-  const allowedTransitions: Record<string, string[]> = {
-    pending: ['confirmed', 'seated', 'cancelled'],
-    confirmed: ['seated', 'completed', 'cancelled', 'no_show'],
-    seated: ['completed', 'cancelled', 'no_show'],
-    completed: [],
-    cancelled: [],
-    no_show: [],
-  };
-
-  if (!allowedTransitions[currentStatus]?.includes(status)) {
-    return next(new AppError(`Cannot change booking from ${currentStatus} to ${status}`, 400));
-  }
-
-  if (status === 'seated') {
-    const bookingDateTime = new Date(booking.date);
-    const [hours, minutes] = booking.time.split(':').map(Number);
-    bookingDateTime.setHours(hours, minutes, 0, 0);
-
-    const now = new Date();
-    const earlyGraceMs = 15 * 60 * 1000;
-    const lateGraceMs = 15 * 60 * 1000;
-    const reservationStart = new Date(bookingDateTime.getTime() - earlyGraceMs);
-    const reservationEnd = new Date(
-      bookingDateTime.getTime() + ((booking.duration || 60) * 60 * 1000) + lateGraceMs,
-    );
-
-    if (now < reservationStart || now > reservationEnd) {
-      return next(new AppError('Customer can only be seated near the reservation time.', 400));
-    }
-  }
-
-  booking.status = status;
-  await booking.save();
-
-  res.status(200).json({
-    success: true,
-    message: 'Booking status updated successfully.',
-    data: booking,
-  });
+    const updated = await TableBookingModel.findOneAndUpdate({ ...filter, status: booking.status,
+        date: booking.date, time: booking.time, duration: booking.duration }, { $set: { status } }, { new: true });
+    if (!updated) throw new AppError('Reservation changed.', 409);
+    res.json({ success: true, message: 'Booking status updated successfully.', data: updated });
 });

@@ -1,3 +1,5 @@
+import { runTransactionWithRetry } from '../../utils/transaction';
+import { requireEmployee } from '../staff/workforceOwnership';
 import { Types } from 'mongoose';
 import { calculatePayroll } from './payroll.engine';
 import {
@@ -7,9 +9,9 @@ import {
   ISalaryPayment,
   AdvancePaymentModel,
   StaffDueModel,
+  SalaryPaymentModel,
 } from './payroll.model';
-import payrollRepository, { PaginationOptions } from './payroll.repository';
-import StaffProfileModel from '../staff/staff.model';
+import payrollRepository, { PaginationOptions, payrollReferences } from './payroll.repository';
 import AttendanceModel from '../attendance/attendance.model';
 import AppError from '../../utils/AppError';
 
@@ -65,16 +67,9 @@ export class PayrollService {
     restaurantId: string | Types.ObjectId,
     branchId: string | Types.ObjectId,
     staffProfileId: string | Types.ObjectId,
-    userId: string | Types.ObjectId,
     createdBy: string | Types.ObjectId,
   ): Promise<ISalaryProfile> {
-    const staff = await StaffProfileModel.findOne({
-      _id: staffProfileId,
-      restaurantId,
-      branchId,
-    }).lean();
-
-    if (!staff) throw new AppError('Staff profile not found', 404);
+    const staff = await requireEmployee(restaurantId, branchId, staffProfileId);
 
     const existing = await payrollRepository.findByStaffId(staffProfileId, restaurantId, branchId);
     if (existing) throw new AppError('Salary profile already exists for this staff', 400);
@@ -82,7 +77,7 @@ export class PayrollService {
     return payrollRepository.createSalaryProfile({
       ...data,
       staffProfileId: new Types.ObjectId(staffProfileId),
-      userId: new Types.ObjectId(userId),
+      userId: staff.userId,
       restaurantId: new Types.ObjectId(restaurantId),
       branchId: new Types.ObjectId(branchId),
       baseAmount: roundMoney(Number(data.baseAmount || 0)),
@@ -165,22 +160,15 @@ export class PayrollService {
     branchId: string | Types.ObjectId,
     amount: number,
     reason: string,
-    userId: string | Types.ObjectId,
   ): Promise<IAdvancePayment> {
     if (amount <= 0) throw new AppError('Amount must be greater than 0', 400);
     if (reason.trim().length < 10) throw new AppError('Reason must be at least 10 characters', 400);
 
-    const staff = await StaffProfileModel.findOne({
-      _id: staffProfileId,
-      restaurantId,
-      branchId,
-    }).lean();
-
-    if (!staff) throw new AppError('Staff profile not found', 404);
+    const staff = await requireEmployee(restaurantId, branchId, staffProfileId);
 
     return payrollRepository.createAdvance({
       staffProfileId: new Types.ObjectId(staffProfileId),
-      userId: new Types.ObjectId(userId),
+      userId: staff.userId,
       restaurantId: new Types.ObjectId(restaurantId),
       branchId: new Types.ObjectId(branchId),
       amountRequested: roundMoney(amount),
@@ -275,21 +263,14 @@ export class PayrollService {
     description: string,
     amount: number,
     createdBy: string | Types.ObjectId,
-    userId: string | Types.ObjectId,
   ): Promise<IStaffDue> {
     if (amount <= 0) throw new AppError('Amount must be greater than 0', 400);
 
-    const staff = await StaffProfileModel.findOne({
-      _id: staffProfileId,
-      restaurantId,
-      branchId,
-    }).lean();
-
-    if (!staff) throw new AppError('Staff profile not found', 404);
+    const staff = await requireEmployee(restaurantId, branchId, staffProfileId);
 
     return payrollRepository.createDue({
       staffProfileId: new Types.ObjectId(staffProfileId),
-      userId: new Types.ObjectId(userId),
+      userId: staff.userId,
       restaurantId: new Types.ObjectId(restaurantId),
       branchId: new Types.ObjectId(branchId),
       dueType: dueType as any,
@@ -356,6 +337,7 @@ export class PayrollService {
     restaurantId: string | Types.ObjectId,
     branchId: string | Types.ObjectId,
     staffProfileId: string | Types.ObjectId,
+    userId: Types.ObjectId,
     startDate: Date,
     endDate: Date,
   ): Promise<AttendanceSummary> {
@@ -363,6 +345,7 @@ export class PayrollService {
       restaurantId: new Types.ObjectId(restaurantId),
       branchId: new Types.ObjectId(branchId),
       staffProfileId: new Types.ObjectId(staffProfileId),
+      userId,
       date: { $gte: startDate, $lte: endDate },
     }).lean<AttendanceLike[]>();
 
@@ -430,10 +413,13 @@ export class PayrollService {
     const results: ISalaryPayment[] = [];
 
     for (const profile of profiles) {
-      if (specificStaffId && profile.staffProfileId.toString() !== specificStaffId.toString()) continue;
+      if (!profile.staffProfileId || !profile.userId) throw new AppError('Payroll staff ownership mismatch.', 409);
+      const staffId = profile.staffProfileId._id;
+      const userId = profile.userId._id;
+      if (specificStaffId && staffId.toString() !== specificStaffId.toString()) continue;
 
       const existing = await payrollRepository.findByStaffAndPeriod(
-        profile.staffProfileId,
+        staffId,
         period,
         restaurantId,
         branchId,
@@ -447,7 +433,8 @@ export class PayrollService {
       const summary = await this.getAttendanceSummary(
         restaurantId,
         branchId,
-        profile.staffProfileId,
+        staffId,
+        userId,
         start,
         end,
       );
@@ -455,14 +442,16 @@ export class PayrollService {
       const advances = await AdvancePaymentModel.find({
         restaurantId: new Types.ObjectId(restaurantId),
         branchId: new Types.ObjectId(branchId),
-        staffProfileId: new Types.ObjectId(profile.staffProfileId),
+        staffProfileId: staffId,
+        userId,
         status: { $in: ['approved', 'paid_out'] },
       }).lean();
 
       const dues = await StaffDueModel.find({
         restaurantId: new Types.ObjectId(restaurantId),
         branchId: new Types.ObjectId(branchId),
-        staffProfileId: new Types.ObjectId(profile.staffProfileId),
+        staffProfileId: staffId,
+        userId,
         status: { $in: ['unpaid', 'partial'] },
       }).lean();
 
@@ -526,8 +515,8 @@ export class PayrollService {
       const netSalary = roundMoney(calc.netPayable);
 
       const payload = {
-        staffProfileId: profile.staffProfileId,
-        userId: profile.userId,
+        staffProfileId: staffId,
+        userId,
         restaurantId: new Types.ObjectId(restaurantId),
         branchId: new Types.ObjectId(branchId),
         period,
@@ -628,74 +617,82 @@ export class PayrollService {
     branchId: string | Types.ObjectId,
     referenceNumber?: string,
   ): Promise<ISalaryPayment> {
-    const payment = await this.getPaymentById(paymentId, restaurantId, branchId);
+    return runTransactionWithRetry(async session => {
+      const scope = { restaurantId, branchId };
+      const updated = await SalaryPaymentModel.findOneAndUpdate(
+        { _id: paymentId, ...scope, status: { $in: ['pending', 'processing'] } },
+        { $set: { status: 'paid', paymentDate: new Date(), referenceNumber } },
+        { new: true, session, runValidators: true },
+      );
+      if (!updated) {
+        if (!await SalaryPaymentModel.exists({ _id: paymentId, ...scope }).session(session)) throw new AppError('Payment not found.', 404);
+        throw new AppError('Payment is no longer awaiting settlement.', 409);
+      }
+      const staff = await requireEmployee(restaurantId, branchId, updated.staffProfileId, session);
+      if (!staff.userId.equals(updated.userId)) throw new AppError('Payroll staff ownership mismatch.', 409);
 
-    if (payment.status === 'paid') throw new AppError('Payment is already marked as paid', 400);
+      if (updated.advanceDeduction > 0) {
+        const advances = await AdvancePaymentModel.find({
+          restaurantId: new Types.ObjectId(restaurantId),
+          branchId: new Types.ObjectId(branchId),
+          staffProfileId: updated.staffProfileId,
+          userId: updated.userId,
+          status: { $in: ['approved', 'paid_out'] },
+        }).sort({ requestDate: 1, _id: 1 }).session(session);
 
-    const updated = await payrollRepository.updatePayment(paymentId, restaurantId, branchId, {
-      status: 'paid',
-      paymentDate: new Date(),
-      referenceNumber,
+        let remainingToDeduct = updated.advanceDeduction;
+        for (const advance of advances) {
+          if (remainingToDeduct <= 0) break;
+
+          const approved = Number(advance.amountApproved || advance.amountRequested || 0);
+          const settled = Number(advance.amountSettled || 0);
+          const outstanding = Math.max(0, approved - settled);
+
+          if (outstanding > 0) {
+            const installment = Number(advance.monthlyDeductionInstallment || outstanding || 0);
+            const toDeduct = Math.min(outstanding, installment, remainingToDeduct);
+
+            if (toDeduct > 0) {
+              advance.amountSettled = roundMoney(settled + toDeduct);
+              if (advance.amountSettled >= approved) advance.status = 'settled';
+              await advance.save({ session });
+              remainingToDeduct = roundMoney(remainingToDeduct - toDeduct);
+            }
+          }
+        }
+        if (remainingToDeduct > 0) throw new AppError('Outstanding deductions changed. Recalculate payroll.', 409);
+      }
+
+      if (updated.otherDuesDeduction > 0) {
+        const dues = await StaffDueModel.find({
+          restaurantId: new Types.ObjectId(restaurantId),
+          branchId: new Types.ObjectId(branchId),
+          staffProfileId: updated.staffProfileId,
+          userId: updated.userId,
+          status: { $in: ['unpaid', 'partial'] },
+        }).sort({ incurredDate: 1, _id: 1 }).session(session);
+
+        let remainingToDeduct = updated.otherDuesDeduction;
+        for (const due of dues) {
+          if (remainingToDeduct <= 0) break;
+
+          const outstanding = Math.max(0, Number(due.totalAmount || 0) - Number(due.amountPaid || 0));
+          if (outstanding > 0) {
+            const toDeduct = Math.min(outstanding, remainingToDeduct);
+            if (toDeduct > 0) {
+              due.amountPaid = roundMoney(due.amountPaid + toDeduct);
+              due.status = due.amountPaid >= due.totalAmount ? 'paid' : 'partial';
+              await due.save({ session });
+              remainingToDeduct = roundMoney(remainingToDeduct - toDeduct);
+            }
+          }
+        }
+        if (remainingToDeduct > 0) throw new AppError('Outstanding deductions changed. Recalculate payroll.', 409);
+      }
+
+      await updated.populate(await payrollReferences(restaurantId, branchId, ['processedBy']));
+      return updated;
     });
-
-    if (!updated) throw new AppError('Failed to mark payment as paid', 500);
-
-    if (updated.advanceDeduction > 0) {
-      const advances = await AdvancePaymentModel.find({
-        restaurantId: new Types.ObjectId(restaurantId),
-        branchId: new Types.ObjectId(branchId),
-        staffProfileId: new Types.ObjectId(updated.staffProfileId),
-        status: { $in: ['approved', 'paid_out'] },
-      });
-
-      let remainingToDeduct = updated.advanceDeduction;
-      for (const advance of advances) {
-        if (remainingToDeduct <= 0) break;
-
-        const approved = Number(advance.amountApproved || advance.amountRequested || 0);
-        const settled = Number(advance.amountSettled || 0);
-        const outstanding = Math.max(0, approved - settled);
-
-        if (outstanding > 0) {
-          const installment = Number(advance.monthlyDeductionInstallment || outstanding || 0);
-          const toDeduct = Math.min(outstanding, installment, remainingToDeduct);
-
-          if (toDeduct > 0) {
-            advance.amountSettled = roundMoney(settled + toDeduct);
-            if (advance.amountSettled >= approved) advance.status = 'settled';
-            await advance.save();
-            remainingToDeduct -= toDeduct;
-          }
-        }
-      }
-    }
-
-    if (updated.otherDuesDeduction > 0) {
-      const dues = await StaffDueModel.find({
-        restaurantId: new Types.ObjectId(restaurantId),
-        branchId: new Types.ObjectId(branchId),
-        staffProfileId: new Types.ObjectId(updated.staffProfileId),
-        status: { $in: ['unpaid', 'partial'] },
-      });
-
-      let remainingToDeduct = updated.otherDuesDeduction;
-      for (const due of dues) {
-        if (remainingToDeduct <= 0) break;
-
-        const outstanding = Math.max(0, Number(due.totalAmount || 0) - Number(due.amountPaid || 0));
-        if (outstanding > 0) {
-          const toDeduct = Math.min(outstanding, remainingToDeduct);
-          if (toDeduct > 0) {
-            due.amountPaid = roundMoney(due.amountPaid + toDeduct);
-            due.status = due.amountPaid >= due.totalAmount ? 'paid' : 'partial';
-            await due.save();
-            remainingToDeduct -= toDeduct;
-          }
-        }
-      }
-    }
-
-    return updated;
   }
 }
 

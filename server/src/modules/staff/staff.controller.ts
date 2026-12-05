@@ -1,3 +1,4 @@
+import { requireRequestScope } from '../../utils/authorizationScope';
 import { Response, NextFunction } from 'express';
 import { staffService } from './staff.service';
 import { ApiResponse } from '../../utils/ApiResponse';
@@ -217,91 +218,15 @@ export const getStaffById = asyncHandler(
   },
 );
 
-export const updateStaff = asyncHandler(
-  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    const restaurantId = req.restaurantId;
-    const branchId =
-      req.user.role === 'manager'
-        ? req.user.branchId
-        : req.branchId || req.body.branchId || req.user.branchId;
+export const updateStaff = asyncHandler<AuthenticatedRequest>(async (req, res) => {
+  const staff = await staffService.updateStaffProfile(String(req.params.id), parseUpdatePayload(req.body), requireRequestScope(req));
+  res.json(new ApiResponse('Staff updated successfully', normalizeStaffObject(staff)));
+});
 
-    const staffId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-
-    if (!staffId) return next(new AppError('Staff ID is required', 400));
-    if (!restaurantId) return next(new AppError('Restaurant context is required', 400));
-    if (!branchId) return next(new AppError('Branch context is required', 400));
-
-    const oldStaff = await staffService.getStaffById(staffId, restaurantId, branchId as string);
-    const updateData = parseUpdatePayload(req.body);
-
-    const staff = await staffService.updateStaffProfile(
-      staffId,
-      updateData,
-      req.user._id.toString(),
-      restaurantId,
-      branchId as string,
-    );
-
-    await AuditLogModel.create({
-      action: 'STAFF_UPDATED',
-      performedBy: req.user._id,
-      branch: branchId,
-      resourceType: 'STAFF',
-      resourceId: staff._id,
-      details: {
-        message: 'Staff profile updated',
-        oldValue: {
-          status: oldStaff.status,
-          employmentType: oldStaff.employmentType,
-          role: (oldStaff as any)?.userId?.role || null,
-        },
-        newValue: {
-          status: staff.status,
-          employmentType: staff.employmentType,
-          role: (staff as any)?.userId?.role || null,
-        },
-      },
-    });
-
-    res.status(200).json(
-      new ApiResponse('Staff updated successfully', normalizeStaffObject(staff)),
-    );
-  },
-);
-
-export const deleteStaff = asyncHandler(
-  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    const restaurantId = req.restaurantId;
-    const branchId =
-      req.user.role === 'manager'
-        ? req.user.branchId
-        : req.branchId || req.body.branchId || req.user.branchId;
-
-    const staffId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-
-    if (!staffId) return next(new AppError('Staff ID is required', 400));
-    if (!restaurantId) return next(new AppError('Restaurant context is required', 400));
-    if (!branchId) return next(new AppError('Branch context is required', 400));
-
-    const staff = await staffService.getStaffById(staffId, restaurantId, branchId as string);
-    const deleted = await staffService.deleteStaff(staffId, restaurantId, branchId as string);
-
-    if (!deleted) return next(new AppError('Failed to delete staff', 500));
-
-    await AuditLogModel.create({
-      action: 'STAFF_DELETED',
-      performedBy: req.user._id,
-      branch: branchId,
-      resourceType: 'STAFF',
-      resourceId: staff._id,
-      details: {
-        message: `Staff profile deleted: ${staff._id}`,
-      },
-    });
-
-    res.status(200).json(new ApiResponse('Staff deleted successfully', null));
-  },
-);
+export const deleteStaff = asyncHandler<AuthenticatedRequest>(async (req, res) => {
+  await staffService.updateStaffProfile(String(req.params.id), { status: 'terminated' }, requireRequestScope(req), true);
+  res.json(new ApiResponse('Staff deleted successfully', null));
+});
 
 export const addDocument = asyncHandler(
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {

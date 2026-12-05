@@ -53,7 +53,6 @@ const categorySchema = new Schema<ICategory>(
 );
 
 // Indexes for efficient querying
-categorySchema.index({ restaurantId: 1 });
 categorySchema.index({ restaurantId: 1, branchId: 1 });
 categorySchema.index({ restaurantId: 1, branchId: 1, name: 1 });
 categorySchema.index({ restaurantId: 1, branchId: 1, isActive: 1 });

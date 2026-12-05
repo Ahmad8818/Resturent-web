@@ -1,3 +1,5 @@
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
+import { storefrontSlug } from '@/config/storefront';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import {
@@ -32,7 +34,7 @@ const bookingKeys = {
  */
 export const useBranches = () => {
   return useQuery<IPublicBranch[], Error>({
-    queryKey: bookingKeys.branches,
+    queryKey: [...bookingKeys.branches, storefrontSlug()],
     queryFn: () => branchService.getAllBranches(),
   });
 };
@@ -42,7 +44,7 @@ export const useBranches = () => {
  */
 export const useBranchById = (branchId: string | null) => {
   return useQuery<IBranch, Error>({
-    queryKey: ['branch', branchId],
+    queryKey: ['branch', storefrontSlug(), branchId],
     queryFn: () => branchService.getBranchById(branchId!),
     enabled: !!branchId,
   });
@@ -91,8 +93,8 @@ export const useCreateBooking = () => {
       // Invalidate availability to update it
       queryClient.invalidateQueries({ queryKey: bookingKeys.availability });
     },
-    onError: (error: any) => {
-      const message = error.response?.data?.message || 'Failed to create booking';
+    onError: (error) => {
+      const message = apiErrorMessage(error, 'Failed to create booking');
       toast.error(message);
     },
   });
@@ -113,8 +115,8 @@ export const useEditBooking = () => {
       queryClient.invalidateQueries({ queryKey: bookingKeys.detail(data._id) });
       queryClient.invalidateQueries({ queryKey: bookingKeys.availability });
     },
-    onError: (error: any) => {
-      const message = error.response?.data?.message || 'Failed to update booking';
+    onError: (error) => {
+      const message = apiErrorMessage(error, 'Failed to update booking');
       toast.error(message);
     },
   });
@@ -133,8 +135,8 @@ export const useCancelBooking = () => {
       queryClient.invalidateQueries({ queryKey: bookingKeys.myBookings });
       queryClient.invalidateQueries({ queryKey: bookingKeys.availability });
     },
-    onError: (error: any) => {
-      const message = error.response?.data?.message || 'Failed to cancel booking';
+    onError: (error) => {
+      const message = apiErrorMessage(error, 'Failed to cancel booking');
       toast.error(message);
     },
   });

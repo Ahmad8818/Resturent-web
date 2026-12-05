@@ -1,11 +1,19 @@
+import { createHash, randomUUID } from 'node:crypto';
+import OrderModel from './order.model';
+import Settings from '../settings/settings.model';
+import Idempotency from '../../models/Idempotency';
+import Table from '../../models/Table';
+import Booking from '../../models/TableBooking';
+export const digest = (input: string | Buffer) => createHash('sha256').update(input).digest('hex');
+import { AuthorizationScope, workforceBranchFilter } from '../../utils/authorizationScope';
 import mongoose from 'mongoose';
 import AppError from '../../utils/AppError';
 import { PaymentStrategy } from '../../services/payment/paymentStrategy';
 import { StockService } from '../stock/stock.service';
+import LoyaltyService from '../loyalty/loyalty.service';
 import { OrderOrchestrator } from './order.orchestrator';
 import AuditLogModel from '../../models/AuditLog';
 import { isValidObjectId } from '../../utils/mongoose';
-import { enforceBranchScope } from '../../utils/security';
 import { canRoleTransition } from '../../middleware/rbac.middleware';
 import { runTransactionWithRetry } from '../../utils/transaction';
 
@@ -17,8 +25,9 @@ import { ChefService } from '../../services/kitchenService';
 import BranchModel from '../../models/Branch';
 
 // Domain
-import { calculateOrderTotals } from '../../domain/order/order.calculator';
-import { canTransition, hadStockDeducted } from '../../domain/order/order.state-machine';
+import { calculateOrderTotals, priceWithRate } from '../../domain/order/order.calculator';
+import { currencyRateSchema } from '../settings/settings.schema';
+import { canTransition } from '../../domain/order/order.state-machine';
 import { generateUniqueOrderId } from '../../utils/orderIdGenerator';
 
 // Types
@@ -31,6 +40,11 @@ import { DealService } from '../deal/deal.service';
 // ─── Input Types ──────────────────────────────────────────────────────────────
 
 export interface CreateOrderInput {
+    restaurantId?: string;
+    requestKey?: string;
+    guestTokenHash?: string;
+    expectedTotal?: number;
+    expectedCurrency?: string;
     userObject?: IUser; // Full user object if authenticated
     userId?: string; // Legacy support or guest
     orderCode?: string;
@@ -61,12 +75,13 @@ export interface CreateOrderInput {
 
 export interface UpdateOrderStatusInput {
     orderId: string;
-    branchId: string;
+    scope: AuthorizationScope;
     userObject: IUser;
     newStatus: OrderStatus;
 }
 
 export interface VerifyBankTransferInput {
+    restaurantId: string;
     orderId: string;
     branchId: string;
     isApproved: boolean;
@@ -150,6 +165,7 @@ export default class OrderService {
                     spiceLevel: 'Normal',
                     addons: [],
                     isDeal: true,
+                    dealUnitCost: expandedItem.dealUnitCost,
                     dealId: expandedItem.dealId ? new mongoose.Types.ObjectId(expandedItem.dealId) : undefined,
                 };
             }
@@ -184,205 +200,114 @@ export default class OrderService {
         await StockService.validateStockAvailability(validatedItems, branchId);
     }
 
-    // ── Order Creation ─────────────────────────────────────────────────────────
-
-    /**
-     * Creates an order (Serverless-compatible, Event-Driven flow).
-     *
-     * Flow:
-     *  1. Fetch & price-lock menu items
-     *  2. Build validated line items
-     *  3. Calculate totals
-     *  4. Persist order document (Status: pending)
-     *  5. Update user history
-     *  6. Handle Inventory/Payment based on method:
-     *     - STRIPE: Just return checkout URL. Inventory happens in Webhook.
-     *     - COD/BANK: Deduct inventory immediately + Complete payment request.
-     */
-    static async createBulletproofOrder(input: CreateOrderInput) {
-        const branchId = input.branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID;
-        const { userObject } = input;
-
-        // DEBUG: Log incoming items with quantities
-        console.log('[OrderService] Received Cart Items:', input.items);
-        console.log('[OrderService] Items Count:', input.items.length);
-        input.items.forEach((item, idx) => {
-            console.log(`  Item ${idx + 1}: menuItemId=${item.menuItemId}, quantity=${item.quantity}`);
-        });
-
-        if (!branchId || !isValidObjectId(branchId)) {
-            throw new AppError(`Invalid Branch ID format for order: ${branchId}`, 400);
+    static async quote(items: CreateOrderInput['items'], branchId: string, orderType: CreateOrderInput['orderType'], session?: mongoose.ClientSession) {
+        const branch = await BranchModel.findOne({ _id: branchId, isActive: true }).select('restaurantId name').session(session ?? null).lean();
+        if (!branch) throw new AppError('Branch unavailable.', 404);
+        const settings = await Settings.findOne({ restaurantId: branch.restaurantId }).select('taxRate currency checkoutRates').session(session ?? null).lean();
+        const currency = (settings?.currency ?? 'PKR').toUpperCase();
+        const saved = settings?.checkoutRates?.find(r => r.currency === currency);
+        if (currency !== 'PKR' && !saved) throw new AppError('Checkout currency needs administrator pricing terms.', 409);
+        const taxRate = settings?.taxRate ?? 0;
+        const lines = await this.buildValidatedOrderItems(items, branchId);
+        if (saved) {
+            const { effectiveAt, ...rate } = saved;
+            const terms = currencyRateSchema.safeParse(rate);
+            if (!terms.success || !(effectiveAt instanceof Date) || !Number.isFinite(effectiveAt.getTime()))
+                throw new AppError('Checkout pricing terms require administrator review.', 409);
+            const { snapshot, base, baseUnitPrices } = priceWithRate(lines, orderType, taxRate, { ...terms.data, effectiveAt });
+            const { subTotal, tax, deliveryFee, totalAmount } = snapshot;
+            return { branch, lines: lines.map((line, i) => ({ ...line, price: baseUnitPrices[i] })),
+                amounts: {subTotal, tax, deliveryFee, totalAmount}, base, snapshot, currency, taxRate };
         }
-
-        // ── 1. Expand any deal items into their underlying products ───────
-        const validatedItems = await this.buildValidatedOrderItems(input.items, branchId as string);
-        await StockService.validateStockAvailability(validatedItems, branchId);
-
-        // ── 3. Domain: calculate totals ─────────────────────────────────────
-        const totals = calculateOrderTotals(validatedItems, input.orderType);
-
-        const targetUser = userObject?._id || input.userId;
-
-        // ── 4. Persist order ────────────────────────────────────────────────
-        const branch = await BranchModel.findById(branchId);
-        if (!branch) {
-            throw new AppError('Branch not found.', 404);
-        }
-        const branchName = branch?.name || 'ORD';
-        const orderCode = await generateUniqueOrderId(branchName, branchId as string);
-
-        const order = await OrderRepository.create({
-            user: targetUser ? targetUser.toString() : undefined,
-            restaurantId: branch.restaurantId.toString(),
-            branchId: branchId!,
-            orderCode,
-            items: validatedItems as IOrder['items'],
-            orderType: input.orderType,
-            tableNumber: input.tableNumber,
-            customerName: input.customerName,
-            email: input.email,
-            phone: input.phone,
-            deliveryAddress: input.deliveryAddress as IOrder['deliveryAddress'],
-            paymentMethod: input.paymentMethod,
-            subTotal: totals.subTotal,
-            tax: totals.tax,
-            deliveryFee: totals.deliveryFee,
-            totalAmount: totals.totalAmount,
-            specialInstructions: input.specialInstructions,
-            expiresAt: new Date(Date.now() + 30 * 60 * 1000),
-            paymentStatus: 'pending',
-            statusHistory: [{ status: 'CREATED', time: new Date() }],
-            waiterFlow: {
-                createdBy: (userObject?._id || input.userId) as any,
-            }
-        });
-
-        // Track ownership for waiter/manager created orders
-        if (userObject && userObject.role !== 'user') {
-            order.createdBy = userObject._id;
-            await order.save();
-        }
-
-        // ── 5. Update user order history ────────────────────────────────────
-        if (userObject) {
-            await UserRepository.pushOrderHistory(userObject._id.toString(), order._id);
-        }
-
-        // ── 6. Handle stock reservation flow ────────────────────────────────
-        try {
-            await OrderOrchestrator.handleOrderCreation(order);
-            console.log(`[OrderService] Stock reserved atomically for order: ${order.orderCode}`);
-        } catch (err) {
-            // Move order status to CANCELLED in case of failure to reserve
-            order.orderStatus = 'CANCELLED';
-            order.statusHistory.push({ status: 'CANCELLED', time: new Date() });
-            await order.save();
-            throw err;
-        }
-
-        const paymentResponse = await PaymentStrategy.processPayment(
-            order,
-            { receiptBuffer: input.receiptBuffer },
-        );
-
-        return paymentResponse;
+        const amounts = calculateOrderTotals(lines, orderType, taxRate);
+        return { branch, lines, amounts, base: amounts, snapshot: undefined, currency, taxRate };
     }
 
-    static async createStripeCheckoutSession(input: CreateOrderInput) {
-        const branchId = input.branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID || '';
-        const { userObject } = input;
-
-        if (!branchId || !isValidObjectId(branchId)) {
-            throw new AppError(`Invalid Branch ID format for order: ${branchId}`, 400);
-        }
-
-        // 1. Expand any deal items into their underlying products
-        const validatedItems = await this.buildValidatedOrderItems(input.items, branchId as string);
-        await StockService.validateStockAvailability(validatedItems, branchId);
-
-        // 3. Calculate totals
-        const totals = calculateOrderTotals(validatedItems, input.orderType);
-
-        // 4. Pre-generate a unique Order Code
-        const branch = await BranchModel.findById(branchId);
-        const branchName = branch?.name || 'ORD';
-        const orderCode = await generateUniqueOrderId(branchName, branchId as string);
-
-        // 5. Serialize items compactly: menuItemId:quantity:spiceLevel:addonsJoinedWithPipe
-        const serializedItems = validatedItems.map(item => {
-            const addonsPart = item.addons.length > 0 ? item.addons.join('|') : '';
-            return `${item.menuItem}:${item.quantity}:${item.spiceLevel}:${addonsPart}`;
-        }).join(',');
-
-        if (serializedItems.length > 500) {
-            throw new AppError('Too many items in cart to process online payment. Please try a smaller order.', 400);
-        }
-
-        // 6. Stripe checkout session creation
-        const stripe = (await import('../../config/stripe')).default;
-        const lineItems = validatedItems.map((item) => ({
-            price_data: {
-                currency: 'pkr',
-                product_data: {
-                    name: item.name,
-                    images: item.image ? [item.image] : [],
-                },
-                unit_amount: Math.round(item.price * 100),
-            },
-            quantity: item.quantity,
-        }));
-
-        if (totals.tax > 0) {
-            lineItems.push({
-                price_data: {
-                    currency: 'pkr',
-                    product_data: { name: 'Tax', images: [] },
-                    unit_amount: Math.round(totals.tax * 100),
-                },
-                quantity: 1,
-            });
-        }
-
-        if (totals.deliveryFee > 0) {
-            lineItems.push({
-                price_data: {
-                    currency: 'pkr',
-                    product_data: { name: 'Delivery Fee', images: [] },
-                    unit_amount: Math.round(totals.deliveryFee * 100),
-                },
-                quantity: 1,
-            });
-        }
-
-        const stripeSession = await stripe.checkout.sessions.create({
-            payment_method_types: ['card'],
-            line_items: lineItems,
-            mode: 'payment',
-            success_url: `${process.env.FRONTEND_URL}/order-success?orderCode=${orderCode}`,
-            cancel_url: `${process.env.FRONTEND_URL}/payment-cancel`,
-            metadata: {
-                orderCode,
-                userId: userObject?._id?.toString() || input.userId || '',
-                branchId: branchId.toString(),
-                customerName: input.customerName || '',
-                email: input.email || '',
-                phone: input.phone || '',
-                orderType: input.orderType,
-                tableNumber: input.tableNumber || '',
-                specialInstructions: input.specialInstructions || '',
-                street: input.deliveryAddress?.street || '',
-                city: input.deliveryAddress?.city || '',
-                state: input.deliveryAddress?.state || '',
-                zipCode: input.deliveryAddress?.zipCode || '',
-                serializedItems: serializedItems
-            },
+    static async createBulletproofOrder(input: CreateOrderInput) {
+        const scope = { restaurantId: input.restaurantId, branchId: input.branchId };
+        const userId = input.userObject?._id.toString() ?? input.userId;
+        const key = 'checkout:v2:' + digest(JSON.stringify([scope.restaurantId, scope.branchId, userId ?? input.guestTokenHash, input.requestKey ?? randomUUID()]));
+        const fingerprint = digest(JSON.stringify([input.items, input.orderType, input.paymentMethod, input.tableNumber,
+            input.customerName, input.phone, input.email, input.deliveryAddress, input.specialInstructions,
+            input.expectedTotal, input.receiptBuffer && digest(input.receiptBuffer)]));
+        const lookup = { key, ...scope };
+        const orderId = new mongoose.Types.ObjectId();
+        const claim = async () => runTransactionWithRetry(async session => {
+            const attempt = await Idempotency.findOneAndUpdate(lookup, { $setOnInsert: {
+                ...lookup, fingerprint, orderId, state: 'claimed',
+            } }, { upsert: true, new: true, session });
+            if (attempt.fingerprint !== fingerprint) throw new AppError('Checkout key already used with different details.', 409);
+            if (!attempt.orderId?.equals(orderId) || await OrderModel.exists({ _id: orderId, ...scope }).session(session)) return attempt;
+            const quote = await this.quote(input.items, input.branchId, input.orderType, session);
+            if (String(quote.branch.restaurantId) !== input.restaurantId) throw new AppError('Storefront changed.', 409);
+            if ((input.expectedCurrency ?? 'PKR') !== quote.currency)
+                throw new AppError('Checkout currency changed. Refresh the quote.', 409);
+            if ((quote.currency !== 'PKR' || input.expectedTotal !== undefined) && input.expectedTotal !== quote.amounts.totalAmount)
+                throw new AppError('Checkout price changed. Refresh the quote.', 409);
+            await this.seatTable(input, session);
+            const orderCode = await generateUniqueOrderId(quote.branch.name, input.branchId);
+            const order = await OrderRepository.create({ _id: orderId, restaurantId: input.restaurantId!, branchId: input.branchId,
+                orderCode, user: userId, items: quote.lines, orderType: input.orderType, tableNumber: input.tableNumber,
+                customerName: input.customerName, email: input.email, phone: input.phone, deliveryAddress: input.deliveryAddress,
+                paymentMethod: input.paymentMethod, ...quote.base, currency: 'PKR', customerPricing: quote.snapshot, taxRate: quote.taxRate,
+                guestTokenHash: userId ? undefined : input.guestTokenHash, specialInstructions: input.specialInstructions,
+                expiresAt: new Date(Date.now() + (input.paymentMethod === 'STRIPE' ? 60 : 30) * 60 * 1000), statusHistory: [{ status:'CREATED', time:new Date() }],
+                waiterFlow: { createdBy: input.userObject?._id } }, session);
+            if (input.userObject && input.userObject.role !== 'user') order.createdBy = input.userObject._id;
+            if (userId) await UserRepository.pushOrderHistory(userId, order._id, session);
+            await OrderOrchestrator.handleOrderCreation(order, session);
+            return attempt;
         });
+        if (!input.restaurantId || !input.branchId || (!userId && !input.guestTokenHash)) throw new AppError('Checkout ownership required.', 400);
+        let attempt;
+        try { attempt = await claim(); }
+        catch (err) {
+            // A concurrent upsert can report duplicate key after the winning transaction commits.
+            if (!(err instanceof mongoose.mongo.MongoServerError) || err.code !== 11000 || !await Idempotency.exists(lookup)) throw err;
+            attempt = await claim();
+        }
+        const order = await OrderModel.findOne({ _id: attempt.orderId, ...scope });
+        if (!order) throw new AppError('Checkout requires reconciliation.', 409);
+        // An existing attempt reuses its saved order without requesting a new quote.
+        if ((input.expectedCurrency ?? 'PKR') !== (order.customerPricing?.currency ?? order.currency ?? 'PKR'))
+            throw new AppError('Checkout currency differs from the saved order.', 409);
+        if (order.orderStatus === 'CANCELLED' || (order.paymentMethod === 'STRIPE' && !order.isPaid && order.expiresAt && order.expiresAt <= new Date()))
+            throw new AppError('Checkout expired.', 409);
+        if (attempt.state === 'completed' || order.isPaid) {
+            const url = attempt.responsePayload?.checkoutUrl;
+            return { order, checkoutUrl: !order.isPaid && typeof url === 'string' ? url : undefined, replay: true };
+        }
+        const result = await PaymentStrategy.processPayment(order, { receiptBuffer: input.receiptBuffer });
+        if (result.providerSessionId) {
+            await OrderModel.updateOne({ _id: order._id, ...scope, $or: [{stripeCheckoutSessionId:null},{stripeCheckoutSessionId:result.providerSessionId}] },
+                { $set: { stripeCheckoutSessionId: result.providerSessionId } }).orFail();
+        }
+        const first = await Idempotency.updateOne({ ...lookup, state: 'claimed' }, { $set: { state:'completed',
+            providerSessionId: result.providerSessionId, responsePayload: { checkoutUrl: result.checkoutUrl } } });
+        return { order, checkoutUrl: result.checkoutUrl, replay: !first.modifiedCount };
+    }
 
-        return {
-            success: true,
-            checkoutUrl: stripeSession.url,
-            orderCode
-        };
+    private static async seatTable(input: CreateOrderInput, session: mongoose.ClientSession) {
+        if (input.orderType !== 'dinein' || !input.tableNumber) return;
+        const scope = { restaurantId: input.restaurantId, branchId: input.branchId };
+        const table = await Table.findOneAndUpdate({ branchId:input.branchId, isActive:true, tableNumber: Number(input.tableNumber) }, { $inc:{ __v:1 } }, { session });
+        if (!table) throw new AppError('Table unavailable.', 404);
+        if (await OrderModel.exists({ ...scope, orderType:'dinein', tableNumber:new RegExp('^0*' + Number(input.tableNumber) + '$'),
+            orderStatus:{ $in:['CREATED','CONFIRMED','PREPARING','READY','SERVED'] } }).session(session)) throw new AppError('Table has an active order.', 409);
+        const now = new Date(), day = new Date(now); day.setHours(0,0,0,0);
+        const end = new Date(day); end.setDate(end.getDate()+1);
+        const bookings = await Booking.find({ branchId:input.branchId, table:table._id, date:{$gte:day,$lt:end}, status:{$in:['pending','confirmed','seated']} }).session(session);
+        const current = bookings.find(b => {
+            const start = new Date(b.date), [h,m] = b.time.split(':').map(Number); start.setHours(h,m,0,0);
+            return +now >= +start-900000 && +now <= +start+((b.duration || 60)+15)*60000;
+        });
+        if (current) {
+            const actor = input.userObject;
+            const guestOwnsBooking = actor && current.user?.equals(actor._id);
+            const canSeat = actor && ['admin','manager','waiter'].includes(actor.role);
+            if (!guestOwnsBooking && !canSeat) throw new AppError('Table reserved. Ask floor staff to confirm seating.',409);
+            if (current.status !== 'seated') { current.status='seated'; await current.save({session}); }
+        }
     }
 
     // ── Read Operations ────────────────────────────────────────────────────────
@@ -402,21 +327,9 @@ export default class OrderService {
         };
     }
 
-    static async getAllOrders(input: any) {
-        const { userObject, page, limit, search, branchId } = input;
-
-        // 1. Base filter with branch enforcement
-        // Pass the selected branchId from UI to respect manager's branch selection
-        let filter: any = enforceBranchScope({}, userObject, branchId);
-
-        // 2. Role-specific view restrictions
-        if (userObject.role === 'waiter') {
-            filter.createdBy = userObject._id;
-        }
-        if (userObject.role === 'delivery') {
-            filter.assignedTo = userObject._id;
-        }
-
+    static async getAllOrders(input: GetAllOrdersInput & { scope: AuthorizationScope }) {
+        const { scope, page, limit, search } = input;
+        const filter = OrderRepository.workforceAccess(scope);
         const result = await OrderRepository.findAll(page, limit, search, filter);
         return {
             orders: result.items,
@@ -426,11 +339,8 @@ export default class OrderService {
         };
     }
 
-    static async getOrderStats(userObject: any, branchId?: string) {
-        // Enforce branch isolation for managers and staff
-        // Also respect branch selection from UI
-        const filter = enforceBranchScope({}, userObject, branchId);
-
+    static async getOrderStats(scope: AuthorizationScope) {
+        const filter = OrderRepository.workforceAccess(scope);
         const [monthlySales, totalRevenue] = await Promise.all([
             OrderRepository.aggregateMonthlySales(filter),
             OrderRepository.aggregateTotalRevenue(filter),
@@ -452,232 +362,90 @@ export default class OrderService {
 
     static async updateOrderStatus(input: UpdateOrderStatusInput): Promise<IOrder> {
         const { orderId, userObject, newStatus } = input;
-        const branchId = input.branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID;
-
-        // 1. Fetch order with strict branch isolation
-        const isObjectId = /^[0-9a-fA-F]{24}$/.test(orderId);
-        const idFilter = isObjectId ? { _id: orderId } : { orderCode: orderId };
-        const filter = enforceBranchScope(idFilter, userObject, branchId);
-        const order = await OrderRepository.findOne(filter);
-
-        if (!order) {
-            throw new AppError('Order not found or access denied for this branch.', 404);
-        }
-
-        // 2. Validate Domain transition (state jump)
-        const transition = canTransition(order.orderStatus as OrderStatus, newStatus, order.orderType);
-        if (!transition.allowed) {
-            throw new AppError(transition.reason ?? 'Invalid status transition.', 400);
-        }
-
-        // 3. Validate Role-based transition overlay
-        if (!canRoleTransition(userObject.role, newStatus)) {
-            throw new AppError(`Access Denied: Role '${userObject.role}' cannot move orders into '${newStatus}'`, 403);
-        }
-
-        // 4. Case-specific checks (Delivery Assignment)
-        if (userObject.role === 'delivery' && order.assignedTo?.toString() !== userObject._id.toString()) {
-            throw new AppError('Access Denied: This delivery is not assigned to you.', 403);
-        }
-
-        // Capture snapshot of crucial states before they undergo mutation
-        const oldStatus = order.orderStatus;
-        const wasPaidBeforeTransition = order.isPaid;
-        const oldPaymentStatus = order.paymentStatus;
-
-        // 5. Update status and record operational timestamps
-        order.orderStatus = newStatus;
-        order.statusHistory.push({ status: newStatus, time: new Date() });
-
-        if (newStatus === 'PREPARING') order.startedAt = new Date();
-        if (newStatus === 'READY') order.readyAt = new Date();
-        if (newStatus === 'DELIVERED') order.deliveredAt = new Date();
-        
-        // Auto-update payment status when COMPLETED
-        let isCashOrManualSettlement = false;
-        if (newStatus === 'COMPLETED') {
-            order.paymentStatus = 'paid';
-            order.isPaid = true;
-            if (!order.paidAt) {
-                order.paidAt = new Date();
-            }
-            
-            // If the order wasn't paid prior to completion, this transition is capturing physical cash/revenue
-            if (!wasPaidBeforeTransition) {
-                isCashOrManualSettlement = true;
-            }
-        }
-
-        // 6. Handle chef capacity decrement on completion
-        const terminalStatuses: OrderStatus[] = ['COMPLETED', 'CANCELLED', 'DELIVERED', 'SERVED', 'PICKED_UP'];
-        if (terminalStatuses.includes(newStatus) && order.chefAssignment?.chefId && order.chefAssignment.acceptedAt) {
-            await ChefService.decrementChefCount(order.chefAssignment.chefId.toString());
-        }
-        if (newStatus === 'COMPLETED' && order.orderType === 'online') order.deliveredAt = new Date();
-
-        // 7. Finalize (Orchestrate Reservation confirmations and releases)
-        try {
-            await runTransactionWithRetry(async (session) => {
+        const filter = { ...OrderRepository.workforceAccess(input.scope), ...(isValidObjectId(orderId) ? { _id:orderId } : { orderCode:orderId }) };
+        if (!canRoleTransition(userObject.role,newStatus)) throw new AppError('Role cannot perform this transition.',403);
+        return runTransactionWithRetry(async session => {
+            const order = await OrderRepository.findOne(filter,session);
+            if (!order) throw new AppError('Order not found.',404);
+            const previous = order.orderStatus;
+            const allowed = canTransition(previous,newStatus,order.orderType);
+            if (!allowed.allowed) throw new AppError(allowed.reason ?? 'Invalid transition.',409);
+            if (newStatus !== 'CANCELLED' && order.paymentMethod !== 'COD' && !order.isPaid)
+                throw new AppError('Payment confirmation required.',409);
+            const at = new Date();
+            if (newStatus === 'CANCELLED') {
+                await OrderOrchestrator.handleOrderCancelled(order,session);
+            } else {
                 if (newStatus === 'CONFIRMED') {
-                    // Confirm reservation -> permanent deduction
-                    await StockService.confirmStock(order, session);
-                    await DealService.recordDealUsage(order, session);
-                    await OrderRepository.save(order);
-                } else if (newStatus === 'CANCELLED') {
-                    // Release reservation or physical stock rollback
-                    await OrderOrchestrator.handleOrderCancelled(order, session);
-                } else {
-                    await OrderRepository.save(order);
+                    await StockService.confirmStock(order,session);
+                    await DealService.recordDealUsage(order,session);
                 }
-            });
-        } catch (err) {
-            throw err;
-        }
-
-        // 8. Audit Logging & Fraud Intel Pipeline
-        // Standard structural trace for order state changes
-        await AuditLogModel.create({
-            action: 'ORDER_STATUS_UPDATED',
-            performedBy: userObject._id,
-            branch: order.branchId || branchId,
-            resourceType: 'ORDER',
-            resourceId: order._id,
-            details: {
-                oldValue: oldStatus,
-                newValue: newStatus,
-                message: `Order status moved from ${oldStatus} to ${newStatus}`
+                if (newStatus === 'PREPARING') order.startedAt = at;
+                if (newStatus === 'READY') order.readyAt = at;
+                if (newStatus === 'DELIVERED' || (newStatus === 'COMPLETED' && order.orderType === 'online')) order.deliveredAt = at;
+                if (['READY','SERVED','PICKED_UP','DELIVERED','COMPLETED'].includes(newStatus)) await ChefService.release(order,session);
+                if (newStatus === 'COMPLETED' && !order.isPaid) {
+                    order.paymentStatus = 'paid';
+                    order.isPaid = true;
+                    order.paidAt = at;
+                    await AuditLogModel.create([{ action:'PAYMENT_SUCCESSFUL', performedBy:userObject._id,restaurantId:order.restaurantId,
+                        branch:order.branchId,resourceType:'PAYMENT',resourceId:order._id,details:{paymentMethod:order.paymentMethod} }],{session});
+                }
+                order.orderStatus = newStatus;
+                order.statusHistory.push({status:newStatus,time:at,updatedBy:userObject._id});
+                await order.save({session});
+                if (newStatus === 'COMPLETED' && order.user) {
+                    await LoyaltyService.addPointsFromOrder({ restaurantId: String(order.restaurantId),
+                        branchId: String(order.branchId), userId: String(order.user) }, String(order._id), session);
+                }
             }
+            await AuditLogModel.create([{ action:'ORDER_STATUS_UPDATED',performedBy:userObject._id,restaurantId:order.restaurantId,
+                branch:order.branchId,resourceType:'ORDER',resourceId:order._id,details:{oldValue:previous,newValue:newStatus} }],{session});
+            return order;
         });
-
-        // Dual-write an explicit PAYMENT_SUCCESSFUL log if money was finalized during this transition
-        if (isCashOrManualSettlement) {
-            await AuditLogModel.create({
-                action: 'PAYMENT_SUCCESSFUL',
-                performedBy: userObject._id, // The specific employee who marked the bill as completed at the counter
-                branch: order.branchId || branchId,
-                resourceType: 'PAYMENT',
-                resourceId: order._id,
-                details: {
-                    oldValue: { orderStatus: oldStatus, paymentStatus: oldPaymentStatus, isPaid: wasPaidBeforeTransition },
-                    newValue: { orderStatus: newStatus, paymentStatus: order.paymentStatus, isPaid: order.isPaid },
-                    message: `Counter payment realized via order closure (${order.paymentMethod || 'COD'}). Code: #${order.orderCode}. Cashier/User: ${userObject.name || userObject.email}`
-                }
-            });
-        }
-
-        return order;
     }
     /**
      * Approves or rejects a manual bank transfer.
      * Hardened: Deducts stock ONLY on approval.
      */
     static async verifyBankTransfer(input: VerifyBankTransferInput): Promise<IOrder> {
-        const { orderId, isApproved } = input;
-        const branchId = input.branchId || process.env.DEFAULT_BRANCH_ID || process.env.DEFAULT_RESTAURANT_ID;
-
-        const isObjectId = /^[0-9a-fA-F]{24}$/.test(orderId);
-        const idFilter = isObjectId ? { _id: orderId } : { orderCode: orderId };
-
-        const order = await OrderRepository.findOne({
-            ...idFilter,
-            branchId: branchId,
-            paymentMethod: 'BANK',
+        const { orderId, branchId, restaurantId, isApproved } = input;
+        if (!branchId || !restaurantId) throw new AppError('Select a concrete branch for bank verification.', 400);
+        const idFilter = isValidObjectId(orderId) ? { _id: orderId } : { orderCode: orderId };
+        return runTransactionWithRetry(async session => {
+            const order = await OrderRepository.findOne({ ...idFilter, branchId, restaurantId, paymentMethod: 'BANK' }, session);
+            if (!order) throw new AppError('Bank order not found.', 404);
+            if (order.paymentStatus === 'paid' && isApproved || order.orderStatus === 'CANCELLED' && !isApproved) return order;
+            if (order.paymentStatus !== 'pending' || order.orderStatus === 'CANCELLED') throw new AppError('Bank decision already recorded.', 409);
+            if (isApproved) return OrderOrchestrator.handlePaymentSuccess(order, session);
+            order.paymentStatus = 'failed';
+            return OrderOrchestrator.handleOrderCancelled(order, session);
         });
-        if (!order) {
-            throw new AppError('Bank order not found or access denied for this branch.', 404);
-        }
-
-        if (isApproved) {
-            try {
-                await runTransactionWithRetry(async (session) => {
-                    await OrderOrchestrator.handlePaymentSuccess(order, session);
-                });
-                console.log(`[OrderService] Bank transfer approved for ${order.orderCode}. Stock confirmed.`);
-                return order;
-            } catch (err) {
-                throw err;
-            }
-        }
-
-        // Rejected -> Cancel Order and release reservation
-        try {
-            await runTransactionWithRetry(async (session) => {
-                order.paymentStatus = 'failed';
-                await OrderOrchestrator.handleOrderCancelled(order, session);
-            });
-            console.log(`[OrderService] Bank transfer rejected for ${order.orderCode}. Stock reservation released.`);
-            return order;
-        } catch (err) {
-            throw err;
-        }
     }
 
-    /**
-     * Auto-cancels expired unpaid STRIPE / BANK orders (cron job).
-     */
-    static async cancelExpiredOrders(): Promise<number> {
-        // Clean up expired stock reservations first to release held stock
-        try {
-            const { runReservationCleanup } = await import('../stock/stockReservation.cleanup');
-            await runReservationCleanup();
-        } catch (err: any) {
-            console.error('[OrderService] Error running reservation cleanup:', err.message);
-        }
-
-        // Roll back stock for orders that progressed into the kitchen
-        const expiredOrders = await OrderRepository.findExpired([
-            'CREATED', 'CONFIRMED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY',
-        ]);
-
-        let cancelledCount = 0;
-        for (const order of expiredOrders) {
-            try {
-                await runTransactionWithRetry(async (session) => {
-                    await OrderOrchestrator.handleOrderCancelled(order as IOrder, session);
-                });
-                cancelledCount++;
-            } catch (err: unknown) {
-                const msg = err instanceof Error ? err.message : String(err);
-                console.error(
-                    `[OrderService] Rollback failed for expired order ${order._id}: ${msg}`,
-                );
-            }
-        }
-
-        return cancelledCount;
+    static async cancelExpiredOrders(scope: AuthorizationScope): Promise<number> {
+        const branches = workforceBranchFilter(scope).branchId.$in;
+        const { cleanupBranch } = await import('../stock/stockReservation.cleanup');
+        let count = 0;
+        for (const branch of branches) count += await cleanupBranch(scope.restaurantId!, branch);
+        return count;
     }
 
     /**
      * Marks a dine-in order as SERVED by a waiter.
      */
-    static async serveOrder(orderId: string, waiterId: string, branchId: string): Promise<IOrder> {
-        const order = await OrderRepository.findOne({
-            _id: orderId,
-            branchId,
-            orderType: 'dinein'
+    static async serveOrder(orderId: string, scope: AuthorizationScope): Promise<IOrder> {
+        return runTransactionWithRetry(async session => {
+            const order = await OrderRepository.findOne({ _id:orderId,restaurantId:scope.restaurantId,
+                ...workforceBranchFilter(scope),orderType:'dinein' },session);
+            if (!order) throw new AppError('Dine-in order not found.',404);
+            if (order.orderStatus !== 'READY' || order.waiterFlow?.servedBy) throw new AppError('Order is not ready for service.',409);
+            const actor = new mongoose.Types.ObjectId(scope.userId);
+            order.orderStatus = 'SERVED';
+            order.waiterFlow = { ...order.waiterFlow,servedBy:actor,servedAt:new Date() };
+            order.statusHistory.push({status:'SERVED',time:new Date(),updatedBy:actor});
+            await ChefService.release(order,session);
+            return order.save({session});
         });
-
-        if (!order) {
-            throw new AppError('Dine-in order not found in this branch.', 404);
-        }
-
-        if (order.orderStatus !== 'READY') {
-            throw new AppError(`Order cannot be served. Current status: ${order.orderStatus}. Expected: READY`, 400);
-        }
-
-        if (order.waiterFlow?.servedBy) {
-            throw new AppError('Order has already been served.', 400);
-        }
-
-        order.orderStatus = 'SERVED';
-        order.waiterFlow!.servedBy = new mongoose.Types.ObjectId(waiterId);
-        order.waiterFlow!.servedAt = new Date();
-        order.statusHistory.push({
-            status: 'SERVED',
-            time: new Date(),
-            updatedBy: new mongoose.Types.ObjectId(waiterId)
-        });
-
-        return OrderRepository.save(order);
     }
 }

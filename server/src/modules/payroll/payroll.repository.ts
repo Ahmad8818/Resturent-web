@@ -1,3 +1,4 @@
+import { actorReferences, employeeReferences, employeeRecordFilter } from '../staff/workforceOwnership';
 import { Types } from 'mongoose';
 import {
   SalaryProfileModel,
@@ -40,89 +41,16 @@ function roundMoney(value: unknown): number {
   return Number.isFinite(n) ? Number(n.toFixed(2)) : 0;
 }
 
-function populateSalaryProfile<T>(query: T) {
-  return (query as any).populate([
-    {
-      path: 'staffProfileId',
-      select: 'employeeCode employmentType joiningDate exitDate status salary branchId restaurantId userId',
-    },
-    {
-      path: 'userId',
-      select: 'name email phone avatar status role branchId restaurantId managerScope staffProfileId',
-    },
-    {
-      path: 'createdBy',
-      select: 'name email',
-    },
-    {
-      path: 'updatedBy',
-      select: 'name email',
-    },
-  ]);
-}
-
-function populateSalaryPayment<T>(query: T) {
-  return (query as any).populate([
-    {
-      path: 'staffProfileId',
-      select: 'employeeCode employmentType joiningDate exitDate status salary branchId restaurantId userId',
-    },
-    {
-      path: 'userId',
-      select: 'name email phone avatar status role branchId restaurantId managerScope staffProfileId',
-    },
-    {
-      path: 'processedBy',
-      select: 'name email',
-    },
-  ]);
-}
-
-function populateAdvancePayment<T>(query: T) {
-  return (query as any).populate([
-    {
-      path: 'staffProfileId',
-      select: 'employeeCode employmentType joiningDate exitDate status salary branchId restaurantId userId',
-    },
-    {
-      path: 'userId',
-      select: 'name email phone avatar status role branchId restaurantId managerScope staffProfileId',
-    },
-    {
-      path: 'reviewedBy',
-      select: 'name email',
-    },
-  ]);
-}
-
-function populateStaffDue<T>(query: T) {
-  return (query as any).populate([
-    {
-      path: 'staffProfileId',
-      select: 'employeeCode employmentType joiningDate exitDate status salary branchId restaurantId userId',
-    },
-    {
-      path: 'userId',
-      select: 'name email phone avatar status role branchId restaurantId managerScope staffProfileId',
-    },
-    {
-      path: 'createdBy',
-      select: 'name email',
-    },
-  ]);
+export async function payrollReferences(restaurantId: string | Types.ObjectId, branchId: string | Types.ObjectId, actors: string[]) {
+  return [...employeeReferences(restaurantId, branchId), ...await actorReferences(restaurantId, branchId, actors)];
 }
 
 export class PayrollRepository {
-  private buildBaseFilter(
-    restaurantId: string | Types.ObjectId,
-    branchId: string | Types.ObjectId,
-    additionalFilters: Record<string, any> = {},
-  ): Record<string, any> {
-    return {
-      restaurantId: toObjectId(restaurantId),
-      branchId: toObjectId(branchId),
-      ...additionalFilters,
-    };
+  private async buildBaseFilter(restaurantId: string | Types.ObjectId, branchId: string | Types.ObjectId,
+    additional: Record<string, unknown> = {}) {
+    const profile = additional.staffProfileId;
+    const staffId = typeof profile === 'string' || profile instanceof Types.ObjectId ? profile : undefined;
+    return { ...await employeeRecordFilter(restaurantId, branchId, staffId), ...additional };
   }
 
   async createSalaryProfile(
@@ -139,7 +67,7 @@ export class PayrollRepository {
       standardHoursPerDay: Number(data.standardHoursPerDay ?? 8),
     });
 
-    return populateSalaryProfile(profile) as Promise<ISalaryProfile>;
+    return profile.populate(await payrollReferences(data.restaurantId, data.branchId, ['createdBy', 'updatedBy']));
   }
 
   async findByStaffId(
@@ -148,11 +76,11 @@ export class PayrollRepository {
     branchId: string | Types.ObjectId,
   ): Promise<ISalaryProfile | null> {
     const query = SalaryProfileModel.findOne(
-      this.buildBaseFilter(restaurantId, branchId, {
+      await this.buildBaseFilter(restaurantId, branchId, {
         staffProfileId: toObjectId(staffProfileId),
       }),
     );
-    return populateSalaryProfile(query);
+    return query.populate(await payrollReferences(restaurantId, branchId, ['createdBy', 'updatedBy']));
   }
 
   async findSalaryProfileById(
@@ -161,11 +89,11 @@ export class PayrollRepository {
     branchId: string | Types.ObjectId,
   ): Promise<ISalaryProfile | null> {
     const query = SalaryProfileModel.findOne(
-      this.buildBaseFilter(restaurantId, branchId, {
+      await this.buildBaseFilter(restaurantId, branchId, {
         _id: toObjectId(profileId),
       }),
     );
-    return populateSalaryProfile(query);
+    return query.populate(await payrollReferences(restaurantId, branchId, ['createdBy', 'updatedBy']));
   }
 
   async findActiveSalaryProfiles(
@@ -173,10 +101,10 @@ export class PayrollRepository {
     branchId: string | Types.ObjectId,
   ): Promise<ISalaryProfile[]> {
     const query = SalaryProfileModel.find(
-      this.buildBaseFilter(restaurantId, branchId, { isActive: true }),
+      await this.buildBaseFilter(restaurantId, branchId, { isActive: true }),
     ).sort({ createdAt: -1 });
 
-    return populateSalaryProfile(query) as Promise<ISalaryProfile[]>;
+    return query.populate(await payrollReferences(restaurantId, branchId, ['createdBy', 'updatedBy']));
   }
 
   async listAllActiveSalaryProfiles(
@@ -201,22 +129,20 @@ export class PayrollRepository {
     } = options;
 
     const skip = (page - 1) * limit;
-    const filter: Record<string, any> = this.buildBaseFilter(restaurantId, branchId, {});
+    const filter: Record<string, any> = await this.buildBaseFilter(restaurantId, branchId, {});
     if (typeof isActive === 'boolean') filter.isActive = isActive;
     if (staffProfileId) filter.staffProfileId = toObjectId(staffProfileId);
 
     const [profiles, total] = await Promise.all([
-      populateSalaryProfile(
-        SalaryProfileModel.find(filter)
+      SalaryProfileModel.find(filter)
           .sort({ [sortBy]: sortOrder === 'asc' ? 1 : -1 })
           .skip(skip)
-          .limit(limit),
-      ),
+          .limit(limit).populate(await payrollReferences(restaurantId, branchId, ['createdBy', 'updatedBy'])),
       SalaryProfileModel.countDocuments(filter),
     ]);
 
     return {
-      data: profiles as any,
+      data: profiles,
       pagination: { total, page, limit, pages: Math.ceil(total / limit) },
     };
   }
@@ -235,14 +161,14 @@ export class PayrollRepository {
     }
 
     const query = SalaryProfileModel.findOneAndUpdate(
-      this.buildBaseFilter(restaurantId, branchId, {
+      await this.buildBaseFilter(restaurantId, branchId, {
         _id: toObjectId(profileId),
       }),
       normalizedUpdate,
       { new: true, runValidators: true },
     );
 
-    return populateSalaryProfile(query);
+    return query.populate(await payrollReferences(restaurantId, branchId, ['createdBy', 'updatedBy']));
   }
 
   async updateSalaryProfileByStaffId(
@@ -259,14 +185,14 @@ export class PayrollRepository {
     }
 
     const query = SalaryProfileModel.findOneAndUpdate(
-      this.buildBaseFilter(restaurantId, branchId, {
+      await this.buildBaseFilter(restaurantId, branchId, {
         staffProfileId: toObjectId(staffProfileId),
       }),
       normalizedUpdate,
       { new: true, runValidators: true },
     );
 
-    return populateSalaryProfile(query);
+    return query.populate(await payrollReferences(restaurantId, branchId, ['createdBy', 'updatedBy']));
   }
 
   async createPayment(
@@ -301,7 +227,7 @@ export class PayrollRepository {
       calculationSnapshot: data.calculationSnapshot ?? {},
     });
 
-    return populateSalaryPayment(payment) as Promise<ISalaryPayment>;
+    return payment.populate(await payrollReferences(data.restaurantId, data.branchId, ['processedBy']));
   }
 
   async findPaymentById(
@@ -310,9 +236,9 @@ export class PayrollRepository {
     branchId: string | Types.ObjectId,
   ): Promise<ISalaryPayment | null> {
     const query = SalaryPaymentModel.findOne(
-      this.buildBaseFilter(restaurantId, branchId, { _id: toObjectId(paymentId) }),
+      await this.buildBaseFilter(restaurantId, branchId, { _id: toObjectId(paymentId) }),
     );
-    return populateSalaryPayment(query);
+    return query.populate(await payrollReferences(restaurantId, branchId, ['processedBy']));
   }
 
   async findByStaffAndPeriod(
@@ -322,12 +248,12 @@ export class PayrollRepository {
     branchId: string | Types.ObjectId,
   ): Promise<ISalaryPayment | null> {
     const query = SalaryPaymentModel.findOne(
-      this.buildBaseFilter(restaurantId, branchId, {
+      await this.buildBaseFilter(restaurantId, branchId, {
         staffProfileId: toObjectId(staffProfileId),
         period,
       }),
     );
-    return populateSalaryPayment(query);
+    return query.populate(await payrollReferences(restaurantId, branchId, ['processedBy']));
   }
 
   async listPayments(
@@ -346,23 +272,21 @@ export class PayrollRepository {
     } = options;
 
     const skip = (page - 1) * limit;
-    const filter: Record<string, any> = this.buildBaseFilter(restaurantId, branchId, {});
+    const filter: Record<string, any> = await this.buildBaseFilter(restaurantId, branchId, {});
     if (status) filter.status = status;
     if (staffProfileId) filter.staffProfileId = toObjectId(staffProfileId);
     if (period) filter.period = period;
 
     const [payments, total] = await Promise.all([
-      populateSalaryPayment(
-        SalaryPaymentModel.find(filter)
+      SalaryPaymentModel.find(filter)
           .sort({ [sortBy]: sortOrder === 'asc' ? 1 : -1 })
           .skip(skip)
-          .limit(limit),
-      ),
+          .limit(limit).populate(await payrollReferences(restaurantId, branchId, ['processedBy'])),
       SalaryPaymentModel.countDocuments(filter),
     ]);
 
     return {
-      data: payments as any,
+      data: payments,
       pagination: { total, page, limit, pages: Math.ceil(total / limit) },
     };
   }
@@ -372,10 +296,10 @@ export class PayrollRepository {
     branchId: string | Types.ObjectId,
     status: string,
   ): Promise<ISalaryPayment[]> {
-    const query = SalaryPaymentModel.find(this.buildBaseFilter(restaurantId, branchId, { status })).sort({
+    const query = SalaryPaymentModel.find(await this.buildBaseFilter(restaurantId, branchId, { status })).sort({
       period: -1,
     });
-    return populateSalaryPayment(query) as Promise<ISalaryPayment[]>;
+    return query.populate(await payrollReferences(restaurantId, branchId, ['processedBy']));
   }
 
   async updatePayment(
@@ -407,12 +331,12 @@ export class PayrollRepository {
     if (normalizedUpdate.totalNetWorkingMinutes !== undefined) normalizedUpdate.totalNetWorkingMinutes = roundMoney(normalizedUpdate.totalNetWorkingMinutes);
 
     const query = SalaryPaymentModel.findOneAndUpdate(
-      this.buildBaseFilter(restaurantId, branchId, { _id: toObjectId(paymentId) }),
+      await this.buildBaseFilter(restaurantId, branchId, { _id: toObjectId(paymentId), status: { $ne: 'paid' } }),
       normalizedUpdate,
       { new: true, runValidators: true },
     );
 
-    return populateSalaryPayment(query);
+    return query.populate(await payrollReferences(restaurantId, branchId, ['processedBy']));
   }
 
   async createAdvance(
@@ -434,7 +358,7 @@ export class PayrollRepository {
       amountSettled: roundMoney(data.amountSettled),
     });
 
-    return populateAdvancePayment(advance) as Promise<IAdvancePayment>;
+    return advance.populate(await payrollReferences(data.restaurantId, data.branchId, ['reviewedBy']));
   }
 
   async findAdvanceById(
@@ -443,9 +367,9 @@ export class PayrollRepository {
     branchId: string | Types.ObjectId,
   ): Promise<IAdvancePayment | null> {
     const query = AdvancePaymentModel.findOne(
-      this.buildBaseFilter(restaurantId, branchId, { _id: toObjectId(advanceId) }),
+      await this.buildBaseFilter(restaurantId, branchId, { _id: toObjectId(advanceId) }),
     );
-    return populateAdvancePayment(query);
+    return query.populate(await payrollReferences(restaurantId, branchId, ['reviewedBy']));
   }
 
   async listAdvances(
@@ -463,22 +387,20 @@ export class PayrollRepository {
     } = options;
 
     const skip = (page - 1) * limit;
-    const filter: Record<string, any> = this.buildBaseFilter(restaurantId, branchId, {});
+    const filter: Record<string, any> = await this.buildBaseFilter(restaurantId, branchId, {});
     if (status) filter.status = status;
     if (staffProfileId) filter.staffProfileId = toObjectId(staffProfileId);
 
     const [advances, total] = await Promise.all([
-      populateAdvancePayment(
-        AdvancePaymentModel.find(filter)
+      AdvancePaymentModel.find(filter)
           .sort({ [sortBy]: sortOrder === 'asc' ? 1 : -1 })
           .skip(skip)
-          .limit(limit),
-      ),
+          .limit(limit).populate(await payrollReferences(restaurantId, branchId, ['reviewedBy'])),
       AdvancePaymentModel.countDocuments(filter),
     ]);
 
     return {
-      data: advances as any,
+      data: advances,
       pagination: { total, page, limit, pages: Math.ceil(total / limit) },
     };
   }
@@ -488,10 +410,10 @@ export class PayrollRepository {
     branchId: string | Types.ObjectId,
   ): Promise<IAdvancePayment[]> {
     const query = AdvancePaymentModel.find(
-      this.buildBaseFilter(restaurantId, branchId, { status: 'pending' }),
+      await this.buildBaseFilter(restaurantId, branchId, { status: 'pending' }),
     ).sort({ requestDate: -1 });
 
-    return populateAdvancePayment(query) as Promise<IAdvancePayment[]>;
+    return query.populate(await payrollReferences(restaurantId, branchId, ['reviewedBy']));
   }
 
   async updateAdvance(
@@ -508,12 +430,12 @@ export class PayrollRepository {
     if (normalizedUpdate.amountSettled !== undefined) normalizedUpdate.amountSettled = roundMoney(normalizedUpdate.amountSettled);
 
     const query = AdvancePaymentModel.findOneAndUpdate(
-      this.buildBaseFilter(restaurantId, branchId, { _id: toObjectId(advanceId) }),
+      await this.buildBaseFilter(restaurantId, branchId, { _id: toObjectId(advanceId) }),
       normalizedUpdate,
       { new: true, runValidators: true },
     );
 
-    return populateAdvancePayment(query);
+    return query.populate(await payrollReferences(restaurantId, branchId, ['reviewedBy']));
   }
 
   async createDue(
@@ -530,7 +452,7 @@ export class PayrollRepository {
       amountPaid: roundMoney(data.amountPaid),
     });
 
-    return populateStaffDue(due) as Promise<IStaffDue>;
+    return due.populate(await payrollReferences(data.restaurantId, data.branchId, ['createdBy']));
   }
 
   async findDueById(
@@ -539,9 +461,9 @@ export class PayrollRepository {
     branchId: string | Types.ObjectId,
   ): Promise<IStaffDue | null> {
     const query = StaffDueModel.findOne(
-      this.buildBaseFilter(restaurantId, branchId, { _id: toObjectId(dueId) }),
+      await this.buildBaseFilter(restaurantId, branchId, { _id: toObjectId(dueId) }),
     );
-    return populateStaffDue(query);
+    return query.populate(await payrollReferences(restaurantId, branchId, ['createdBy']));
   }
 
   async listDues(
@@ -559,22 +481,20 @@ export class PayrollRepository {
     } = options;
 
     const skip = (page - 1) * limit;
-    const filter: Record<string, any> = this.buildBaseFilter(restaurantId, branchId, {});
+    const filter: Record<string, any> = await this.buildBaseFilter(restaurantId, branchId, {});
     if (status) filter.status = status;
     if (staffProfileId) filter.staffProfileId = toObjectId(staffProfileId);
 
     const [dues, total] = await Promise.all([
-      populateStaffDue(
-        StaffDueModel.find(filter)
+      StaffDueModel.find(filter)
           .sort({ [sortBy]: sortOrder === 'asc' ? 1 : -1 })
           .skip(skip)
-          .limit(limit),
-      ),
+          .limit(limit).populate(await payrollReferences(restaurantId, branchId, ['createdBy'])),
       StaffDueModel.countDocuments(filter),
     ]);
 
     return {
-      data: dues as any,
+      data: dues,
       pagination: { total, page, limit, pages: Math.ceil(total / limit) },
     };
   }
@@ -585,13 +505,13 @@ export class PayrollRepository {
     branchId: string | Types.ObjectId,
   ): Promise<IStaffDue[]> {
     const query = StaffDueModel.find(
-      this.buildBaseFilter(restaurantId, branchId, {
+      await this.buildBaseFilter(restaurantId, branchId, {
         staffProfileId: toObjectId(staffProfileId),
         status: { $in: ['unpaid', 'partial'] },
       }),
     ).sort({ incurredDate: -1 });
 
-    return populateStaffDue(query) as Promise<IStaffDue[]>;
+    return query.populate(await payrollReferences(restaurantId, branchId, ['createdBy']));
   }
 
   async updateDue(
@@ -606,12 +526,12 @@ export class PayrollRepository {
     if (normalizedUpdate.amountPaid !== undefined) normalizedUpdate.amountPaid = roundMoney(normalizedUpdate.amountPaid);
 
     const query = StaffDueModel.findOneAndUpdate(
-      this.buildBaseFilter(restaurantId, branchId, { _id: toObjectId(dueId) }),
+      await this.buildBaseFilter(restaurantId, branchId, { _id: toObjectId(dueId) }),
       normalizedUpdate,
       { new: true, runValidators: true },
     );
 
-    return populateStaffDue(query);
+    return query.populate(await payrollReferences(restaurantId, branchId, ['createdBy']));
   }
 
   async getPayrollSummary(
@@ -629,7 +549,7 @@ export class PayrollRepository {
   }> {
     const [summary] = await SalaryPaymentModel.aggregate([
       {
-        $match: this.buildBaseFilter(restaurantId, branchId, { period }),
+        $match: await this.buildBaseFilter(restaurantId, branchId, { period }),
       },
       {
         $group: {

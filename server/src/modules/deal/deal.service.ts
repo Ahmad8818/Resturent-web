@@ -1,3 +1,5 @@
+import { AuthorizationScope, workforceBranchFilter } from '../../utils/authorizationScope';
+import { DealAnalyticsService } from './dealAnalytics.service';
 import { ClientSession, Types } from 'mongoose';
 import AppError from '../../utils/AppError';
 import { DealRepository } from './deal.repository';
@@ -7,24 +9,13 @@ import MenuItemModel from '../product/product.model';
 import { uploadImage, deleteImage } from '../../services/cloudinaryService';
 
 export class DealService {
-    /**
-     * Helper to validate branches and tenant scope of the user
-     */
-    private static validateBranchOwnership(user: any, branchIds: string[], restaurantId: string) {
-        if (user.role === 'admin') return;
-
-        // Ensure user belongs to the target restaurant
-        if (!user.restaurantId || user.restaurantId.toString() !== restaurantId) {
-            throw new AppError('Access denied: Restaurant tenant mismatch', 403);
+    private static validateBranches(scope: AuthorizationScope, branchIds: string[], restaurantId?: string) {
+        const allowed = workforceBranchFilter(scope).branchId.$in;
+        if (!scope.restaurantId || (restaurantId && restaurantId !== scope.restaurantId)
+            || !branchIds.length || branchIds.some(id => !allowed.includes(id))) {
+            throw new AppError('Deal is outside the authorized restaurant or branch selection.', 403);
         }
-
-        // Managers: if branch-scoped, can only assign to their own branch
-        if (user.role === 'manager' && user.managerScope === 'branch') {
-            const hasForeignBranch = branchIds.some(bId => bId !== user.branchId?.toString());
-            if (hasForeignBranch) {
-                throw new AppError('Access denied: Managers can only manage deals for their assigned branch', 403);
-            }
-        }
+        return scope.restaurantId;
     }
 
     /**
@@ -85,7 +76,7 @@ export class DealService {
                     .filter(Boolean) as string[]
             )
         );
-        const deals = await DealRepository.findByIds(dealIds, session);
+        const deals = await DealRepository.findByIds(dealIds, order.restaurantId, order.branchId, session);
         const dealMap = new Map(deals.map((deal) => [deal._id.toString(), deal]));
 
         for (const orderItem of dealItems) {
@@ -95,11 +86,11 @@ export class DealService {
 
             const quantity = Number(orderItem.quantity ?? 1);
             const lineRevenue = Number(orderItem.price ?? deal.sellingPrice) * quantity;
-            const lineCost = Number(deal.costPrice ?? 0) * quantity;
+            const lineCost = Number(orderItem.dealUnitCost ?? deal.costPrice ?? 0) * quantity;
             const lineProfit = lineRevenue - lineCost;
 
             await DealRepository.incrementUsage(
-                dealId,
+                dealId, order.restaurantId, order.branchId,
                 quantity,
                 lineRevenue,
                 lineCost,
@@ -109,15 +100,8 @@ export class DealService {
         }
     }
 
-    static async createDeal(user: any, input: CreateDealInput, imageBuffer?: Buffer): Promise<IDeal> {
-        // const restaurantId = user.restaurantId ? user.restaurantId.toString() : input.restaurantId;
-        // const restaurantId = process.env.restaurantId
-        const restaurantId = process.env.DEFAULT_RESTAURANT_ID;
-        if (!restaurantId) {
-            throw new AppError('Restaurant ID is required', 400);
-        }
-
-        this.validateBranchOwnership(user, input.branchIds, restaurantId);
+    static async createDeal(scope: AuthorizationScope, input: CreateDealInput, imageBuffer?: Buffer) {
+        const restaurantId = this.validateBranches(scope, input.branchIds, input.restaurantId);
 
         let costPrice = 0;
         if (input.items && input.items.length > 0) {
@@ -128,7 +112,7 @@ export class DealService {
 
         let imageData;
         if (imageBuffer) {
-            imageData = await uploadImage(imageBuffer, 'deals');
+            imageData = await uploadImage(imageBuffer, 'deals/' + restaurantId);
         }
 
         const dealData = {
@@ -144,14 +128,15 @@ export class DealService {
             profitAmount,
             profitPercentage,
             image: imageData,
-            createdBy: new Types.ObjectId(user._id)
+            createdBy: new Types.ObjectId(scope.userId)
         };
 
-        return DealRepository.create(dealData);
+        const deal = await DealRepository.create(dealData);
+        return (await DealAnalyticsService.present(scope, [deal]))[0];
     }
 
-    static async updateDeal(id: string, user: any, input: UpdateDealInput, imageBuffer?: Buffer): Promise<IDeal | null> {
-        const deal = await DealRepository.findByIdRaw(id);
+    static async updateDeal(id: string, scope: AuthorizationScope, input: UpdateDealInput, imageBuffer?: Buffer) {
+        const deal = await DealRepository.findForUpdate(id, scope);
         if (!deal) {
             throw new AppError('Deal not found', 404);
         }
@@ -159,7 +144,7 @@ export class DealService {
         const restaurantId = deal.restaurantId.toString();
         const branchIds = input.branchIds || deal.branchIds.map(b => b.toString());
 
-        this.validateBranchOwnership(user, branchIds, restaurantId);
+        this.validateBranches(scope, branchIds, input.restaurantId);
 
         let costPrice = deal.costPrice;
         if (input.items || input.branchIds) {
@@ -175,19 +160,17 @@ export class DealService {
 
         let imageData = deal.image;
         if (imageBuffer) {
-            if (deal.image?.public_id) {
-                await deleteImage(deal.image.public_id);
-            }
-            imageData = await uploadImage(imageBuffer, 'deals');
+            imageData = await uploadImage(imageBuffer, 'deals/' + restaurantId);
         }
 
-        const updateData: Record<string, any> = {
+        const updateData: Record<string, unknown> = {
             ...input,
+            restaurantId: deal.restaurantId,
             costPrice,
             profitAmount,
             profitPercentage,
             image: imageData,
-            updatedBy: new Types.ObjectId(user._id)
+            updatedBy: new Types.ObjectId(scope.userId)
         };
 
         if (input.branchIds) {
@@ -202,87 +185,34 @@ export class DealService {
             }));
         }
 
-        return DealRepository.updateById(id, updateData);
-    }
-
-    static async deleteDeal(id: string, user: any): Promise<IDeal | null> {
-        const deal = await DealRepository.findByIdRaw(id);
-        if (!deal) {
-            throw new AppError('Deal not found', 404);
-        }
-
-        this.validateBranchOwnership(user, deal.branchIds.map(b => b.toString()), deal.restaurantId.toString());
-
-        if (deal.image?.public_id) {
+        const updated = await DealRepository.updateById(id, scope, updateData, deal.updatedAt);
+        if (!updated) throw new AppError('Deal changed. Reload before editing.', 409);
+        if (imageBuffer && deal.image?.public_id?.startsWith('deals/' + restaurantId + '/')) {
             await deleteImage(deal.image.public_id);
         }
-
-        return DealRepository.softDeleteById(id, user._id);
+        return (await DealAnalyticsService.present(scope, [updated]))[0];
     }
 
-    static async getDeals(filters: DealQueryFilters, user: any, branchIdFromHeader?: string) {
-        // const restaurantId = user.restaurantId ? user.restaurantId.toString() : '';
-        const restaurantId = process.env.DEFAULT_RESTAURANT_ID;
-
-        if (!restaurantId && user.role !== 'admin') {
-            throw new AppError('User must be associated with a restaurant tenant', 403);
-        }
-
-        // Apply RBAC filters & scoped branch filtering
-        const listFilters: any = { restaurantId };
-
-        if (user.role === 'manager' && user.managerScope === 'branch') {
-            listFilters.branchId = user.branchId?.toString();
-        } else if (branchIdFromHeader && branchIdFromHeader !== 'all') {
-            listFilters.branchId = branchIdFromHeader;
-        } else if (filters.branchId) {
-            listFilters.branchId = filters.branchId;
-        }
-
-        if (filters.status) listFilters.status = filters.status;
-        if (filters.type) listFilters.type = filters.type;
-        if (filters.startDate) listFilters.startDate = filters.startDate;
-        if (filters.endDate) listFilters.endDate = filters.endDate;
-        if (filters.search) listFilters.search = filters.search;
-
-        const page = typeof filters.page === 'number' ? filters.page : 1;
-        const limit = typeof filters.limit === 'number' ? filters.limit : 10;
-
-        return DealRepository.list(listFilters, page, limit);
+    static async deleteDeal(id: string, scope: AuthorizationScope) {
+        const deal = await DealRepository.updateById(id, scope, { isDeleted: true, updatedBy: scope.userId });
+        if (!deal) throw new AppError('Deal not found.', 404);
+        if (deal.image?.public_id?.startsWith('deals/' + scope.restaurantId + '/')) await deleteImage(deal.image.public_id);
     }
 
-    static async getDealById(id: string, user: any): Promise<IDeal | null> {
-        const deal = await DealRepository.findById(id);
-        if (!deal) {
-            throw new AppError('Deal not found', 404);
-        }
-
-        if (user.role !== 'admin') {
-            this.validateBranchOwnership(user, deal.branchIds.map(b => b.toString()), deal.restaurantId.toString());
-        }
-
-        return deal;
+    static async getDeals(filters: DealQueryFilters, scope: AuthorizationScope) {
+        const result = await DealRepository.list(filters, scope, Math.max(1, filters.page ?? 1), Math.min(100, Math.max(1, filters.limit ?? 10)));
+        return { ...result, items: await DealAnalyticsService.present(scope, result.items) };
     }
 
-    static async activateDeal(id: string, user: any): Promise<IDeal | null> {
-        const deal = await DealRepository.findByIdRaw(id);
-        if (!deal) {
-            throw new AppError('Deal not found', 404);
-        }
-
-        this.validateBranchOwnership(user, deal.branchIds.map(b => b.toString()), deal.restaurantId.toString());
-
-        return DealRepository.updateById(id, { status: 'ACTIVE', updatedBy: new Types.ObjectId(user._id) });
+    static async getDealById(id: string, scope: AuthorizationScope) {
+        const deal = await DealRepository.findById(id, scope);
+        if (!deal) throw new AppError('Deal not found.', 404);
+        return (await DealAnalyticsService.present(scope, [deal]))[0];
     }
 
-    static async deactivateDeal(id: string, user: any): Promise<IDeal | null> {
-        const deal = await DealRepository.findByIdRaw(id);
-        if (!deal) {
-            throw new AppError('Deal not found', 404);
-        }
-
-        this.validateBranchOwnership(user, deal.branchIds.map(b => b.toString()), deal.restaurantId.toString());
-
-        return DealRepository.updateById(id, { status: 'INACTIVE', updatedBy: new Types.ObjectId(user._id) });
+    static async setStatus(id: string, status: 'ACTIVE' | 'INACTIVE', scope: AuthorizationScope) {
+        const deal = await DealRepository.updateById(id, scope, { status, updatedBy: scope.userId });
+        if (!deal) throw new AppError('Deal not found.', 404);
+        return (await DealAnalyticsService.present(scope, [deal]))[0];
     }
 }

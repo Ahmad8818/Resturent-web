@@ -24,7 +24,7 @@ const normalisePaymentMethod = (raw: string): string => {
 // ─── createOrder ─────────────────────────────────────────────────────────────
 
 export const orderItemSchema = z.object({
-    menuItemId: z.string().min(1, 'Menu item ID is required.'),
+    menuItemId: mongoId,
     quantity: z
         .number()
         .int('Quantity must be a whole number.')
@@ -33,7 +33,7 @@ export const orderItemSchema = z.object({
     spiceLevel: z.string().optional(),
     addons: z.array(z.string()).optional(),
     isDeal: z.boolean().optional().default(false),
-    dealId: z.string().optional(),
+    dealId: mongoId.optional(),
 });
 
 export const cartValidationSchema = z.object({
@@ -48,13 +48,15 @@ export const cartValidationSchema = z.object({
 export const createOrderSchema = z.object({
     items: z
         .array(orderItemSchema)
-        .min(1, 'Order must contain at least one item.'),
+        .min(1, 'Order must contain at least one item.').max(100),
 
     orderType: z
         .enum(['dinein', 'takeaway', 'online'])
         .default('online'),
 
-    tableNumber: z.string().optional(),
+    expectedTotal: z.number().finite().nonnegative().optional(),
+    expectedCurrency: z.string().regex(/^[A-Z]{3}$/).optional(),
+    tableNumber: z.string().trim().regex(/^\d{1,9}$/).transform(Number).pipe(z.number().int().positive()).transform(String).optional(),
     customerName: z.string().optional(),
     email: z.string().email('Invalid email format.').optional(),
     phone: z.string().optional(),

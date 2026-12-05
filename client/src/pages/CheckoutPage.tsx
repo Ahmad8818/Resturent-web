@@ -1,3 +1,4 @@
+import { formatOrderMoney } from '@/utils/formatOrderMoney';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '@/hooks/useCart';
@@ -15,11 +16,11 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { orderService, OrderPayload } from '@/services/order.service';
-import { v4 as uuidv4 } from 'uuid';
+import { useCheckoutQuote } from '@/hooks/useCheckoutQuote';
 import { ReceiptModal, ReceiptData } from '@/components/common/ReceiptModal';
 import { menuService } from '@/services/menu.service';
 import { isAxiosError } from 'axios';
-import { toCartAvailabilityItems } from '@/utils/cartAvailability';
+import { quotedUnitPrice, toCartAvailabilityItems } from '@/utils/cartAvailability';
 
 const STEPS = [
   { label: 'Branch' },
@@ -32,12 +33,12 @@ const STEPS = [
 
 export function CheckoutPage() {
   const navigate = useNavigate();
-  const { items, updateQuantity, removeItem, clearCart, calculatePricing } = useCart();
+  const { items, updateQuantity, removeItem, clearCart } = useCart();
   const { selectedBranch } = useBranch();
   const selectedBranchId = selectedBranch?._id;
   const { orderType } = useOrderTypeStore();
   const { identity, isAuthenticated, selectedAddress, setAuthDrawerOpen } = useCustomer();
-  const { updateProfile } = useAuth();
+  const { updateProfile, user: currentUser } = useAuth();
 
   const [step, setStep] = useState(1);
   const [tableNumber, setTableNumber] = useState('');
@@ -89,6 +90,8 @@ export function CheckoutPage() {
     }
   }, [items, navigate, step]);
 
+  const quoteQuery = useCheckoutQuote();
+  const pricing = quoteQuery.data;
   // Stepper Validations
   const validateStep = (currentStep: number): boolean => {
     if (currentStep === 1) {
@@ -167,35 +170,28 @@ export function CheckoutPage() {
     }
 
     setIsSubmitting(true);
-    const orderId = `ORD-${uuidv4().substring(0, 8).toUpperCase()}`;
+
 
     // Frontend validations
     const isValidObjectId = (id: string) => /^[0-9a-fA-F]{24}$/.test(id);
-    for (const item of items) {
-      const idToValidate = item.isDeal ? (item.dealId || item.productId || item.id) : (item.productId || item.id);
-      if (!isValidObjectId(String(idToValidate))) {
-        toast.error(`Invalid product ID format for "${item.name}".`);
+    const orderItems = toCartAvailabilityItems(items);
+    for (const [index, line] of orderItems.entries()) {
+      if (!isValidObjectId(line.menuItemId)) {
+        toast.error(`Invalid product ID format for "${items[index].name}".`);
         setIsSubmitting(false);
         return;
       }
     }
 
-    const orderItems = items.map(item => ({
-      menuItemId: String(item.isDeal ? (item.dealId || item.productId || item.id) : (item.productId || item.id)),
-      quantity: item.quantity,
-      ...(item.isDeal ? { isDeal: true, dealId: String(item.dealId || item.productId || item.id) } : {}),
-    }));
-
-    const pricing = calculatePricing();
-
-    if (!selectedBranch) {
-      toast.error('Please select a branch to place this order.');
+    if (!selectedBranch || !pricing?.currency) {
+      toast.error('A current branch quote is required.');
       setIsSubmitting(false);
       return;
     }
 
     const orderPayload: OrderPayload = {
-      orderCode: orderId,
+      expectedTotal: pricing.totalAmount,
+      expectedCurrency: pricing.currency,
       items: orderItems,
       orderType: orderType === 'online' ? 'online' : (orderType === 'takeaway' ? 'takeaway' : 'dinein'),
       branchId: selectedBranch._id,
@@ -212,7 +208,7 @@ export function CheckoutPage() {
       };
       orderPayload.customerName = identity?.name || 'Customer';
       orderPayload.phone = identity?.phone || 'N/A';
-      orderPayload.email = identity?.email || 'N/A';
+      orderPayload.email = identity?.email || undefined;
     } else if (orderType === 'takeaway') {
       orderPayload.deliveryAddress = {
         street: `Self Pickup at ${selectedBranch?.name || 'Main Branch'}`,
@@ -222,7 +218,7 @@ export function CheckoutPage() {
       };
       orderPayload.customerName = identity?.name || guestName;
       orderPayload.phone = identity?.phone || guestPhone;
-      orderPayload.email = identity?.email || guestEmail || 'N/A';
+      orderPayload.email = identity?.email || guestEmail || undefined;
     } else {
       orderPayload.deliveryAddress = {
         street: `Table ${tableNumber}`,
@@ -235,7 +231,7 @@ export function CheckoutPage() {
 
     try {
       toast.loading('Placing your order...', { id: 'place_order_toast' });
-      const response = await orderService.placeOrder(orderPayload);
+      const response = await orderService.placeOrder(orderPayload, currentUser?._id ?? 'guest');
 
       if (response.success && response.data.checkoutUrl) {
         toast.success('Redirecting to Stripe payment...', { id: 'place_order_toast' });
@@ -245,7 +241,7 @@ export function CheckoutPage() {
 
       toast.success('Order placed successfully!', { id: 'place_order_toast' });
 
-      const generatedOrderCode = response.data?.order?.orderCode || orderId;
+      const generatedOrderCode = response.data.orderCode;
       const newReceiptData: ReceiptData = {
         id: generatedOrderCode,
         date: new Date().toLocaleString(),
@@ -253,10 +249,12 @@ export function CheckoutPage() {
         customerName: identity?.name || guestName || 'Guest',
         customerPhone: identity?.phone || guestPhone || 'N/A',
         customerEmail: identity?.email || guestEmail || 'N/A',
-        items: items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })),
-        subtotal: pricing.subtotal,
-        tax: pricing.tax,
-        total: pricing.total,
+        items: response.data.order.items,
+        subtotal: response.data.order.subTotal,
+        currency: response.data.order.currency,
+        tax: response.data.order.tax,
+        total: response.data.order.totalAmount,
+        deliveryFee: response.data.order.deliveryFee,
         tableNumber: tableNumber || undefined
       };
 
@@ -270,7 +268,7 @@ export function CheckoutPage() {
         ? err.response?.data?.message || 'Failed to place order'
         : 'Failed to place order';
       if (isAxiosError<{ message?: string; code?: string }>(err) && err.response?.status === 409) {
-        setUnavailableItems(items.map((item) => ({ id: item.id, name: item.name, message })));
+        void quoteQuery.refetch();
       }
       toast.error(message, { id: 'place_order_toast' });
     } finally {
@@ -288,7 +286,7 @@ export function CheckoutPage() {
     }
   };
 
-  const pricing = calculatePricing();
+
 
   return (
     <div className="pt-32 pb-20 bg-gray-50 min-h-screen">
@@ -349,7 +347,8 @@ export function CheckoutPage() {
                       <img src={item.image} alt={item.name} className="w-14 h-14 rounded-xl object-cover" />
                       <div className="flex-grow min-w-0">
                         <h4 className="font-bold text-secondary text-sm truncate">{item.name}</h4>
-                        <p className="text-xs text-gray-400 mt-0.5">₨ {item.price}</p>
+                        <p className="text-xs text-gray-400 mt-0.5">{pricing ? formatOrderMoney(quotedUnitPrice(item, pricing.unitPrices), pricing.currency)
+                          : formatOrderMoney(item.price, 'PKR')}</p>
                       </div>
                       <div className="flex items-center gap-2">
                         <button
@@ -574,7 +573,7 @@ export function CheckoutPage() {
                 {step === 5 ? (
                   <button
                     onClick={handlePlaceOrder}
-                    disabled={isSubmitting || isCheckingCart || unavailableItems.length > 0}
+                    disabled={!pricing || isSubmitting || isCheckingCart || unavailableItems.length > 0}
                     className="flex items-center gap-1.5 py-3 px-8 bg-primary text-secondary font-black rounded-2xl hover:bg-primary/95 transition-all shadow-md"
                   >
                     <span>{isSubmitting ? 'Placing Order...' : isCheckingCart ? 'Checking Cart...' : 'Place Order'}</span>
@@ -602,30 +601,25 @@ export function CheckoutPage() {
               <div className="space-y-3.5 pt-4 border-t border-gray-100">
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-400 font-medium">Subtotal</span>
-                  <span className="font-bold text-secondary">₨ {pricing.subtotal.toFixed(2)}</span>
+                  <span className="font-bold text-secondary">{formatOrderMoney(pricing?.subTotal, pricing?.currency)}</span>
                 </div>
                 <div className="flex justify-between text-sm">
-                  <span className="text-gray-400 font-medium">VAT / Tax (15%)</span>
-                  <span className="font-bold text-secondary">₨ {pricing.tax.toFixed(2)}</span>
+                  <span className="text-gray-400 font-medium">Tax {pricing && `(${pricing.taxRate}%)`}</span>
+                  <span className="font-bold text-secondary">{formatOrderMoney(pricing?.tax, pricing?.currency)}</span>
                 </div>
-                {pricing.discount > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-green-600 font-medium">Deal Savings</span>
-                    <span className="font-bold text-green-600">-₨ {pricing.discount.toFixed(2)}</span>
-                  </div>
-                )}
                 {orderType === 'online' && (
                   <div className="flex justify-between text-sm">
                     <span className="text-gray-400 font-medium">Delivery Fee</span>
-                    <span className="font-bold text-secondary">₨ {pricing.deliveryFee.toFixed(2)}</span>
+                    <span className="font-bold text-secondary">{formatOrderMoney(pricing?.deliveryFee, pricing?.currency)}</span>
                   </div>
                 )}
                 <div className="flex justify-between text-base pt-3.5 border-t border-gray-100">
                   <span className="font-bold text-secondary">Total</span>
-                  <span className="font-black text-primary text-lg">₨ {pricing.total.toFixed(2)}</span>
+                  <span className="font-black text-primary text-lg">{formatOrderMoney(pricing?.totalAmount, pricing?.currency)}</span>
                 </div>
               </div>
 
+              {quoteQuery.isError && <button onClick={() => void quoteQuery.refetch()}>Retry price quote</button>}
               {selectedBranch && (
                 <div className="p-3 bg-gray-50 rounded-xl flex items-start gap-2.5">
                   <MapPin size={16} className="text-primary mt-0.5 flex-shrink-0" />

@@ -682,6 +682,7 @@
 
 
 // server/src/modules/leave/leave.service.ts
+import { requireEmployee } from '../staff/workforceOwnership';
 import { Types } from 'mongoose';
 import leaveRepository, { PaginationOptions } from './leave.repository';
 import AppError from '../../utils/AppError';
@@ -714,13 +715,13 @@ export class LeaveService {
     reason: string,
     restaurantId: string | Types.ObjectId,
     branchId: string | Types.ObjectId,
-    userId: string | Types.ObjectId,
     isPaid: boolean = true,
   ) {
     if (dateTo < dateFrom) {
       throw new AppError('End date cannot be before start date', 400);
     }
 
+    const staff = await requireEmployee(restaurantId, branchId, staffProfileId);
     const overlapping = await leaveRepository.checkOverlap(
       staffProfileId,
       dateFrom,
@@ -738,7 +739,7 @@ export class LeaveService {
 
     return leaveRepository.create({
       staffProfileId: new Types.ObjectId(staffProfileId),
-      userId: new Types.ObjectId(userId),
+      userId: staff.userId,
       leaveType,
       dateFrom,
       dateTo,
@@ -881,12 +882,14 @@ export class LeaveService {
       throw new AppError(`Cannot update a ${leave.status} leave request`, 400);
     }
 
+    let totalDays = leave.totalDays;
     if (updateData.dateFrom || updateData.dateTo) {
       const dateFrom = updateData.dateFrom || leave.dateFrom;
       const dateTo = updateData.dateTo || leave.dateTo;
 
+      if (dateTo < dateFrom) throw new AppError('End date cannot be before start date', 400);
       const overlapping = await leaveRepository.checkOverlap(
-        leave.staffProfileId,
+        leave.staffProfileId._id,
         dateFrom,
         dateTo,
         restaurantId,
@@ -900,14 +903,14 @@ export class LeaveService {
 
       updateData.dateFrom = dateFrom;
       updateData.dateTo = dateTo;
-      (updateData as any).totalDays = this.calculateDays(dateFrom, dateTo);
+      totalDays = this.calculateDays(dateFrom, dateTo);
     }
 
-    if (updateData.leaveType === 'unpaid') {
+    if ((updateData.leaveType ?? leave.leaveType) === 'unpaid') {
       updateData.isPaid = false;
     }
 
-    return leaveRepository.update(leaveId, restaurantId, branchId, updateData as any);
+    return leaveRepository.update(leaveId, restaurantId, branchId, { ...updateData, totalDays });
   }
 
   async deleteLeaveRequest(

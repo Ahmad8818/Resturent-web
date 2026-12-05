@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import React, { useState, ChangeEvent, FormEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
@@ -44,12 +45,11 @@ const VerifyEmailPage: React.FC = () => {
       await api.post('/api/auth/verify-email', { email, otp });
       setSuccess('Email verified successfully!');
       setTimeout(() => {
-        navigate(location.state?.redirect || '/');
+        navigate('/login', { state: { redirect: location.state?.redirect } });
       }, 2000);
-    } catch (err: any) {
+    } catch (err) {
       setError(
-        err.response?.data?.message ||
-        'Failed to verify email. Please try again.'
+        apiErrorMessage(err, 'Failed to verify email. Please try again.')
       );
     } finally {
       setIsLoading(false);
@@ -67,8 +67,7 @@ const VerifyEmailPage: React.FC = () => {
     setIsLoading(true);
 
     try {
-      // Re-trigger OTP generation using forgot-password or resend endpoint
-      await api.post('/api/auth/forgot-password', { email });
+      await api.post('/api/auth/resend-verification', { email });
       setSuccess('A new OTP has been sent to your email');
       setResendCooldown(60);
       const interval = setInterval(() => {
@@ -80,10 +79,9 @@ const VerifyEmailPage: React.FC = () => {
           return prev - 1;
         });
       }, 1000);
-    } catch (err: any) {
+    } catch (err) {
       setError(
-        err.response?.data?.message ||
-        'Failed to resend OTP. Please try again.'
+        apiErrorMessage(err, 'Failed to resend OTP. Please try again.')
       );
     } finally {
       setIsLoading(false);

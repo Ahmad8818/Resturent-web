@@ -25,6 +25,7 @@ import asyncHandler from '../utils/asyncHandler';
 import AppError from '../utils/AppError';
 import { ApiResponse } from '../utils/ApiResponse';
 import BranchModel from '../models/Branch';
+import { attachPublicStorefront } from '../middleware/publicStorefront';
 
 // Menu/Product
 import {
@@ -45,10 +46,9 @@ import {
 } from '../controllers/bookingController';
 
 // Orders
-import { createOrder, getOrderStatus, validateCartItems } from '../modules/order/order.controller';
+import { createOrder, getOrderStatus, validateCartItems, quoteOrder } from '../modules/order/order.controller';
 
 import extractUser from '../middleware/extractUser';
-import attachBranch from '../middleware/attachBranch';
 import upload from '../middleware/multer';
 import validate, { ValidationSource } from '../middleware/validate';
 import validateReq from '../middleware/validateReq';
@@ -58,7 +58,6 @@ import {
     getAvailableSlotsSchema,
     getTimeSlotsSchema,
     idParamSchema,
-    paginationQuerySchema,
 } from '../schemas/additionalSchemas';
 
 import { cartValidationSchema, createOrderSchema } from '../schemas/order.schema';
@@ -76,6 +75,18 @@ const serializePublicBranch = (branch: any) => {
     };
 };
 
+router.post(
+    '/orders',
+    extractUser,
+    upload.single('receipt'),
+    attachPublicStorefront,
+    validateReq(createOrderSchema),
+    asyncHandler(createOrder),
+);
+
+router.use(attachPublicStorefront);
+router.post('/orders/quote', validateReq(createOrderSchema.pick({ items:true, orderType:true, branchId:true })), quoteOrder);
+
 // ─── PUBLIC BRANCH HANDLERS ──────────────────────────────────────────────────
 // These are dedicated public handlers that do NOT require restaurant context.
 // For single-restaurant SaaS: returns all active branches.
@@ -88,9 +99,11 @@ const serializePublicBranch = (branch: any) => {
  * If no env value, returns ALL active branches (permissive public mode).
  */
 
-const getPublicBranches = asyncHandler(async (_req, res) => {
+const getPublicBranches = asyncHandler(async (req, res) => {
+    const restaurantId = req.scope?.restaurantId;
+    if (!restaurantId) throw new AppError('Public restaurant context is required.', 400);
     const branches = await BranchModel
-        .find({ isActive: true })
+        .find({ restaurantId, isActive: true })
         .select('name description location contact operatingHours image totalCapacity isActive')
         .sort({ name: 1 });
 
@@ -107,8 +120,10 @@ const getPublicBranches = asyncHandler(async (_req, res) => {
  */
 const getPublicBranchById = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
+    const restaurantId = req.scope?.restaurantId;
+    if (!restaurantId) throw new AppError('Public restaurant context is required.', 400);
     const branch = await BranchModel
-        .findOne({ _id: id, isActive: true })
+        .findOne({ _id: id, restaurantId, isActive: true })
         .select('name description location contact operatingHours image totalCapacity isActive');
 
     if (!branch) {
@@ -147,7 +162,6 @@ router.get(
  */
 router.get(
     '/menu',
-    validate(paginationQuerySchema, ValidationSource.QUERY),
     asyncHandler(getAllMenuItems),
 );
 
@@ -208,6 +222,7 @@ router.get(
  */
 router.post(
     '/bookings',
+    extractUser,
     validate(createBookingSchema),
     asyncHandler(createBooking),
 );
@@ -230,20 +245,13 @@ router.post(
  * attachBranch: resolves branchId from body/header
  * upload.single: handles optional bank transfer receipt image
  */
-router.post(
-    '/orders',
-    extractUser,
-    attachBranch,
-    upload.single('receipt'),
-    validateReq(createOrderSchema),
-    asyncHandler(createOrder),
-);
+
 
 /**
  * GET /api/public/orders/:id/status
  * Polls the status of a specific order. Used by the order-tracking page.
  * No auth required so guests can track their orders.
  */
-router.get('/orders/:id/status', asyncHandler(getOrderStatus));
+router.get('/orders/:id/status', extractUser, asyncHandler(getOrderStatus));
 
 export default router;

@@ -6,9 +6,6 @@ export class CODService implements IPaymentService {
         order: IOrder
     ): Promise<PaymentHandlerResponse> {
         // COD is immediately marked as pending payment
-        order.paymentStatus = 'pending';
-        order.isPaid = false;
-        await order.save();
 
         return {
             success: true,

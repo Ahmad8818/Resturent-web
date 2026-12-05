@@ -2,9 +2,9 @@ import 'dotenv/config';
 import http from 'http';
 import { createApp } from './app';
 import connectDb from './config/connectDb';
+import { validateProductionConfig } from './config/production';
 import { validateDefaultTenancy } from './utils/tenancyValidator';
 import SocketManager from './websocket/socketManager';
-import ReviewModel from './models/Review';
 
 import { startReservationCleanupJob } from './modules/stock/stockReservation.cleanup';
 import { startExpiryCron } from './modules/inventory/expiryCron';
@@ -23,14 +23,8 @@ let socketManager: SocketManager;
 
 const startServer = async () => {
   try {
+    validateProductionConfig(process.env);
     await connectDb();
-
-    try {
-      await ReviewModel.syncIndexes();
-      console.log('✅ Review indexes synced successfully');
-    } catch (error) {
-      console.warn('⚠️ Failed to sync Review indexes:', error);
-    }
 
     await validateDefaultTenancy();
 
@@ -48,7 +42,7 @@ const startServer = async () => {
     // registerNotificationJob();
     // initWorkers();
 
-    httpServer.listen(PORT, () => {
+    httpServer.listen({ port: Number(PORT), host: process.env.BIND_HOST }, () => {
       console.log(`\n🍽️  Restaurant API running on http://localhost:${PORT}`);
       console.log(`🌍  Environment: ${process.env.NODE_ENV || 'development'}`);
       console.log(`⚡ WebSocket (Socket.io) enabled\n`);

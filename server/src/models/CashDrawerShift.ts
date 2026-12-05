@@ -15,7 +15,7 @@ export interface ICashDrawerShift extends Document {
 
 const CashDrawerShiftSchema = new Schema<ICashDrawerShift>({
     branchId: { type: Schema.Types.ObjectId, ref: 'Branch', required: true, index: true },
-    cashierId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    cashierId: { type: Schema.Types.ObjectId, ref: 'ResturentUser', required: true, index: true },
     shiftStart: { type: Date, required: true, default: Date.now, index: true },
     shiftEnd: { type: Date },
     openingBalance: { type: Number, required: true },

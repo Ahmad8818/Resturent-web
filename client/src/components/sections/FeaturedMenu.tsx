@@ -1,4 +1,4 @@
-import { Swiper, SwiperSlide } from 'swiper/react';
+import { Swiper, SwiperSlide, type SwiperRef } from 'swiper/react';
 import { Autoplay, Pagination } from 'swiper/modules';
 import 'swiper/css';
 import 'swiper/css/pagination';
@@ -11,7 +11,7 @@ import AnimatedContent from '@/components/common/animated-content';
 
 export function FeaturedMenu() {
     const { data: featuredData, isLoading, isError } = useFeaturedMenu();
-    const swiperRef = useRef<any>(null);
+    const swiperRef = useRef<SwiperRef>(null);
 
     if (isLoading || isError || !featuredData?.data?.items?.length) return null;
 

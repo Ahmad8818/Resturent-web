@@ -6,13 +6,11 @@ import { MapPin, Phone, ShieldAlert, Copy, ExternalLink, ArrowRight } from 'luci
 import toast from 'react-hot-toast';
 
 interface Props {
-  branchesQuery: UseQueryResult<IPublicBranch[] | any, unknown>;
+  branchesQuery: UseQueryResult<IPublicBranch[]>;
 }
 
 const BranchesSection: React.FC<Props> = ({ branchesQuery }) => {
-  const branches: IPublicBranch[] = Array.isArray(branchesQuery.data)
-    ? branchesQuery.data
-    : (branchesQuery.data && (branchesQuery.data as any).data) || [];
+  const branches = branchesQuery.data ?? [];
 
   const handleCopyPhone = async (e: React.MouseEvent, phone: string) => {
     e.preventDefault(); // Stop event bubbling up to the card wrapper link

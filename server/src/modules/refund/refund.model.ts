@@ -14,6 +14,10 @@ export interface IRefund extends Document {
     description: string;
     status: RefundStatus;
     paymentMethod: 'COD' | 'STRIPE' | 'BANK';
+    operationKey?: string;
+    requestFingerprint?: string;
+    requestKey?: string;
+    manualEvidenceId?: string;
     stripeRefundId?: string; // Stripe refund ID if applicable
     bankDetails?: {
         accountNumber?: string;
@@ -33,7 +37,7 @@ const refundSchema = new Schema<IRefund>(
     {
         orderId: {
             type: Schema.Types.ObjectId,
-            ref: 'Order',
+            ref: 'ResturentOrder',
             required: true,
             index: true,
         },
@@ -45,7 +49,7 @@ const refundSchema = new Schema<IRefund>(
         },
         userId: {
             type: Schema.Types.ObjectId,
-            ref: 'User',
+            ref: 'ResturentUser',
             index: true,
         },
         amount: {
@@ -78,6 +82,10 @@ const refundSchema = new Schema<IRefund>(
             required: true,
             enum: ['COD', 'STRIPE', 'BANK'],
         },
+        operationKey: String,
+        requestFingerprint: String,
+        requestKey: String,
+        manualEvidenceId: { type: String, select: false },
         stripeRefundId: String,
         bankDetails: {
             accountNumber: String,
@@ -92,7 +100,7 @@ const refundSchema = new Schema<IRefund>(
         approvedAt: Date,
         approvedBy: {
             type: Schema.Types.ObjectId,
-            ref: 'User',
+            ref: 'ResturentUser',
         },
         processedAt: Date,
         failureReason: String,
@@ -109,3 +117,20 @@ refundSchema.index({ userId: 1, requestedAt: -1 });
 const RefundModel = mongoose.model<IRefund>('Refund', refundSchema);
 
 export default RefundModel;
+
+// The tenant-qualified proof digest is the primary key so one document can attest one claim.
+// Keep private cash receipts out of ordinary refund queries and customer history.
+const evidenceSchema = new Schema({
+    _id: { type: String, required: true },
+    restaurantId: { type: Schema.Types.ObjectId, required: true },
+    branchId: { type: Schema.Types.ObjectId, required: true },
+    refundId: { type: Schema.Types.ObjectId, required: true },
+    orderId: { type: Schema.Types.ObjectId, required: true },
+    attestedBy: { type: Schema.Types.ObjectId, required: true },
+    attestedAt: { type: Date, required: true },
+    kind: { type: String, enum: ['cash_receipt', 'bank_reference'], required: true },
+    bankReference: String,
+    receiptType: String,
+    receipt: { type: Buffer, select: false },
+}, { versionKey: false });
+export const ManualRefundEvidence = mongoose.model('ManualRefundEvidence', evidenceSchema);

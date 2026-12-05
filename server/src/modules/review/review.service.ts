@@ -1,7 +1,7 @@
 import { Types } from 'mongoose';
 import ReviewModel, { IReview, ReviewType } from '../../models/Review';
 import MenuItemModel from '../product/product.model';
-import UserModel from '../../models/User';
+import { IOrder } from '../order/order.model';
 import { ReviewRepository } from './review.repository';
 import { DealRepository } from '../deal/deal.repository';
 
@@ -119,7 +119,7 @@ export class ReviewService {
         branchId?: string,
         menuItemRatings?: Array<{ menuItemId: string; rating: number; comment?: string }>,
         images?: Array<{ url: string; publicId: string }>,
-        orderData?: any,
+        orderData?: IOrder,
     ): Promise<IReview> {
         const menuItems = Array.isArray(menuItemRatings)
             ? menuItemRatings
@@ -139,7 +139,7 @@ export class ReviewService {
         // Extract dealId from order if any item is a deal
         let dealId: Types.ObjectId | undefined = undefined;
         if (orderData && Array.isArray(orderData.items)) {
-            const dealItem = orderData.items.find((item: any) => item.isDeal === true);
+            const dealItem = orderData.items.find((item) => item.isDeal === true);
             if (dealItem && dealItem.dealId) {
                 dealId = this.toObjectId(dealItem.dealId.toString());
             }
@@ -150,6 +150,7 @@ export class ReviewService {
             overallRating,
             user: this.toObjectId(userId),
             orderId: this.toObjectId(orderId),
+            restaurantId: orderData?.restaurantId,
             branchId: branchId ? this.toObjectId(branchId) : undefined,
             dealId: dealId,
             status: 'reviewed',
@@ -175,9 +176,9 @@ export class ReviewService {
         });
     }
 
-    static async getReviewByOrderId(orderId: string): Promise<IReview | null> {
+    static async getReviewByOrderId(orderId: string, userId: string): Promise<IReview | null> {
         if (!Types.ObjectId.isValid(orderId)) return null;
-        return ReviewRepository.findOne({ orderId: new Types.ObjectId(orderId) });
+        return ReviewRepository.findOne({ orderId: new Types.ObjectId(orderId), user: new Types.ObjectId(userId) });
     }
 
     static async recalculateCaches(review: IReview | null) {

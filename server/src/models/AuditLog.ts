@@ -2,9 +2,10 @@ import mongoose, { Schema, Document, Types } from 'mongoose';
 
 export interface IAuditLog extends Document {
     action: string;
-    performedBy: Types.ObjectId;
-    branch: Types.ObjectId;
-    resourceType: 'ORDER' | 'INVENTORY' | 'PAYMENT' | 'USER' | 'STAFF' | 'SHIFT' | 'ATTENDANCE' | 'PAYROLL' | 'LEAVE' | 'ROLE';
+    performedBy?: Types.ObjectId;
+    branch?: Types.ObjectId;
+    restaurantId?: Types.ObjectId;
+    resourceType: 'ORDER' | 'INVENTORY' | 'PAYMENT' | 'USER' | 'STAFF' | 'SHIFT' | 'ATTENDANCE' | 'PAYROLL' | 'LEAVE' | 'ROLE' | 'SETTINGS' | 'RESTAURANT';
     resourceId: Types.ObjectId;
     details: {
         oldValue?: any;
@@ -23,18 +24,24 @@ const auditLogSchema = new Schema<IAuditLog>({
     performedBy: {
         type: Schema.Types.ObjectId,
         ref: 'ResturentUser',
-        required: true,
+        required: function (this: IAuditLog) { return this.resourceType !== 'ORDER' || !this.resourceId || !this.restaurantId; },
         index: true
     },
     branch: {
         type: Schema.Types.ObjectId,
-        ref: 'Restaurant',
-        required: true,
+        ref: 'Branch',
+        required: function (this: IAuditLog) {
+            return !['USER', 'SETTINGS', 'RESTAURANT'].includes(this.resourceType) || !this.restaurantId;
+        },
         index: true
+    },
+    restaurantId: {
+        type: Schema.Types.ObjectId,
+        ref: 'Restaurant',
     },
     resourceType: {
         type: String,
-        enum: ['ORDER', 'INVENTORY', 'PAYMENT', 'USER', 'STAFF', 'SHIFT', 'ATTENDANCE', 'PAYROLL', 'LEAVE', 'ROLE'],
+        enum: ['ORDER', 'INVENTORY', 'PAYMENT', 'USER', 'STAFF', 'SHIFT', 'ATTENDANCE', 'PAYROLL', 'LEAVE', 'ROLE', 'SETTINGS', 'RESTAURANT'],
         required: true
     },
     resourceId: {

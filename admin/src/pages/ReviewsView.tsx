@@ -24,7 +24,7 @@ export const ReviewsView = () => {
   const filteredReviews = useMemo(() => {
     let filtered = reviews.filter((review: IReview) => {
       const userName = review.user.name?.toLowerCase() || '';
-      const menuItemName = (review.menuItem as IMenuItem).name?.toLowerCase() || '';
+      const menuItemName = (review.menuItem as IMenuItem)?.name?.toLowerCase() || '';
       const reviewText = review.review?.toLowerCase() || '';
       const search = searchQuery.toLowerCase();
       
@@ -281,9 +281,9 @@ export const ReviewsView = () => {
                 <div className="space-y-4">
                   <h3 className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Experience Subject</h3>
                   <div className="flex items-center gap-4 p-4 bg-white/5 rounded-2xl border border-white/10">
-                     <img src={(selectedReview.menuItem as IMenuItem).image?.url || typeof (selectedReview.menuItem as IMenuItem).image === 'string' ? ((selectedReview.menuItem as IMenuItem).image as unknown as string) : 'https://via.placeholder.com/150'} className="w-20 h-20 rounded-2xl object-cover" alt="Item" />
+                     <img src={(selectedReview.menuItem as IMenuItem)?.image?.url || typeof (selectedReview.menuItem as IMenuItem)?.image === 'string' ? ((selectedReview.menuItem as IMenuItem)?.image as unknown as string) : 'https://via.placeholder.com/150'} className="w-20 h-20 rounded-2xl object-cover" alt="Item" />
                      <div>
-                        <p className="text-xl font-black text-white">{(selectedReview.menuItem as IMenuItem).name}</p>
+                        <p className="text-xl font-black text-white">{(selectedReview.menuItem as IMenuItem)?.name}</p>
                         <p className="text-xs text-gray-500 font-bold mt-1">Menu Asset</p>
                      </div>
                   </div>
