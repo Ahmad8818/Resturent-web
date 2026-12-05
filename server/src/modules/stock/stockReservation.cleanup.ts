@@ -34,10 +34,16 @@ export async function cleanupBranch(restaurantId: string, branchId: string): Pro
 
 // Only the internal scheduler enumerates restaurants. HTTP callers supply verified branch membership.
 export async function runReservationCleanup() {
+    let cancelled = 0;
+    let failedBranches = 0;
     for await (const branch of Branch.find().select('restaurantId').lean().cursor()) {
-        try { await cleanupBranch(String(branch.restaurantId), String(branch._id)); }
-        catch { console.error('[ReservationCleanup] Branch cleanup deferred', String(branch._id)); }
+        try { cancelled += await cleanupBranch(String(branch.restaurantId), String(branch._id)); }
+        catch {
+            failedBranches++;
+            console.error('[ReservationCleanup] Branch cleanup deferred', String(branch._id));
+        }
     }
+    return { cancelled, failedBranches };
 }
 export const runSystemRecovery = runReservationCleanup;
 export const startReservationCleanupJob = () => {

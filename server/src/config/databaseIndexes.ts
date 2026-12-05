@@ -1,16 +1,43 @@
-import { readdirSync } from 'node:fs';
-import path from 'node:path';
 import mongoose from 'mongoose';
 
 export function loadApplicationModels() {
-    const extension = path.extname(__filename);
-    for (const group of ['models', 'modules']) {
-        const directory = path.resolve(__dirname, '..', group);
-        const suffix = group === 'models' ? extension : '.model' + extension;
-        for (const file of readdirSync(directory, { recursive: true, encoding: 'utf8' })) {
-            if (file.endsWith(suffix) && !file.endsWith('.d.ts')) require(path.join(directory, file));
-        }
-    }
+    // Static paths keep models discoverable by both the release build and Vercel file tracing.
+    require('../models/AuditLog');
+    require('../models/Branch');
+    require('../models/CashDrawerShift');
+    require('../models/Category');
+    require('../models/Chef');
+    require('../models/Counter');
+    require('../models/Idempotency');
+    require('../models/Restaurant');
+    require('../models/Review');
+    require('../models/Table');
+    require('../models/TableBooking');
+    require('../models/User');
+    require('../models/VoidRefundLog');
+    require('../models/WasteLog');
+    require('../modules/attendance/attendance.model');
+    require('../modules/coupon/coupon.model');
+    require('../modules/deal/deal.model');
+    require('../modules/delivery/delivery.model');
+    require('../modules/inventory/inventory.model');
+    require('../modules/inventory/inventoryLog.model');
+    require('../modules/leave/leave.model');
+    require('../modules/loyalty/loyalty.model');
+    require('../modules/notification/notification.model');
+    require('../modules/order/order.model');
+    require('../modules/payroll/payroll.model');
+    require('../modules/product/product.model');
+    require('../modules/recipe/recipe.model');
+    require('../modules/refund/refund.model');
+    require('../modules/reports/export.model');
+    require('../modules/role/permission.model');
+    require('../modules/role/role.model');
+    require('../modules/settings/settings.model');
+    require('../modules/shift/shift.model');
+    require('../modules/staff/staff.model');
+    require('../modules/stock/stockLog.model');
+    require('../modules/stock/stockReservation.model');
 }
 
 export async function verifyApplicationIndexes() {

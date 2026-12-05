@@ -30,6 +30,6 @@ jobs:
       - if: matrix.app == 'server'
         run: |
           npm run type-check
-          node --test tests/tracked-configuration.test.cjs
+          node --test tests/tracked-configuration.test.cjs tests/firebase-runtime.test.cjs
       - if: matrix.app == 'client'
         run: npm run lint

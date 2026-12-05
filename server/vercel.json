@@ -6,21 +6,18 @@
     },
     "builds": [
         {
-            "src": "src/server.ts",
+            "src": "src/vercel.ts",
             "use": "@vercel/node",
             "config": {
-                "nodeVersion": "26.x",
-                "includeFiles": [
-                    "dist/**",
-                    "node_modules/**"
-                ]
+                "nodeVersion": "22.x",
+                "helpers": false
             }
         }
     ],
     "routes": [
         {
             "src": "/(.*)",
-            "dest": "src/server.ts"
+            "dest": "src/vercel.ts"
         }
     ]
 }

@@ -42,12 +42,13 @@ import managerRoutes from './modules/leave/manager/manager.routes';
 import publicRoutes from './routes/publicRoutes';
 import dealRoutes from './modules/deal/deal.routes';
 
-export const createApp = () => {
+export const createApp = ({ behindVercel = false } = {}) => {
   const app = express();
   const apiRouter = express.Router();
 
   app.disable('etag');
-  if (process.env.BIND_HOST === '127.0.0.1') app.set('trust proxy', 'loopback');
+  if (behindVercel) app.set('trust proxy', 1);
+  else if (process.env.BIND_HOST === '127.0.0.1') app.set('trust proxy', 'loopback');
 
   const allowedOrigins = [
     process.env.FRONTEND_URL || 'http://localhost:5173',

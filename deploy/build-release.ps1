@@ -15,6 +15,9 @@ try {
         node node_modules/typescript/bin/tsc -p tsconfig.release.json --outDir (Join-Path $api 'dist')
         if ($LASTEXITCODE) { throw 'API compilation failed.' }
         Copy-Item -LiteralPath 'package.json','package-lock.json' -Destination $api
+        $scripts = Join-Path $api 'scripts'
+        New-Item -ItemType Directory -Path $scripts | Out-Null
+        Copy-Item -LiteralPath 'scripts/fix-jwks-esm.cjs' -Destination $scripts
         Copy-Item -LiteralPath '.env.example' -Destination (Join-Path $api 'server.env.example')
     } finally { Pop-Location }
     foreach ($project in 'client','admin') {

@@ -5,3 +5,4 @@
 !.env.example
 !.env.sample
 !.env.template
+.vercel/
