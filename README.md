@@ -1,6 +1,6 @@
 # Dinora — Multi-branch Restaurant Management System
 
-A full-stack management system for a restaurant group running more than one branch: orders and billing at the counter, staff and payroll behind the scenes, and reports that bring every branch into one view.
+Dinora is not another simple restaurant management system. It was built around the problems a restaurant actually faces every day — stock that disappears without explanation, recipes that eat inventory nobody tracks, salaries calculated by hand at month-end — and it solves them as connected systems, not separate registers.
 
 ![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
@@ -11,31 +11,56 @@ A full-stack management system for a restaurant group running more than one bran
 
 **Live:** https://dinora-one.vercel.app
 
-## How it fits together
+## The problem it solves
+
+A restaurant loses money in places the owner never sees: ingredients used but never recorded, stock that shrinks between purchase and plate, wastage thrown away silently, attendance marked on paper and salary argued over at month-end. Dinora connects orders, recipes, inventory, wastage and staff into one chain — so every gram of stock and every rupee of salary can be traced.
+
+## Core systems
+
+### 1. Inventory
+Live stock for every ingredient and item, per branch. Purchases add stock; everything that consumes stock — a sold dish, recorded wastage — removes it through the system, never by hand-waving.
+
+### 2. Recipes built on inventory
+Every dish on the menu has a recipe: the exact ingredients and quantities it consumes. A recipe is not documentation — it is the rule the inventory runs on. Sell the dish, and the system knows precisely what should have left the shelf.
+
+### 3. Automatic stock deduction
+When an order is **delivered and paid**, stock deducts itself: the order's dishes are expanded through their recipes and the ingredient quantities are removed from inventory automatically. No manual stock entries, no end-of-day guesswork.
+
+### 4. Fraud & shrinkage alerts
+The system always knows the *expected* stock: opening stock + purchases − recipe consumption − recorded wastage. When the actual stock does not match what the system expects, the admin is alerted automatically.
+
+> **Example:** 50 kg of an ingredient came in. Orders and wastage account for 25 kg. The shelf should hold 25 kg — if it doesn't, the missing quantity is flagged to the admin the same day, not discovered at month-end. Theft and silent leakage stop being invisible.
+
+### 5. Wastage management
+Wastage is recorded in the system with its quantities, so honest wastage (spoilage, preparation loss) is separated from unexplained loss. That separation is what makes the fraud alerts trustworthy — real wastage is explained, so what remains unexplained actually means something.
+
+### 6. Staff management
+Staff records per branch with roles — the same staff data drives attendance and payroll, so there is one source of truth for who works where.
+
+### 7. Attendance → automatic payroll
+Attendance is recorded in the system, and salary is calculated from it automatically: the payable amount is detected from the attendance record instead of being counted by hand from a register. Month-end payroll becomes a report the system produces, not a dispute it starts.
+
+## How the stock chain works
 
 ```mermaid
 flowchart LR
-    subgraph Branches["Each branch"]
-        ST["Branch staff<br/>orders & billing"]
-        MG["Branch manager<br/>staff & attendance"]
-    end
-    OW["Owner<br/>all branches, one view"]
-    ST --> APP["Dinora apps<br/>client/ + admin/"]
-    MG --> APP
-    OW --> APP
-    APP --> API["Express API<br/>server/"]
-    API --> DB[("MongoDB")]
-    API --> PAY["Payments<br/>Stripe · COD · bank transfer"]
+    PUR["Purchases"] --> INV[("Inventory<br/>per branch")]
+    ORD["Order<br/>delivered + paid"] --> REC["Recipe engine<br/>dish → ingredients"]
+    REC --> DED["Automatic<br/>stock deduction"]
+    INV --> DED
+    DED --> EXP["Expected stock<br/>purchases − consumption − wastage"]
+    WAS["Wastage records"] --> EXP
+    EXP --> VAR{"Actual stock<br/>matches expected?"}
+    VAR -- "No — unexplained loss" --> ALERT["Automatic fraud alert<br/>to admin"]
+    VAR -- "Yes" --> OK["Stock verified"]
 ```
 
-## What it does
+## Also included
 
 | Area | What the system handles |
 |---|---|
-| Branches | Each branch runs its own daily operations while the owner sees the whole group in one place |
+| Branches | Each branch runs its own operations — inventory, staff, orders — while the owner sees the whole group in one place |
 | Orders & billing | The daily counter work of a branch, recorded in the system instead of on paper |
-| Staff | Staff records per branch, with roles |
-| Attendance & payroll | Attendance feeds salary calculation, so monthly payroll is computed from recorded attendance instead of manual registers |
 | Payments | Card payments via Stripe, cash on delivery and bank transfer |
 | Reports | Branch-level and group-level reporting for the owner |
 
@@ -44,7 +69,7 @@ flowchart LR
 | Folder | What lives there |
 |---|---|
 | `client/` | The customer-facing app (React + TypeScript) |
-| `admin/` | The management interface for branches, staff, payroll and reports |
+| `admin/` | The management interface — inventory, recipes, staff, payroll, reports |
 | `server/` | The Express + MongoDB API |
 | `RMS_DOCUMANTATION` | Project documentation notes |
 
