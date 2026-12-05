@@ -7,6 +7,8 @@ Dinora is not another simple restaurant management system. It was built around t
 ![Node.js](https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-000000?style=for-the-badge&logo=express&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-47A248?style=for-the-badge&logo=mongodb&logoColor=white)
+![Firebase](https://img.shields.io/badge/Firebase-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)
+![Cloudinary](https://img.shields.io/badge/Cloudinary-3448C5?style=for-the-badge&logo=cloudinary&logoColor=white)
 ![Stripe](https://img.shields.io/badge/Stripe-635BFF?style=for-the-badge&logo=stripe&logoColor=white)
 
 **Live:** https://dinora-one.vercel.app
@@ -55,6 +57,19 @@ flowchart LR
     VAR -- "Yes" --> OK["Stock verified"]
 ```
 
+## Tech stack
+
+| Technology | Role in this system |
+|---|---|
+| React + TypeScript | Customer app and admin interface |
+| React Context | Application state shared across the client and admin — no heavyweight state library where the data flow does not need one |
+| Node.js + Express | REST API for orders, inventory, recipes, staff and payroll |
+| MongoDB | Branches, inventory, recipes, orders and staff records, scoped per branch |
+| JWT | API authentication for staff and admin accounts |
+| Firebase Authentication | Google sign-in for customers |
+| Cloudinary | Image storage — files live in Cloudinary, only their URLs are stored in the database |
+| Stripe | Card payments, alongside cash on delivery and bank transfer |
+
 ## Also included
 
 | Area | What the system handles |
@@ -77,7 +92,7 @@ flowchart LR
 
 1. Clone the repository.
 2. Install dependencies in `client/`, `admin/` and `server/`.
-3. Copy the server environment template to `.env` and fill in the MongoDB connection, JWT secret and Stripe keys.
+3. Copy the server environment template to `.env` and fill in the MongoDB connection, JWT secret, Firebase, Cloudinary and Stripe keys.
 4. Start the server, then the client and admin apps.
 
 ---
