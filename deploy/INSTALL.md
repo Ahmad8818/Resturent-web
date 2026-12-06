@@ -20,7 +20,7 @@ The archive contains the compiled storefront, admin dashboard and Node API. The 
 
 ### Review the legacy loyalty index
 
-From `server/`, build the API. Set `RMS_LOYALTY_MONGODB_URI` in a private shell to the intended database URI using a read-only account. The URI must select the same application database you pass to the command.
+From `server/`, build the API. Set `RMS_LOYALTY_MONGODB_URI` in a private shell or the ignored `server/.env` file to the intended database URI using a read-only account; do not reuse `MONGODB_URI`. The URI must select the same application database you pass to the command.
 
 ```powershell
 npm run build

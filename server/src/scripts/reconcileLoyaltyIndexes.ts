@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import mongoose, { type PipelineStage } from 'mongoose';
 import Branch from '../models/Branch';
 import Restaurant from '../models/Restaurant';
