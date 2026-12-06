@@ -18,6 +18,17 @@ The archive contains the compiled storefront, admin dashboard and Node API. The 
 4. Prepare a change list naming each collection and index, the reason, the affected writers and rollback procedure. On the restore, provision the scoped unique index `uniq_loyalty_branch_member` and its branch reporting index. The old unique index on `userId` alone prevents the second branch membership. Review its removal with the database owner. Quiesce old API instances and background writers before switching constraints. An old binary that searches only by customer ID cannot safely serve writes once a customer has multiple memberships.
 5. Export the resulting catalog and repeat the comparison. Record reviewed extra indexes separately. Start the release against the restored copy with production index creation disabled, and verify readiness, a test order, branch-scoped reads and restart recovery. Record the backup identifier, restore time, catalog comparison and release revision. Schedule the production change set and traffic switch only after explicit approval. Roll back using the reviewed, consistent database and application pair.
 
+### Review the legacy loyalty index
+
+From `server/`, build the API. Set `RMS_LOYALTY_MONGODB_URI` in a private shell to the intended database URI using a read-only account. The URI must select the same application database you pass to the command.
+
+```powershell
+npm run build
+node dist/scripts/reconcileLoyaltyIndexes.js DATABASE_NAME
+```
+
+The report contains index names and aggregate counts. Review unscoped balances, malformed IDs, duplicate memberships and ownership conflicts before applying. Old rows without financial activity can remain in place. The script preserves loyalty rows and never assigns historical points to a branch. With the backup restored and old writers stopped, run the same command on the restored copy with the migration identity and `--apply`. It builds and verifies the schema's loyalty indexes before removing the obsolete single-field unique index. Compare the full index catalog and verify `/api/ready` before scheduling any production change.
+
 ## Configure the restaurant
 
 Provision the authorized first owner through the operator's private onboarding process. Public registration creates customer accounts. Verify that the owner can sign in and create their restaurant, branch and menu. Set the storefront's restaurant slug in `storefront/site-config.js`, or open a storefront link with `?restaurantSlug=your-slug`. Select the approved checkout currency, exchange terms and delivery fee in admin settings.
